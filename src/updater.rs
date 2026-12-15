@@ -1,0 +1,184 @@
+//! Búsqueda e instalación de versiones nuevas publicadas en GitHub.
+use crate::app::{settings_file, App};
+use crate::console::{find_file, run, Console};
+use eframe::egui;
+use livevt2d::update;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+
+const API: &str = "https://api.github.com/repos/akilacchi/LiveVT2d/releases/latest";
+const CURRENT: &str = env!("CARGO_PKG_VERSION");
+#[cfg(windows)]
+const EXE: &str = "LiveVT2d.exe";
+#[cfg(not(windows))]
+const EXE: &str = "LiveVT2d";
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum State {
+    Idle,
+    Checking,
+    UpToDate,
+    Available { tag: String, url: String },
+    Installing,
+    Done(String),
+    Failed(String),
+}
+
+#[derive(Clone)]
+pub(crate) struct Updater {
+    state: Arc<Mutex<State>>,
+}
+
+impl Updater {
+    pub(crate) fn new() -> Updater {
+        Updater { state: Arc::new(Mutex::new(State::Idle)) }
+    }
+
+    pub(crate) fn get(&self) -> State {
+        self.state.lock().map(|s| s.clone()).unwrap_or(State::Idle)
+    }
+
+    fn set(&self, state: State) {
+        if let Ok(mut s) = self.state.lock() {
+            *s = state;
+        }
+    }
+
+    /// Pregunta a GitHub cuál es la última versión. En silencio, un fallo no molesta.
+    pub(crate) fn check(&self, console: &Console, silent: bool) {
+        if matches!(self.get(), State::Checking | State::Installing) {
+            return;
+        }
+        self.set(State::Checking);
+        let (me, log) = (self.clone(), console.clone());
+        std::thread::spawn(move || match fetch_latest(&log) {
+            Ok(Some((tag, url))) if update::newer(&tag, CURRENT) => me.set(State::Available { tag, url }),
+            Ok(_) => me.set(State::UpToDate),
+            Err(e) if silent => {
+                log.push(format!("(No se pudo buscar actualizaciones: {e})"));
+                me.set(State::Idle);
+            }
+            Err(e) => me.set(State::Failed(e)),
+        });
+    }
+
+    pub(crate) fn install(&self, console: &Console, tag: String, url: String) {
+        self.set(State::Installing);
+        let (me, log) = (self.clone(), console.clone());
+        std::thread::spawn(move || match install(&log, &url) {
+            Ok(()) => me.set(State::Done(tag)),
+            Err(e) => {
+                log.push(format!("ERROR: {e}"));
+                me.set(State::Failed(e));
+            }
+        });
+    }
+}
+
+fn work_dir() -> Result<PathBuf, String> {
+    let dir = settings_file("actualizacion").ok_or("No hay carpeta de ajustes.")?;
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+fn fetch_latest(console: &Console) -> Result<Option<(String, String)>, String> {
+    let dir = work_dir()?;
+    let file = dir.join("release.json");
+    run(console, Command::new("curl").args(["-fsSL", "-H", "User-Agent: LiveVT2d", "-o", &file.to_string_lossy(), API]))?;
+    let json = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir_all(&dir);
+    let (Some(tag), Some(url)) = (update::json_string(&json, "tag_name"), update::zip_link(&json)) else {
+        return Ok(None);
+    };
+    Ok(Some((tag, url)))
+}
+
+fn install(console: &Console, url: &str) -> Result<(), String> {
+    let dir = work_dir()?;
+    let (zip, files) = (dir.join("paquete.zip"), dir.join("archivos"));
+    std::fs::create_dir_all(&files).map_err(|e| e.to_string())?;
+    console.push(format!("Descargando {url}"));
+    run(console, Command::new("curl").args(["-fsSL", "-o", &zip.to_string_lossy(), url]))?;
+    console.push("Descomprimiendo…");
+    run(console, Command::new("tar").args(["-xf", &zip.to_string_lossy(), "-C", &files.to_string_lossy()]))?;
+    let new = find_file(&files, EXE).ok_or_else(|| format!("El paquete no contiene {EXE}."))?;
+    let current = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Un programa en marcha no se puede sobrescribir, pero sí renombrar.
+    let old = old_path(&current);
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(&current, &old).map_err(|e| format!("No se pudo apartar el programa actual: {e}"))?;
+    if let Err(e) = std::fs::copy(&new, &current) {
+        let _ = std::fs::rename(&old, &current);
+        return Err(format!("No se pudo copiar la versión nueva: {e}"));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    console.push("Actualización instalada. Reinicia LiveVT2d.");
+    Ok(())
+}
+
+fn old_path(current: &std::path::Path) -> PathBuf {
+    let mut name = current.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(".old");
+    current.with_file_name(name)
+}
+
+/// Borra el programa viejo que dejó una actualización anterior.
+pub(crate) fn clean_old() {
+    if let Ok(current) = std::env::current_exe() {
+        let _ = std::fs::remove_file(old_path(&current));
+    }
+}
+
+impl App {
+    /// Menú Ayuda; la primera vez, busca versiones nuevas sin hacer ruido.
+    pub(crate) fn help_menu(&mut self, ui: &mut egui::Ui) {
+        if !self.update_started {
+            self.update_started = true;
+            clean_old();
+            self.updater.check(&self.tracker.console, true);
+        }
+        let state = self.updater.get();
+        if let (State::Available { tag, .. }, false) = (&state, self.update_notified) {
+            self.update_notified = true;
+            self.status = format!("Hay una versión nueva ({tag}). Ayuda > Actualizar.");
+        }
+        if let (State::Done(tag), false) = (&state, self.update_done_notified) {
+            self.update_done_notified = true;
+            self.status = format!("Actualizado a {tag}. Cierra y vuelve a abrir LiveVT2d.");
+        }
+        ui.menu_button("Ayuda", |ui| {
+            ui.label(format!("LiveVT2d {CURRENT}"));
+            match &state {
+                State::Available { tag, url } => {
+                    if ui.button(format!("Actualizar a {tag}")).clicked() {
+                        ui.close_menu();
+                        self.show_console = true;
+                        self.updater.install(&self.tracker.console, tag.clone(), url.clone());
+                    }
+                }
+                State::Checking => {
+                    ui.label("Buscando actualizaciones…");
+                }
+                State::Installing => {
+                    ui.label("Instalando… (mira la consola)");
+                }
+                State::Done(tag) => {
+                    ui.label(format!("Ya está la {tag}: reinicia el programa."));
+                }
+                other => {
+                    match other {
+                        State::UpToDate => ui.label("Tienes la última versión."),
+                        State::Failed(e) => ui.label(format!("No se pudo: {e}")),
+                        _ => ui.label(""),
+                    };
+                    if ui.button("Buscar actualizaciones").clicked() {
+                        self.update_notified = false;
+                        self.updater.check(&self.tracker.console, false);
+                    }
+                }
+            }
+        });
+    }
+}

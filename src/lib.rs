@@ -6,4 +6,5 @@ pub mod rig;
 pub mod psd;
 pub mod sim;
 pub mod tracking;
+pub mod update;
 pub mod zone;

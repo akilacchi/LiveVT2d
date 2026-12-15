@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.12
+# LiveVT2d — versión 0.13
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -161,6 +161,13 @@ En Cara hay **Cara (sin mandíbula)**: sirve para medir el giro y la simetría, 
 - **Ver > Consola** muestra lo que escribe (se pliega con la flecha del título); también se guarda en rastreador.log.
 - **Rastreo facial > Descargar rastreador** baja OpenSeeFace o el ayudante de MediaPipe desde GitHub y deja la ruta configurada. Usa curl y tar, incluidos en Windows 10 y 11.
 - El ayudante de MediaPipe se publica ejecutando en GitHub (Actions) «Ayudante MediaPipe»: crea el release «ayudante».
+
+## Actualizaciones
+- Al abrir, el programa pregunta una vez a GitHub si hay una versión nueva (si no hay internet, no pasa nada).
+- **Ayuda > Actualizar** la descarga, reemplaza el programa y pide reiniciar. La versión anterior se borra sola.
+- Para publicar una versión (tú): sube `Cargo.toml` con el número nuevo y ejecuta
+  `git tag v0.13.1` y `git push origin v0.13.1`. GitHub compila en Windows y crea el release.
+  La etiqueta debe coincidir con la versión de `Cargo.toml`.
 
 ## Estados de una capa
 Con un ojo o la boca seleccionados, arriba del panel derecho aparece **Estado**: cambia entre abierto,

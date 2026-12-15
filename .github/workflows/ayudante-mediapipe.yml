@@ -26,4 +26,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ayudante --yes --cleanup-tag 2>$null
-          gh release create ayudante LiveVT2d-mediapipe.zip --title "Ayudante MediaPipe" --notes "Lo descarga LiveVT2d desde Rastreo facial > Descargar rastreador."
+          gh release create ayudante LiveVT2d-mediapipe.zip --latest=false --title "Ayudante MediaPipe" --notes "Lo descarga LiveVT2d desde Rastreo facial > Descargar rastreador."

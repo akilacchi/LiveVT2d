@@ -1,0 +1,23 @@
+name: Publicar LiveVT2d
+# Al subir una etiqueta (git tag v0.12.0 && git push origin v0.12.0) compila el
+# programa y lo publica como release; «Ayuda > Actualizar» lo busca ahí.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Comprimir
+        run: Compress-Archive -Path target/release/LiveVT2d.exe, LEEME.md -DestinationPath LiveVT2d-windows.zip
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} LiveVT2d-windows.zip --title "LiveVT2d ${{ github.ref_name }}" --generate-notes --latest

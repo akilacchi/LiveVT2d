@@ -81,7 +81,7 @@ pub(crate) fn quiet(command: &mut Command) -> &mut Command {
 }
 
 /// Ejecuta un programa auxiliar mostrando su salida en la consola.
-fn run(console: &Console, command: &mut Command) -> Result<(), String> {
+pub(crate) fn run(console: &Console, command: &mut Command) -> Result<(), String> {
     quiet(command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|e| format!("No se pudo ejecutar {:?}: {e}", command.get_program()))?;
     let watchers: Vec<_> = [
@@ -96,23 +96,6 @@ fn run(console: &Console, command: &mut Command) -> Result<(), String> {
         let _ = w.join();
     }
     if status.success() { Ok(()) } else { Err(format!("{:?} terminó con error ({status})", command.get_program())) }
-}
-
-/// Primer enlace a un .zip que aparece en la respuesta de la API de GitHub.
-pub(crate) fn zip_link(json: &str) -> Option<String> {
-    let key = "\"browser_download_url\"";
-    let mut rest = json;
-    while let Some(i) = rest.find(key) {
-        rest = &rest[i + key.len()..];
-        let start = rest.find('"')? + 1;
-        let end = start + rest[start..].find('"')?;
-        let url = &rest[start..end];
-        if url.to_lowercase().ends_with(".zip") {
-            return Some(url.to_string());
-        }
-        rest = &rest[end..];
-    }
-    None
 }
 
 /// Busca un archivo por nombre dentro de una carpeta.
@@ -183,7 +166,7 @@ fn download(console: &Console, package: &Package) -> Result<PathBuf, String> {
     run(console, Command::new("curl").args(["-fsSL", "-H", "User-Agent: LiveVT2d", "-o", &text(&info), package.api]))
         .map_err(|e| format!("{e}. Si es el ayudante de MediaPipe, ¿ya se publicó el «release» ayudante en el repositorio?"))?;
     let json = std::fs::read_to_string(&info).map_err(|e| e.to_string())?;
-    let url = zip_link(&json).ok_or("El release no tiene ningún archivo .zip.")?;
+    let url = livevt2d::update::zip_link(&json).ok_or("El release no tiene ningún archivo .zip.")?;
 
     console.push(format!("Descargando {url}"));
     console.push("Puede tardar unos minutos (MediaPipe pesa cientos de MB)…");

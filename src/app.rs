@@ -124,6 +124,10 @@ pub struct App {
     pub(crate) tracker: Tracker,
     pub(crate) show_tracking: bool,
     pub(crate) show_console: bool,
+    pub(crate) updater: crate::updater::Updater,
+    pub(crate) update_started: bool,
+    pub(crate) update_notified: bool,
+    pub(crate) update_done_notified: bool,
     /// Lo que dice el rastreo ahora; solo durante la prueba.
     pub(crate) live_face: Option<Controls>,
     pub(crate) turned: bool,
@@ -343,6 +347,10 @@ impl App {
             tracker: Tracker::load(),
             show_tracking: false,
             show_console: false,
+            updater: crate::updater::Updater::new(),
+            update_started: false,
+            update_notified: false,
+            update_done_notified: false,
             live_face: None,
             turned: false,
             zoom: 0.5,
@@ -952,6 +960,7 @@ impl App {
                 }
             });
             self.tool_menu(ui);
+            self.help_menu(ui);
         });
     }
 

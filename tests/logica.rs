@@ -870,3 +870,14 @@ fn plegar_ocultar_y_partes_de_varias_capas() {
     assert_eq!(loaded.folded.0, vec![group]);
     assert_eq!(loaded.get(white).unwrap().role, Role::FaceStill);
 }
+
+#[test]
+fn versiones_y_respuesta_de_github() {
+    use livevt2d::update::*;
+    assert!(newer("v0.13.0", "0.12.0") && newer("v0.12.1", "0.12.0") && newer("1.0", "0.99.9"));
+    assert!(!newer("v0.12.0", "0.12.0") && !newer("v0.9.0", "0.12.0") && !newer("v0.12", "0.12.0"));
+    let json = r#"{"tag_name": "v0.13.0", "assets": [{"browser_download_url": "https://x/notas.txt"}, {"browser_download_url": "https://x/LiveVT2d-windows.zip"}]}"#;
+    assert_eq!(json_string(json, "tag_name").as_deref(), Some("v0.13.0"));
+    assert_eq!(zip_link(json).as_deref(), Some("https://x/LiveVT2d-windows.zip"));
+    assert_eq!(zip_link(r#"{"assets": []}"#), None);
+}

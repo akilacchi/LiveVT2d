@@ -3,6 +3,7 @@
 mod app;
 mod audio;
 mod console;
+mod updater;
 mod bones;
 mod toolopts;
 mod gizmo;
