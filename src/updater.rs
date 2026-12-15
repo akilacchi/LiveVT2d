@@ -150,6 +150,8 @@ impl App {
         }
         ui.menu_button("Ayuda", |ui| {
             ui.label(format!("LiveVT2d {CURRENT}"));
+            self.shortcut_button(ui);
+            ui.separator();
             match &state {
                 State::Available { tag, url } => {
                     if ui.button(format!("Actualizar a {tag}")).clicked() {

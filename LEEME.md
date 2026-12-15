@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.13
+# LiveVT2d — versión 0.13.1
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -161,6 +161,9 @@ En Cara hay **Cara (sin mandíbula)**: sirve para medir el giro y la simetría, 
 - **Ver > Consola** muestra lo que escribe (se pliega con la flecha del título); también se guarda en rastreador.log.
 - **Rastreo facial > Descargar rastreador** baja OpenSeeFace o el ayudante de MediaPipe desde GitHub y deja la ruta configurada. Usa curl y tar, incluidos en Windows 10 y 11.
 - El ayudante de MediaPipe se publica ejecutando en GitHub (Actions) «Ayudante MediaPipe»: crea el release «ayudante».
+
+## Acceso directo
+**Ayuda > Crear acceso directo en el escritorio** (Windows) crea `LiveVT2d.lnk` apuntando a este programa. Al actualizar sigue funcionando, porque el programa se reemplaza en el mismo sitio. Si lo mueves de carpeta, créalo otra vez.
 
 ## Actualizaciones
 - Al abrir, el programa pregunta una vez a GitHub si hay una versión nueva (si no hay internet, no pasa nada).
