@@ -1,0 +1,167 @@
+//! Deformación por cadena de puntos y físicas de péndulo (Verlet).
+use crate::math::{v2, V2, Xf};
+use crate::model::Physics;
+
+pub const GRID: usize = 24;
+
+fn seg_dist(p: V2, a: V2, b: V2) -> f32 {
+    let ab = b - a;
+    let l2 = ab.x * ab.x + ab.y * ab.y;
+    let t = if l2 > 0.0 { (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    (p - (a + ab * t)).len()
+}
+
+/// Posición deformada de un punto según cuánto se movió cada eslabón.
+pub fn skin(p: V2, rest: &[V2], pose: &[V2]) -> V2 {
+    let n = rest.len().min(pose.len());
+    if n == 0 {
+        return p;
+    }
+    if n == 1 {
+        return p + (pose[0] - rest[0]);
+    }
+    let mut sum = v2(0.0, 0.0);
+    let mut total = 0.0;
+    for i in 0..n - 1 {
+        let d = seg_dist(p, rest[i], rest[i + 1]);
+        let w = 1.0 / (d * d * d * d + 1.0);
+        let turn = (pose[i + 1] - pose[i]).angle() - (rest[i + 1] - rest[i]).angle();
+        sum = sum + (pose[i] + (p - rest[i]).rot(turn)) * w;
+        total += w;
+    }
+    sum * (1.0 / total)
+}
+
+/// Cuánto sigue un punto a una cuerda: nada en el anclaje y por detrás de él,
+/// del todo a partir del primer tercio.
+fn follow(p: V2, rope: &[V2; 3]) -> f32 {
+    let axis = rope[2] - rope[0];
+    let length = axis.len();
+    if length < 1e-3 {
+        return 0.0;
+    }
+    let along = ((p.x - rope[0].x) * axis.x + (p.y - rope[0].y) * axis.y) / length;
+    let t = (along / (length * 0.33)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Deforma `p` con las físicas. `shaped` es el punto tras la cadena.
+pub fn hang(shaped: V2, rest: &[[V2; 3]], live: &[[V2; 3]]) -> V2 {
+    let mut sum = v2(0.0, 0.0);
+    let mut total = 0.0;
+    for (r, l) in rest.iter().zip(live) {
+        let d = seg_dist(shaped, r[0], r[1]).min(seg_dist(shaped, r[1], r[2]));
+        let w = 1.0 / (d * d * d * d + 1.0);
+        sum = sum + (skin(shaped, r, l) - shaped) * (follow(shaped, r) * w);
+        total += w;
+    }
+    if total > 0.0 { shaped + sum * (1.0 / total) } else { shaped }
+}
+
+/// Vértices de la malla sobre un rectángulo de la imagen, ya deformados.
+pub fn mesh(min: V2, size: V2, warp: &[V2], rest: &[V2], pose: &[V2]) -> Vec<V2> {
+    let mut out = Vec::with_capacity((GRID + 1) * (GRID + 1));
+    for j in 0..=GRID {
+        for i in 0..=GRID {
+            let f = v2(i as f32 / GRID as f32, j as f32 / GRID as f32);
+            let p = min + v2(size.x * f.x, size.y * f.y) + crate::zone::warp(warp, f);
+            out.push(skin(p, rest, pose));
+        }
+    }
+    out
+}
+
+pub fn triangles() -> Vec<[usize; 3]> {
+    let mut out = Vec::with_capacity(GRID * GRID * 2);
+    for j in 0..GRID {
+        for i in 0..GRID {
+            let a = j * (GRID + 1) + i;
+            let (b, c, d) = (a + 1, a + GRID + 1, a + GRID + 2);
+            out.push([a, b, c]);
+            out.push([b, d, c]);
+        }
+    }
+    out
+}
+
+/// Ensancha la zona elíptica (centro, radios) sin mover su borde exterior.
+pub fn bulge(p: V2, center: V2, radius: V2, amount: f32) -> V2 {
+    let d = p - center;
+    let r = v2(d.x / radius.x.max(1.0), d.y / radius.y.max(1.0)).len();
+    // Efecto completo en el centro, nulo a partir de 1,4 radios.
+    let w = (1.0 - r / 1.4).clamp(0.0, 1.0);
+    p + d * (amount * w * w * (3.0 - 2.0 * w))
+}
+
+/// Coordenada de textura (0..1) bajo el punto `p` en una malla ya deformada.
+pub fn hit_uv(p: V2, verts: &[V2]) -> Option<V2> {
+    let uv = |i: usize| v2((i % (GRID + 1)) as f32 / GRID as f32, (i / (GRID + 1)) as f32 / GRID as f32);
+    for [a, b, c] in triangles() {
+        let (va, vb, vc) = (verts[a], verts[b], verts[c]);
+        let det = (vb.y - vc.y) * (va.x - vc.x) + (vc.x - vb.x) * (va.y - vc.y);
+        if det.abs() < 1e-6 {
+            continue;
+        }
+        let l1 = ((vb.y - vc.y) * (p.x - vc.x) + (vc.x - vb.x) * (p.y - vc.y)) / det;
+        let l2 = ((vc.y - va.y) * (p.x - vc.x) + (va.x - vc.x) * (p.y - vc.y)) / det;
+        let l3 = 1.0 - l1 - l2;
+        if l1 >= 0.0 && l2 >= 0.0 && l3 >= 0.0 {
+            return Some(uv(a) * l1 + uv(b) * l2 + uv(c) * l3);
+        }
+    }
+    None
+}
+
+#[derive(Default)]
+pub struct Rope {
+    pos: Vec<V2>,
+    prev: Vec<V2>,
+    /// Desviación mostrada, suavizada por la inercia.
+    lag: Vec<V2>,
+    time: f32,
+}
+
+pub const DT: f32 = 1.0 / 120.0;
+
+impl Rope {
+    /// Avanza un paso y devuelve la pose resultante en coordenadas de la imagen.
+    pub fn step(&mut self, world: Xf, pose: &[V2], ph: &Physics) -> Vec<V2> {
+        let target: Vec<V2> = pose.iter().map(|&p| world.apply(p)).collect();
+        if target.is_empty() {
+            return Vec::new();
+        }
+        if self.pos.len() != target.len() {
+            self.pos = target.clone();
+            self.prev = target.clone();
+            self.lag = vec![v2(0.0, 0.0); target.len()];
+        }
+        let dt = DT * ph.speed;
+        self.time += dt;
+        self.pos[0] = target[0];
+        self.prev[0] = target[0];
+        for i in 1..target.len() {
+            let p = self.pos[i];
+            let vel = (p - self.prev[i]) * (1.0 - ph.damping * 0.15);
+            self.prev[i] = p;
+            // Ráfagas: dos ondas desfasadas por eslabón, casi siempre hacia un lado.
+            let t = self.time;
+            let gust = 0.6 + 0.6 * (t * 1.7 - i as f32 * 0.8).sin() + 0.3 * (t * 4.3 + i as f32).sin();
+            let mut next = p + vel + v2(ph.wind * 40.0 * gust, ph.gravity) * (dt * dt);
+            next = next + (target[i] - next) * (ph.stiffness * ph.stiffness * 0.2);
+            let length = (target[i] - target[i - 1]).len();
+            let d = next - self.pos[i - 1];
+            if d.len() > 1e-4 {
+                next = self.pos[i - 1] + d * (length / d.len());
+            }
+            self.pos[i] = next;
+        }
+        let tau = ph.inertia * ph.inertia * 1.2;
+        let alpha = DT / (tau + DT);
+        (0..target.len())
+            .map(|i| {
+                self.lag[i] = self.lag[i] + (self.pos[i] - target[i] - self.lag[i]) * alpha;
+                world.inverse(target[i] + self.lag[i])
+            })
+            .collect()
+    }
+}

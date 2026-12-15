@@ -1,0 +1,3089 @@
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use livevt2d::math::{v2, V2, Xf};
+use crate::gizmo::Gizmo;
+use crate::pixel::PixelArt;
+use crate::toolopts::Picked;
+use crate::tracker::Tracker;
+use crate::{audio, extras, input};
+use livevt2d::tracking::Controls;
+use livevt2d::model::{Face, Mask, Model, Physics, Role, Side, SourceRef};
+use livevt2d::zone::{self, Node};
+use livevt2d::{keys, project, psd, sim};
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Tool {
+    Select,
+    Anchor,
+    Chain,
+    Physics,
+    Pen,
+    Deform,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Tab {
+    Layers,
+    Props,
+    Expressions,
+    Bones,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Drag {
+    None,
+    Move { grab: V2 },
+    /// Tirador (0..8) que se está arrastrando.
+    Scale(usize),
+    Rotate { center: V2, angle: f32, start: f32 },
+    Point(usize),
+    PhysAnchor(usize),
+    PhysTip(usize),
+    Handle(usize),
+    Warp(usize),
+    /// Recuadro de selección de puntos; la esquina donde empezó.
+    Box(V2),
+    Safe(usize),
+    Stroke,
+    BoneEnd(usize, bool),
+}
+
+/// Imagen derivada de una capa recortada o con huecos.
+pub(crate) struct Part {
+    rect: [usize; 4],
+    pub(crate) rgba: Vec<u8>,
+    pub(crate) texture: Option<egui::TextureHandle>,
+}
+
+pub(crate) struct Source {
+    reference: SourceRef,
+    pub(crate) name: String,
+    w: f32,
+    h: f32,
+    /// Vacíos si el archivo no se pudo leer.
+    pub(crate) rgba: Vec<u8>,
+    pub(crate) px: [usize; 2],
+    /// Zona no transparente.
+    opaque: [usize; 4],
+    /// Quitada de la lista (se conserva por si se deshace).
+    pub(crate) removed: bool,
+    /// Sin ninguna transparencia (como máscara se usa su brillo).
+    pub(crate) solid: bool,
+    /// Color predominante (el blanco, si es un ojo abierto).
+    white: Option<[u8; 3]>,
+    pub(crate) texture: Option<egui::TextureHandle>,
+}
+
+/// Capa de imagen lista para añadir, con su posición dentro del PSD.
+struct Loaded {
+    source: Source,
+    offset: V2,
+}
+
+pub struct App {
+    pub(crate) model: Model,
+    pub(crate) sources: Vec<Source>,
+    /// La última es la principal.
+    pub(crate) selection: Vec<u32>,
+    moving: Vec<(u32, V2)>,
+    /// Tecla M pulsada: se mueve lo elegido sin tocarlo.
+    move_held: bool,
+    /// Lo mismo, fijado desde la barra.
+    pub(crate) move_anywhere: bool,
+    /// Punto del modelo que queda en el centro de la mesa.
+    view_center: V2,
+    renaming: Option<(u32, String, bool)>,
+    dragging_rows: bool,
+    pen: Vec<Node>,
+    pen_layer: Option<u32>,
+    /// Contorno cerrado que espera su punto de anclaje.
+    pen_poly: Option<Vec<V2>>,
+    pub(crate) parts: HashMap<u64, Part>,
+    layer_part: HashMap<u32, u64>,
+    pub(crate) tool: Tool,
+    pub(crate) tab: Tab,
+    pub(crate) view: usize,
+    /// -1 mira a 1/4, 0 de frente, 1 a 3/4.
+    pub(crate) turn: f32,
+    pub(crate) mirrored: bool,
+    pub(crate) axis: f32,
+    pub(crate) positions_only: bool,
+    pub(crate) bone_values: Vec<f32>,
+    pub(crate) selected_bone: Option<usize>,
+    /// Capa cuya mandíbula se está marcando con la pluma.
+    pub(crate) jaw_pen: Option<u32>,
+    /// La pupila recorre su zona para ver hasta dónde llega.
+    pub(crate) preview_look: bool,
+    pub(crate) preset_amount: f32,
+    pub(crate) picked: Picked,
+    pub(crate) gizmo: Gizmo,
+    pub(crate) pixel: PixelArt,
+    pub(crate) tracker: Tracker,
+    pub(crate) show_tracking: bool,
+    pub(crate) show_console: bool,
+    /// Lo que dice el rastreo ahora; solo durante la prueba.
+    pub(crate) live_face: Option<Controls>,
+    pub(crate) turned: bool,
+    pub(crate) zoom: f32,
+    pub(crate) pan: Vec2,
+    pub(crate) drag: Drag,
+    pub(crate) ropes: HashMap<u32, Vec<sim::Rope>>,
+    /// Cuerdas simuladas de cada capa con físicas.
+    live: HashMap<u32, Vec<[V2; 3]>>,
+    /// Modo de prueba de animación.
+    pub(crate) testing: bool,
+    mic: Option<audio::Mic>,
+    threshold: f32,
+    level: f32,
+    mouth_until: f64,
+    pub(crate) editing: Option<usize>,
+    pub(crate) active: Option<usize>,
+    pub(crate) weights: Vec<f32>,
+    pub(crate) blend: Vec<(usize, f32)>,
+    pub(crate) capturing: Option<usize>,
+    pub(crate) key_held: Vec<bool>,
+    /// Respiraciones por minuto y fase actual (0..1).
+    breath_rate: f32,
+    breath: f32,
+    pub(crate) face: Face,
+    /// Forma de boca que se está editando: (capa, forma).
+    pub(crate) editing_shape: Option<(u32, u8)>,
+    /// Forma fijada a mano durante la prueba.
+    pub(crate) forced_shape: Option<u8>,
+    pub(crate) jaw_open: f32,
+    pub(crate) jaw: Option<extras::Jaw>,
+    pub(crate) drawing_mask: Option<u32>,
+    pub(crate) stroke: Vec<V2>,
+    /// Las dos pupilas miran en la misma dirección (sin ponerse bizcas).
+    parallel: bool,
+    /// Desplazamiento de cada pupila, en píxeles de su imagen.
+    look: HashMap<u32, V2>,
+    canvas_rect: Rect,
+    /// Aviso temporal y hora en que desaparece.
+    toast: Option<(String, f64)>,
+    clock: f32,
+    time: f32,
+    sway: bool,
+    show_guides: bool,
+    green: bool,
+    undo: Vec<Model>,
+    redo: Vec<Model>,
+    committed: Model,
+    saved: Model,
+    path: Option<PathBuf>,
+    pub(crate) status: String,
+}
+
+/// Secciones de partes del cuerpo: (título, partes con lado, partes únicas).
+const PARTS: [(&str, &[Role], &[Role]); 6] = [
+    ("Ojos", &[], &Role::EYE),
+    ("Cejas", &[Role::Brow], &[]),
+    ("Boca", &[], &[Role::MouthClosed, Role::MouthOpen, Role::TeethTop, Role::TeethBottom, Role::Tongue]),
+    ("Cara", &[Role::Ear], &[Role::Face, Role::FaceStill, Role::Nose]),
+    ("Pelo", &[], &[Role::HairFront, Role::HairBack]),
+    ("Cuerpo", &[Role::Arm, Role::Hand], &[Role::Neck, Role::Torso, Role::Chest]),
+];
+
+const FOLD_WIDTH: f32 = 14.0;
+
+fn fold_button(ui: &mut egui::Ui, folded: bool) -> egui::Response {
+    let (r, response) = ui.allocate_exact_size(Vec2::new(FOLD_WIDTH, 18.0), Sense::click());
+    let c = r.center();
+    let points = if folded { [(-3.0, -5.0), (4.0, 0.0), (-3.0, 5.0)] } else { [(-5.0, -3.0), (5.0, -3.0), (0.0, 4.0)] };
+    let points = points.iter().map(|&(x, y)| c + Vec2::new(x, y)).collect();
+    ui.painter().add(Shape::convex_polygon(points, Color32::LIGHT_GRAY, Stroke::NONE));
+    response
+}
+
+/// Ojo abierto si se ve; una raya si está oculta.
+fn eye_button(ui: &mut egui::Ui, visible: bool) -> egui::Response {
+    let (r, response) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::click());
+    let c = r.center();
+    let painter = ui.painter();
+    if visible {
+        let shape = [(-8.0, 0.0), (-4.0, -4.0), (0.0, -5.0), (4.0, -4.0), (8.0, 0.0), (4.0, 4.0), (0.0, 5.0), (-4.0, 4.0)];
+        for (n, &(x, y)) in shape.iter().enumerate() {
+            let (nx, ny) = shape[(n + 1) % shape.len()];
+            painter.line_segment([c + Vec2::new(x, y), c + Vec2::new(nx, ny)], Stroke::new(1.5, Color32::WHITE));
+        }
+        painter.circle_filled(c, 2.5, Color32::WHITE);
+    } else {
+        painter.line_segment([c + Vec2::new(-7.0, 0.0), c + Vec2::new(7.0, 0.0)], Stroke::new(1.5, Color32::from_gray(110)));
+    }
+    response
+}
+
+/// Secciones plegables con las partes del cuerpo; devuelve la que se elija.
+fn parts_picker(ui: &mut egui::Ui, current: (Role, Side)) -> Option<(Role, Side)> {
+    let (role, side) = current;
+    let mut picked = None;
+    for (title, sided, single) in PARTS {
+        // Se abre sola la sección de la parte que ya tiene la capa.
+        let here = single.contains(&role) || sided.contains(&role);
+        egui::CollapsingHeader::new(title).default_open(here && role != Role::None).show(ui, |ui| {
+            if title == "Ojos" {
+                for eye in Side::ALL {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(eye.eye_name());
+                        for r in Role::EYE {
+                            if ui.selectable_label(role == r && side == eye, r.name()).clicked() {
+                                picked = Some((r, eye));
+                            }
+                        }
+                    });
+                }
+                return;
+            }
+            for &r in sided {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(r.name());
+                    for (which, label) in [(Side::Left, "Izq."), (Side::Right, "Der."), (Side::Both, "Ambos")] {
+                        if ui.selectable_label(role == r && side == which, label).clicked() {
+                            picked = Some((r, which));
+                        }
+                    }
+                });
+            }
+            ui.horizontal_wrapped(|ui| {
+                for &r in single {
+                    if ui.selectable_label(role == r, r.name()).clicked() {
+                        picked = Some((r, Side::Both));
+                    }
+                }
+            });
+        });
+    }
+    if ui.selectable_label(role == Role::None, "Ninguna").clicked() {
+        picked = Some((Role::None, Side::Both));
+    }
+    picked
+}
+
+const TOOLS: [(Tool, Color32, &str); 6] = [
+    (Tool::Select, Color32::from_rgb(50, 90, 230), "Seleccionar (V): mover, escalar y rotar"),
+    (Tool::Anchor, Color32::from_rgb(220, 50, 50), "Punto de anclaje (A): clic donde gira la capa"),
+    (Tool::Chain, Color32::from_rgb(40, 170, 70), "Cadena (C): clic añade un eslabón, arrastrar deforma, clic derecho borra"),
+    (Tool::Physics, Color32::from_rgb(220, 180, 20), "Físicas (F): clic añade un punto del que cuelga la capa; clic derecho lo quita"),
+    (Tool::Pen, Color32::from_rgb(150, 70, 200), "Pluma (P): recorta zonas; clic pone nodos, arrastrar curva, clic en el primero cierra"),
+    (Tool::Deform, Color32::from_rgb(235, 130, 35), "Deformar (D): arrastra los puntos de la rejilla para curvar la imagen"),
+];
+
+fn file_name(path: &str) -> String {
+    Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string())
+}
+
+fn is_psd(path: &str) -> bool {
+    path.to_lowercase().ends_with(".psd")
+}
+
+fn read_psd(path: &str) -> Result<psd::Psd, String> {
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    psd::parse(&data)
+}
+
+fn source(path: &str, psd_layer: Option<usize>, name: String, w: usize, h: usize, rgba: Vec<u8>) -> Source {
+    Source {
+        reference: SourceRef { path: path.to_string(), psd_layer },
+        name,
+        w: w as f32,
+        h: h as f32,
+        px: [w, h],
+        opaque: zone::opaque_bounds(&rgba, w, h),
+        removed: false,
+        solid: rgba.chunks_exact(4).all(|p| p[3] == 255),
+        rgba,
+        white: None,
+        texture: None,
+    }
+}
+
+fn read_image(path: &str) -> Result<Source, String> {
+    let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+    let (w, h) = img.dimensions();
+    Ok(source(path, None, file_name(path), w as usize, h as usize, img.into_raw()))
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        cc.egui_ctx.set_zoom_factor(load_scale());
+        App {
+            model: Model::default(),
+            sources: Vec::new(),
+            selection: Vec::new(),
+            moving: Vec::new(),
+            move_held: false,
+            move_anywhere: false,
+            view_center: v2(0.0, 0.0),
+            renaming: None,
+            dragging_rows: false,
+            pen: Vec::new(),
+            pen_layer: None,
+            pen_poly: None,
+            parts: HashMap::new(),
+            layer_part: HashMap::new(),
+            tool: Tool::Select,
+            tab: Tab::Layers,
+            view: 0,
+            turn: 0.0,
+            mirrored: false,
+            axis: 0.0,
+            positions_only: false,
+            bone_values: Vec::new(),
+            selected_bone: None,
+            jaw_pen: None,
+            preview_look: false,
+            preset_amount: 1.0,
+            picked: Picked::default(),
+            gizmo: Gizmo::default(),
+            pixel: PixelArt::load(),
+            tracker: Tracker::load(),
+            show_tracking: false,
+            show_console: false,
+            live_face: None,
+            turned: false,
+            zoom: 0.5,
+            pan: Vec2::ZERO,
+            drag: Drag::None,
+            ropes: HashMap::new(),
+            live: HashMap::new(),
+            toast: None,
+            testing: false,
+            mic: None,
+            threshold: 0.03,
+            level: 0.0,
+            mouth_until: 0.0,
+            editing: None,
+            active: None,
+            weights: Vec::new(),
+            blend: Vec::new(),
+            capturing: None,
+            key_held: Vec::new(),
+            breath_rate: 15.0,
+            breath: 0.0,
+            face: Face::default(),
+            editing_shape: None,
+            forced_shape: None,
+            jaw_open: 0.0,
+            jaw: None,
+            drawing_mask: None,
+            stroke: Vec::new(),
+            parallel: true,
+            look: HashMap::new(),
+            canvas_rect: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 600.0)),
+            clock: 0.0,
+            time: 0.0,
+            sway: false,
+            show_guides: true,
+            green: false,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            committed: Model::default(),
+            saved: Model::default(),
+            path: None,
+            status: String::new(),
+        }
+    }
+
+    // ---------- archivos ----------
+
+    fn add_source(&mut self, s: Source) -> usize {
+        if let Some(i) = self.sources.iter().position(|x| x.reference == s.reference) {
+            self.sources[i] = s;
+            self.parts.clear();
+            i
+        } else {
+            self.sources.push(s);
+            self.sources.len() - 1
+        }
+    }
+
+    fn layer_from_source(&mut self, i: usize, offset: Option<V2>) -> u32 {
+        let (name, w, h) = {
+            let s = &self.sources[i];
+            (s.name.clone(), s.w, s.h)
+        };
+        let id = self.model.add(&name, false);
+        if let Some(l) = self.model.get_mut(id) {
+            l.images[0] = Some(i);
+            l.pivot = v2(w / 2.0, h / 2.0);
+            l.pos = offset.unwrap_or(v2(-w / 2.0, -h / 2.0));
+        }
+        id
+    }
+
+    fn import(&mut self, paths: &[PathBuf]) {
+        let mut errors = Vec::new();
+        let mut count = 0;
+        for p in paths {
+            let path = p.to_string_lossy().into_owned();
+            let result = if is_psd(&path) { self.import_psd(&path) } else { self.import_image(&path) };
+            match result {
+                Ok(n) => count += n,
+                Err(e) => errors.push(format!("{}: {e}", file_name(&path))),
+            }
+        }
+        self.status = if errors.is_empty() {
+            format!("Capas importadas: {count}")
+        } else {
+            errors.join(" · ")
+        };
+    }
+
+    fn import_image(&mut self, path: &str) -> Result<usize, String> {
+        let s = read_image(path)?;
+        let i = self.add_source(s);
+        let id = self.layer_from_source(i, None);
+        self.select(Some(id));
+        Ok(1)
+    }
+
+    fn import_psd(&mut self, path: &str) -> Result<usize, String> {
+        let doc = read_psd(path)?;
+        let center = v2(doc.w as f32 / 2.0, doc.h as f32 / 2.0);
+        let mut ids: Vec<u32> = Vec::new();
+        let mut items = Vec::new();
+        for (n, l) in doc.layers.into_iter().enumerate() {
+            let offset = v2(l.left as f32, l.top as f32) - center;
+            let loaded = if l.is_group {
+                None
+            } else {
+                Some(Loaded { source: source(path, Some(n), l.name.clone(), l.w, l.h, l.rgba), offset })
+            };
+            items.push((l.name, l.visible, l.opacity, l.group, loaded));
+        }
+        let total = items.len();
+        // Se insertan de atrás hacia adelante porque `add` coloca al frente.
+        ids.resize(total, 0);
+        let mut groups = Vec::with_capacity(total);
+        for (n, (name, visible, opacity, group, loaded)) in items.into_iter().enumerate().rev() {
+            let id = match loaded {
+                Some(item) => {
+                    let i = self.add_source(item.source);
+                    self.layer_from_source(i, Some(item.offset))
+                }
+                None => self.model.add(&name, true),
+            };
+            if let Some(l) = self.model.get_mut(id) {
+                l.visible = visible;
+                l.opacity = opacity;
+            }
+            ids[n] = id;
+            groups.push((n, group));
+        }
+        for (n, group) in groups {
+            if let Some(g) = group {
+                let gid = ids[g];
+                if let Some(l) = self.model.get_mut(ids[n]) {
+                    l.group = Some(gid);
+                }
+            }
+        }
+        Ok(total)
+    }
+
+    fn import_dialog(&mut self) {
+        if let Some(paths) = rfd::FileDialog::new().add_filter("Imágenes", &["png", "jpg", "jpeg", "psd"]).pick_files() {
+            self.import(&paths);
+        }
+    }
+
+    fn save(&mut self, ask: bool) {
+        let path = match (&self.path, ask) {
+            (Some(p), false) => Some(p.clone()),
+            _ => rfd::FileDialog::new().add_filter("Proyecto LiveVT2d", &["livevt"]).set_file_name("modelo.livevt").save_file(),
+        };
+        let Some(path) = path else { return };
+        // Las imágenes quitadas y sin uso no se guardan.
+        let keep: Vec<bool> = (0..self.sources.len()).map(|i| !self.sources[i].removed || self.model.uses_image(i) > 0).collect();
+        let mut model = self.model.clone();
+        model.remap_images(|i| Some(keep.iter().take(i).filter(|&&k| k).count()));
+        let refs: Vec<SourceRef> = self.sources.iter().zip(&keep).filter(|(_, &k)| k).map(|(s, _)| s.reference.clone()).collect();
+        match std::fs::write(&path, project::save(&model, &refs)) {
+            Ok(()) => {
+                self.status = format!("Guardado en {}", path.display());
+                self.path = Some(path);
+                self.saved = self.model.clone();
+            }
+            Err(e) => self.status = format!("No se pudo guardar: {e}"),
+        }
+    }
+
+    fn discard_ok(&self) -> bool {
+        if self.model == self.saved {
+            return true;
+        }
+        rfd::MessageDialog::new()
+            .set_title("Cambios sin guardar")
+            .set_description("Se perderán los cambios sin guardar. ¿Continuar?")
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes
+    }
+
+    fn reset(&mut self, model: Model, sources: Vec<Source>) {
+        self.saved = model.clone();
+        self.committed = model.clone();
+        self.model = model;
+        self.sources = sources;
+        self.selection.clear();
+        self.parts.clear();
+        self.layer_part.clear();
+        self.renaming = None;
+        self.editing = None;
+        self.active = None;
+        self.weights.clear();
+        self.capturing = None;
+        self.editing_shape = None;
+        self.drawing_mask = None;
+        self.jaw_pen = None;
+        self.bone_values.clear();
+        self.selected_bone = None;
+        self.cancel_pen();
+        self.undo.clear();
+        self.redo.clear();
+        self.ropes.clear();
+        self.live.clear();
+        self.path = None;
+    }
+
+    fn open(&mut self) {
+        if !self.discard_ok() {
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new().add_filter("Proyecto LiveVT2d", &["livevt", "titere"]).pick_file() else { return };
+        let loaded = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| project::load(&t));
+        let (model, refs) = match loaded {
+            Ok(v) => v,
+            Err(e) => {
+                self.status = format!("No se pudo abrir: {e}");
+                return;
+            }
+        };
+        let mut missing = 0;
+        let mut cache: HashMap<String, psd::Psd> = HashMap::new();
+        let mut sources = Vec::new();
+        for r in refs {
+            let found = match r.psd_layer {
+                None => read_image(&r.path).ok(),
+                Some(n) => {
+                    if !cache.contains_key(&r.path) {
+                        if let Ok(doc) = read_psd(&r.path) {
+                            cache.insert(r.path.clone(), doc);
+                        }
+                    }
+                    cache
+                        .get(&r.path)
+                        .and_then(|d| d.layers.get(n))
+                        .map(|l| source(&r.path, Some(n), l.name.clone(), l.w, l.h, l.rgba.clone()))
+                }
+            };
+            sources.push(found.unwrap_or_else(|| {
+                missing += 1;
+                source(&r.path, r.psd_layer, file_name(&r.path), 0, 0, Vec::new())
+            }));
+        }
+        self.reset(model, sources);
+        self.path = Some(path);
+        self.status = if missing == 0 { "Proyecto abierto.".into() } else { format!("Faltan {missing} imágenes (¿se movieron?).") };
+    }
+
+    // ---------- edición ----------
+
+    fn do_undo(&mut self) {
+        if let Some(mut m) = self.undo.pop() {
+            m.folded = self.model.folded.clone();
+            self.redo.push(std::mem::replace(&mut self.model, m));
+            self.committed = self.model.clone();
+        }
+    }
+
+    fn do_redo(&mut self) {
+        if let Some(mut m) = self.redo.pop() {
+            m.folded = self.model.folded.clone();
+            self.undo.push(std::mem::replace(&mut self.model, m));
+            self.committed = self.model.clone();
+        }
+    }
+
+    /// Un paso de deshacer por gesto: se registra al soltar el ratón.
+    fn track_history(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|i| i.pointer.any_down()) && self.model != self.committed {
+            self.undo.push(std::mem::replace(&mut self.committed, self.model.clone()));
+            if self.undo.len() > 100 {
+                self.undo.remove(0);
+            }
+            self.redo.clear();
+        }
+    }
+
+    pub(crate) fn selected(&self) -> Option<u32> {
+        self.selection.iter().rev().copied().find(|&id| self.model.get(id).is_some())
+    }
+
+    pub(crate) fn select(&mut self, id: Option<u32>) {
+        self.selection = id.into_iter().collect();
+    }
+
+    /// Ctrl añade o quita; Mayús selecciona el rango de la lista.
+    fn click_select(&mut self, id: u32, ctrl: bool, shift: bool) {
+        if ctrl {
+            match self.selection.iter().position(|&x| x == id) {
+                Some(i) => {
+                    self.selection.remove(i);
+                }
+                None => self.selection.push(id),
+            }
+            return;
+        }
+        if let (true, Some(last)) = (shift, self.selected()) {
+            let order: Vec<u32> = self.model.rows().iter().map(|r| r.0).collect();
+            let (a, b) = (order.iter().position(|&x| x == last), order.iter().position(|&x| x == id));
+            if let (Some(a), Some(b)) = (a, b) {
+                self.selection = order[a.min(b)..=a.max(b)].to_vec();
+                self.selection.retain(|&x| x != last);
+                self.selection.push(last);
+                return;
+            }
+        }
+        self.select(Some(id));
+    }
+
+    /// Elegidas que no cuelgan de otra elegida (para moverlas una sola vez).
+    fn selection_roots(&self) -> Vec<u32> {
+        let order = self.model.tree();
+        order
+            .iter()
+            .map(|r| r.0)
+            .filter(|id| self.selection.contains(id))
+            .filter(|&id| !self.selection.iter().any(|&o| o != id && self.model.depends_on(id, o)))
+            .collect()
+    }
+
+    fn group_selection(&mut self) {
+        match self.model.group(&self.selection) {
+            Some(g) => {
+                self.select(Some(g));
+                self.status = "Grupo creado.".into();
+            }
+            None => self.status = "Selecciona capas para agrupar (Ctrl+clic para varias).".into(),
+        }
+    }
+
+    fn ungroup_selection(&mut self) {
+        let mut freed = Vec::new();
+        for id in self.selection.clone() {
+            let Some(l) = self.model.get(id) else { continue };
+            if l.is_group {
+                freed.extend(self.model.layers.iter().filter(|c| c.group == Some(id)).map(|c| c.id));
+                self.model.remove(id);
+            } else if let Some(g) = l.group {
+                let parent = l.parent;
+                let outer = self.model.get(g).and_then(|g| g.group);
+                self.model.attach(id, parent, outer);
+                freed.push(id);
+            }
+        }
+        if !freed.is_empty() {
+            self.selection = freed;
+        }
+    }
+
+    fn unlink_selection(&mut self) {
+        for id in self.selection.clone() {
+            let group = self.model.get(id).and_then(|l| l.group);
+            self.model.attach(id, None, group);
+        }
+    }
+
+    fn start_rename(&mut self) {
+        if let Some(l) = self.selected().and_then(|id| self.model.get(id)) {
+            self.renaming = Some((l.id, l.name.clone(), true));
+            self.tab = Tab::Layers;
+        }
+    }
+
+    fn duplicate(&mut self, mirrored: bool) {
+        let copies = self.model.duplicate(&self.selection_roots(), mirrored);
+        if !copies.is_empty() {
+            self.selection = copies;
+            self.status = if mirrored { "Copia reflejada al otro lado.".into() } else { "Capa duplicada.".into() };
+        }
+    }
+
+    /// Reflejar un grupo lo hace sobre el centro de lo que contiene.
+    fn center_group_pivot(&mut self, id: u32) {
+        let centers: Vec<V2> = self
+            .model
+            .layers
+            .iter()
+            .filter(|l| !l.is_group && self.model.depends_on(l.id, id))
+            .filter_map(|l| {
+                let (min, size) = self.image_rect(l.id)?;
+                Some(self.model.world(l.id).apply(min + size * 0.5))
+            })
+            .collect();
+        if centers.is_empty() {
+            return;
+        }
+        let center = centers.iter().fold(v2(0.0, 0.0), |a, &c| a + c) * (1.0 / centers.len() as f32);
+        let local = self.model.world(id).inverse(center);
+        if let Some(l) = self.model.get_mut(id) {
+            l.set_pivot(local);
+        }
+    }
+
+    fn remove_file(&mut self, i: usize) {
+        let used = self.model.uses_image(i);
+        if used > 0 {
+            let answer = rfd::MessageDialog::new()
+                .set_title("Quitar archivo")
+                .set_description(format!("Lo usan {used} capas. Las que no tengan otra imagen se eliminarán. ¿Continuar?"))
+                .set_buttons(rfd::MessageButtons::YesNo)
+                .show();
+            if answer != rfd::MessageDialogResult::Yes {
+                return;
+            }
+        }
+        self.model.remove_image(i);
+        self.sources[i].removed = true;
+        self.status = "Archivo quitado de la lista (el original en disco no se toca).".into();
+    }
+
+    fn delete(&mut self) {
+        for id in std::mem::take(&mut self.selection) {
+            self.model.remove(id);
+        }
+    }
+
+    fn shift_selection(&mut self, dir: i32) {
+        let mut ids = self.selection_roots();
+        if dir > 0 {
+            ids.reverse();
+        }
+        for id in ids {
+            self.model.shift(id, dir);
+        }
+    }
+
+    // ---------- pluma ----------
+
+    pub(crate) fn cancel_pen(&mut self) {
+        self.pen.clear();
+        self.pen_poly = None;
+        self.pen_layer = None;
+    }
+
+    pub(crate) fn close_pen(&mut self) {
+        let curved = self.pen.iter().any(|n| n.h != v2(0.0, 0.0));
+        if self.pen.len() >= 3 || (self.pen.len() == 2 && curved) {
+            let poly = zone::flatten(&self.pen, true);
+            // Marcando la mandíbula no hace falta punto de anclaje.
+            if let Some(id) = self.jaw_pen {
+                if let Some(l) = self.model.get_mut(id) {
+                    l.jaw_area = poly;
+                }
+                self.cancel_pen();
+                self.jaw_pen = None;
+                self.tool = Tool::Select;
+                self.status = "Mandíbula marcada: baja lo de dentro, menos el borde superior.".into();
+                return;
+            }
+            self.pen_poly = Some(poly);
+        }
+    }
+
+    fn finish_zone(&mut self, anchor: Option<V2>) {
+        let (Some(orig), Some(poly)) = (self.pen_layer, self.pen_poly.take()) else { return };
+        let center = {
+            let mut lo = poly[0];
+            let mut hi = poly[0];
+            for p in &poly {
+                lo = v2(lo.x.min(p.x), lo.y.min(p.y));
+                hi = v2(hi.x.max(p.x), hi.y.max(p.y));
+            }
+            (lo + hi) * 0.5
+        };
+        if let Some(id) = self.model.add_zone(orig, poly, anchor.unwrap_or(center)) {
+            if self.picked.loose {
+                // Queda al lado de la original en vez de unida a ella.
+                let beside = self.model.get(orig).map(|l| (l.parent, l.group));
+                if let Some((parent, group)) = beside {
+                    self.model.attach(id, parent, group);
+                }
+            }
+            self.status = "Zona creada como capa nueva. Puedes dibujar otra o elegirla en Capas.".into();
+        }
+        self.pen.clear();
+        self.pen_layer = None;
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.capture_key(ctx) || ctx.wants_keyboard_input() {
+            return;
+        }
+        let (cmd, shift, keys) = ctx.input(|i| {
+            use egui::Key;
+            let keys = [Key::Z, Key::Y, Key::S, Key::O, Key::I, Key::D, Key::Delete, Key::V, Key::A, Key::C, Key::F,
+                Key::G, Key::P, Key::F2, Key::Enter, Key::Escape, Key::Backspace, Key::F5, Key::D, Key::H, Key::M,
+                Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown]
+                .map(|k| i.key_pressed(k));
+            (i.modifiers.command, i.modifiers.shift, keys)
+        });
+        let [z, y, s, o, i, d, del, v, a, c, f, g, pen, f2, enter, escape, backspace, f5, dkey, h, m, left, right, up, down] = keys;
+        if f5 {
+            self.set_testing(!self.testing);
+        }
+        if self.testing {
+            // En la prueba no se edita.
+            if escape { self.set_testing(false); }
+            return;
+        }
+        if cmd {
+            if z && !shift { self.do_undo(); }
+            if y || (z && shift) { self.do_redo(); }
+            if s { self.save(shift); }
+            if o { self.open(); }
+            if i { self.import_dialog(); }
+            if d { self.duplicate(shift); }
+            if g && !shift { self.group_selection(); }
+            if g && shift { self.ungroup_selection(); }
+        } else {
+            if del { self.delete(); }
+            if v { self.tool = Tool::Select; }
+            if a { self.tool = Tool::Anchor; }
+            if c { self.tool = Tool::Chain; }
+            if f { self.tool = Tool::Physics; }
+            if pen { self.tool = Tool::Pen; }
+            if f2 { self.start_rename(); }
+            if enter {
+                if self.pen_poly.is_some() { self.finish_zone(None); } else { self.close_pen(); }
+            }
+            if escape {
+                self.cancel_pen();
+                self.editing = None;
+                self.editing_shape = None;
+                self.drawing_mask = None;
+                self.picked.clear();
+            }
+            if dkey { self.tool = Tool::Deform; }
+            if h { self.toggle_hidden(); }
+            if m && shift { self.center_selection(); }
+            let step = |on: bool| if on { if shift { 10.0 } else { 1.0 } } else { 0.0 };
+            let nudge = v2(step(right) - step(left), step(down) - step(up));
+            if nudge != v2(0.0, 0.0) { self.nudge_selection(nudge); }
+            if backspace && self.pen_poly.take().is_none() { self.pen.pop(); }
+        }
+    }
+
+    // ---------- menú ----------
+
+    fn menu(&mut self, ui: &mut egui::Ui) {
+        egui::menu::bar(ui, |ui| {
+            ui.menu_button("Archivo", |ui| {
+                if ui.button("Nuevo").clicked() {
+                    ui.close_menu();
+                    if self.discard_ok() {
+                        self.reset(Model::default(), Vec::new());
+                    }
+                }
+                if ui.button("Abrir…  (Ctrl+O)").clicked() { ui.close_menu(); self.open(); }
+                if ui.button("Guardar  (Ctrl+S)").clicked() { ui.close_menu(); self.save(false); }
+                if ui.button("Guardar como…").clicked() { ui.close_menu(); self.save(true); }
+                ui.separator();
+                if ui.button("Importar…  (Ctrl+I)").clicked() { ui.close_menu(); self.import_dialog(); }
+                ui.separator();
+                if ui.button("Salir").clicked() {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            ui.menu_button("Editar", |ui| {
+                if ui.button("Deshacer  (Ctrl+Z)").clicked() { ui.close_menu(); self.do_undo(); }
+                if ui.button("Rehacer  (Ctrl+Y)").clicked() { ui.close_menu(); self.do_redo(); }
+                ui.separator();
+                if ui.button("Duplicar  (Ctrl+D)").clicked() { ui.close_menu(); self.duplicate(false); }
+                if ui.button("Duplicar en espejo  (Ctrl+Mayús+D)").clicked() { ui.close_menu(); self.duplicate(true); }
+                if ui.button("Eliminar  (Supr)").clicked() { ui.close_menu(); self.delete(); }
+            });
+            ui.menu_button("Ver", |ui| {
+                if ui.button("Centrar vista").clicked() {
+                    ui.close_menu();
+                    self.pan = Vec2::ZERO;
+                    self.zoom = 0.5;
+                }
+                ui.checkbox(&mut self.show_guides, "Mostrar puntos y guías");
+                ui.checkbox(&mut self.green, "Fondo verde (croma)");
+                ui.checkbox(&mut self.sway, "Probar movimiento");
+                ui.checkbox(&mut self.show_console, "Consola");
+                ui.checkbox(&mut self.positions_only, "Giro a 1/4: reflejar solo posiciones");
+                ui.separator();
+                self.pixel_menu(ui);
+            });
+            ui.menu_button("Capas", |ui| self.layer_menu(ui));
+            ui.menu_button("Animación", |ui| {
+                let mut testing = self.testing;
+                if ui.checkbox(&mut testing, "Modo de prueba  (F5)").changed() {
+                    ui.close_menu();
+                    self.set_testing(testing);
+                }
+                ui.separator();
+                if ui.button("Rastreo facial…").clicked() {
+                    ui.close_menu();
+                    self.show_tracking = true;
+                }
+                ui.menu_button("Usar selección como", |ui| self.role_menu(ui));
+                if ui.button("Alinear con su pareja").clicked() {
+                    ui.close_menu();
+                    self.align_with_partner();
+                }
+            });
+            ui.menu_button("Opciones", |ui| {
+                ui.label("Tamaño de la interfaz");
+                let current = ui.ctx().zoom_factor();
+                for (scale, name) in [(1.0, "100 %"), (1.1, "110 %"), (1.25, "125 %")] {
+                    if ui.selectable_label((current - scale).abs() < 0.01, name).clicked() {
+                        ui.close_menu();
+                        ui.ctx().set_zoom_factor(scale);
+                        save_scale(scale);
+                    }
+                }
+            });
+            self.tool_menu(ui);
+        });
+    }
+
+    fn layer_menu(&mut self, ui: &mut egui::Ui) {
+        if ui.button("Nueva capa vacía").clicked() {
+            ui.close_menu();
+            let id = self.model.add("Capa", false);
+            self.select(Some(id));
+        }
+        if ui.button("Nuevo grupo").clicked() {
+            ui.close_menu();
+            let id = self.model.add("Grupo", true);
+            self.select(Some(id));
+        }
+        ui.separator();
+        if ui.button("Mostrar todas las capas").clicked() {
+            ui.close_menu();
+            for l in &mut self.model.layers {
+                l.visible = true;
+            }
+        }
+        if ui.button("Plegar todos los grupos").clicked() { ui.close_menu(); self.model.fold_all(true); }
+        if ui.button("Desplegar todos los grupos").clicked() { ui.close_menu(); self.model.fold_all(false); }
+        ui.separator();
+        self.selection_menu(ui);
+    }
+
+    /// Opciones sobre las capas elegidas (menú Capas y clic derecho).
+    fn selection_menu(&mut self, ui: &mut egui::Ui) {
+        if self.selection.is_empty() {
+            ui.label("No hay capas elegidas.");
+            return;
+        }
+        ui.menu_button("Parte del cuerpo", |ui| self.role_menu(ui));
+        self.split_menu(ui);
+        if ui.button("Ocultar / mostrar  (H)").clicked() { ui.close_menu(); self.toggle_hidden(); }
+        if ui.button("Renombrar  (F2)").clicked() { ui.close_menu(); self.start_rename(); }
+        if ui.button("Agrupar  (Ctrl+G)").clicked() { ui.close_menu(); self.group_selection(); }
+        if ui.button("Desagrupar  (Ctrl+Mayús+G)").clicked() { ui.close_menu(); self.ungroup_selection(); }
+        if ui.button("Quitar unión").clicked() { ui.close_menu(); self.unlink_selection(); }
+        ui.separator();
+        if ui.button("Traer adelante").clicked() { ui.close_menu(); self.shift_selection(-1); }
+        if ui.button("Enviar atrás").clicked() { ui.close_menu(); self.shift_selection(1); }
+        if ui.button("Duplicar  (Ctrl+D)").clicked() { ui.close_menu(); self.duplicate(false); }
+        if ui.button("Duplicar en espejo").clicked() { ui.close_menu(); self.duplicate(true); }
+        if ui.button("Eliminar  (Supr)").clicked() { ui.close_menu(); self.delete(); }
+    }
+
+    // ---------- sprites y animación ----------
+
+    fn role_menu(&mut self, ui: &mut egui::Ui) {
+        if self.selection.is_empty() {
+            ui.label("Elige primero una capa.");
+            return;
+        }
+        for side in Side::ALL {
+            ui.menu_button(side.eye_name(), |ui| {
+                for role in Role::EYE {
+                    if ui.button(role.name()).clicked() {
+                        ui.close_menu();
+                        self.set_roles(role, side);
+                    }
+                }
+            });
+        }
+        for (title, sided, single) in PARTS.into_iter().skip(1) {
+            ui.menu_button(title, |ui| {
+                for &role in sided {
+                    for (which, label) in [(Side::Left, "izq."), (Side::Right, "der."), (Side::Both, "ambos")] {
+                        if ui.button(format!("{} {label}", role.name())).clicked() {
+                            ui.close_menu();
+                            self.set_roles(role, which);
+                        }
+                    }
+                }
+                for &role in single {
+                    if ui.button(role.name()).clicked() {
+                        ui.close_menu();
+                        self.set_roles(role, Side::Both);
+                    }
+                }
+            });
+        }
+        if ui.button("Ninguna").clicked() {
+            ui.close_menu();
+            self.set_roles(Role::None, Side::Both);
+        }
+    }
+
+    fn set_roles(&mut self, role: Role, side: Side) {
+        match self.selection.clone().as_slice() {
+            &[id] => self.set_role(id, role, side),
+            ids => {
+                self.status = match self.model.assign_roles(ids, role, side) {
+                    Some(group) => {
+                        self.select(Some(group));
+                        "Se agruparon las capas y el grupo quedó marcado como una sola parte.".into()
+                    }
+                    None => format!("{} capas marcadas: {}.", ids.len(), role.name().to_lowercase()),
+                };
+            }
+        }
+    }
+
+    fn set_role(&mut self, id: u32, role: Role, side: Side) {
+        self.model.assign_role(id, role, side);
+        self.status = match role {
+            Role::None => return,
+            Role::Pupil if self.model.mask_of(id).is_empty() => {
+                format!("Pupila: falta marcar \"{} > Abierto\"; se agruparán solos.", side.eye_name())
+            }
+            Role::Pupil => "La pupila se recorta con la forma opaca del ojo abierto.".into(),
+            Role::EyeHalf1 | Role::EyeHalf2 => {
+                "Cuadro intermedio: la pupila se ve donde quede el blanco del ojo, así que pinta el párpado de otro color.".into()
+            }
+            Role::Chest => "Pecho marcado: respirará en el modo de prueba.".into(),
+            Role::Face => "Cara marcada: la mandíbula bajará al abrir la boca.".into(),
+            Role::FaceStill => "Cara marcada: la mandíbula no se moverá.".into(),
+            _ if role.is_eye() => format!("Marcada como {} · {}.", side.eye_name(), role.name().to_lowercase()),
+            Role::TeethBottom | Role::Tongue => format!("Marcada como {}: sigue la mandíbula.", role.name().to_lowercase()),
+            _ => format!("Marcada como {}.", role.name().to_lowercase()),
+        };
+    }
+
+    /// Centra la capa sobre otra de su familia (útil con hojas de sprites).
+    fn align_with_partner(&mut self) {
+        let Some(id) = self.selected() else { return };
+        let (role, side) = self.model.effective(id);
+        let group = self.model.get(id).and_then(|l| l.group);
+        let base = match role {
+            Role::MouthOpen => Role::MouthClosed,
+            Role::MouthClosed => Role::MouthOpen,
+            Role::EyeOpen => Role::EyeClosed,
+            _ => Role::EyeOpen,
+        };
+        let partner = self
+            .model
+            .layers
+            .iter()
+            .filter(|l| l.id != id && role.family().is_some() && l.role == base && l.side == side)
+            .max_by_key(|l| l.group == group)
+            .map(|l| l.id);
+        let center = |a: &App, id: u32| a.bounds_of(&[id]).map(|(lo, hi)| a.root_xf().inverse((lo + hi) * 0.5));
+        let (Some(from), Some(to)) = (center(self, id), partner.and_then(|p| center(self, p))) else {
+            self.status = "Marca antes las dos partes (por ejemplo boca cerrada y abierta).".into();
+            return;
+        };
+        let driver = self.model.get(id).and_then(|l| l.parent.or(l.group));
+        let frame = driver.map(|d| self.model.world(d)).unwrap_or(Xf::ID);
+        if let Some(l) = self.model.get_mut(id) {
+            l.pos = l.pos + (frame.inverse(to) - frame.inverse(from));
+        }
+    }
+
+    fn set_testing(&mut self, on: bool) {
+        self.testing = on;
+        self.editing = None;
+        self.active = None;
+        self.capturing = None;
+        self.editing_shape = None;
+        self.forced_shape = None;
+        self.drawing_mask = None;
+        self.jaw_pen = None;
+        self.preview_look = false;
+        self.turned = false;
+        self.live_face = None;
+        if on {
+            self.prepare_tracking_test();
+        }
+        self.turn = 0.0;
+        self.mirrored = false;
+        self.jaw_open = 0.0;
+        self.mic = None;
+        self.drag = Drag::None;
+        self.cancel_pen();
+        self.look.clear();
+        self.mouth_until = 0.0;
+        self.face = Face::default();
+        if on {
+            match audio::Mic::open() {
+                Ok(mic) => self.mic = Some(mic),
+                Err(e) => self.status = format!("Sin micrófono ({e}). Pestañeo y mirada siguen funcionando."),
+            }
+        }
+    }
+
+    /// Actualiza boca, ojos, respiración y mirada.
+    fn animate(&mut self, ctx: &egui::Context) {
+        let (now, dt, shift, q, e, pointer, window) = ctx.input(|i| {
+            (
+                i.time,
+                i.stable_dt.min(0.1),
+                i.modifiers.shift,
+                i.key_down(egui::Key::Q),
+                i.key_down(egui::Key::E),
+                i.pointer.hover_pos(),
+                i.viewport().inner_rect,
+            )
+        });
+        self.breath = if self.testing || self.sway {
+            0.5 - 0.5 * (now as f32 * self.breath_rate / 60.0 * std::f32::consts::TAU).cos()
+        } else {
+            0.0
+        };
+        if !self.testing {
+            // Al editar se ve el cuadro que esté elegido; si no, reposo.
+            let mut face = Face::default();
+            for &id in &self.selection {
+                let (role, side) = self.model.effective(id);
+                if role == Role::MouthOpen {
+                    face.mouth_open = true;
+                }
+                if role.is_eye() && role != Role::Pupil {
+                    let closure = self.model.closure_of(side, role);
+                    if side != Side::Right {
+                        face.left = closure;
+                    }
+                    if side != Side::Left {
+                        face.right = closure;
+                    }
+                }
+            }
+            if let Some((_, kind)) = self.shape_edit() {
+                face.shape = Some(kind);
+                face.mouth_open = Face { shape: Some(kind), ..Face::default() }.openness() > 0.3;
+            }
+            self.face = face;
+            self.update_jaw(dt);
+            self.preview_pupils(ctx, now);
+            return;
+        }
+        let level = self.mic.as_ref().map_or(0.0, |m| m.take_level());
+        self.level = level.max(self.level * 0.85);
+        if level > self.threshold && self.live_face.is_none() {
+            // Se mantiene un instante para que no parpadee entre sílabas.
+            self.mouth_until = now + 0.12;
+        }
+        // La vocal del rastreo solo cuenta si alguna capa la tiene dibujada.
+        let vowel = self
+            .live_face
+            .and_then(|c| c.shape)
+            .filter(|&k| self.model.layers.iter().any(|l| l.shape(k).is_some()));
+        self.face.shape = self.forced_shape.or(vowel);
+        self.face.mouth_open = match (self.forced_shape, self.live_face) {
+            (Some(k), _) => Face { shape: Some(k), ..Face::default() }.openness() > 0.3,
+            (None, Some(c)) => c.mouth > 0.15,
+            (None, None) => now < self.mouth_until,
+        };
+        self.update_jaw(dt);
+
+        let held = |vk: u8, fallback: bool| input::key_down(vk).unwrap_or(fallback);
+        // Mayús no pestañea si forma parte de la combinación de una expresión.
+        let combo = self
+            .model
+            .expressions
+            .iter()
+            .any(|x| x.mods & keys::SHIFT != 0 && x.key != 0 && held(x.key, false));
+        let both = held(input::VK_SHIFT, shift) && !combo;
+        let mut pressed = [both || held(b'Q', q), both || held(b'E', e)];
+        // Reflejada la escena, el ojo de la izquierda es el otro.
+        if self.mirrored {
+            pressed.reverse();
+        }
+        // El ojo sigue a la tecla; la transición solo deja ver los intermedios.
+        let step = dt / 0.05;
+        let mut tracked = self.live_face.map(|c| c.eyes);
+        if let (true, Some(eyes)) = (self.mirrored, &mut tracked) {
+            eyes.reverse();
+        }
+        for (side, eye) in [&mut self.face.left, &mut self.face.right].into_iter().enumerate() {
+            *eye = match tracked {
+                Some(t) if !pressed[side] => t[side],
+                _ if pressed[side] => (*eye + step).min(1.0),
+                _ => (*eye - step).max(0.0),
+            };
+        }
+
+        let ppp = ctx.pixels_per_point();
+        let cursor = match (input::cursor(), window) {
+            (Some((x, y)), Some(w)) => Some(Pos2::new(x / ppp - w.min.x, y / ppp - w.min.y)),
+            _ => pointer,
+        };
+        let gaze = self.live_face.map(|c| c.gaze);
+        if cursor.is_none() && gaze.is_none() {
+            return;
+        }
+        let cursor = cursor.unwrap_or_default();
+        let origin = self.canvas_rect.center() + self.pan;
+        // (pupila, su centro en reposo sobre la mesa)
+        let pupils: Vec<(u32, V2)> = self
+            .model
+            .layers
+            .iter()
+            .filter(|l| !l.is_group && self.model.effective(l.id).0 == Role::Pupil)
+            .filter_map(|l| {
+                let (min, size) = self.image_rect(l.id)?;
+                Some((l.id, self.world(l.id).apply(min + size * 0.5)))
+            })
+            .collect();
+        let common = pupils.iter().fold(v2(0.0, 0.0), |a, p| a + p.1) * (1.0 / pupils.len().max(1) as f32);
+        for &(id, center) in &pupils {
+            let Some(safe) = self.pupil_safe(id) else { continue };
+            let world = self.world(id);
+            let from = if self.parallel { common } else { center };
+            let seen = if self.mirrored { 2.0 * self.axis - from.x } else { from.x };
+            let at = origin + Vec2::new(seen, from.y) * self.zoom;
+            let flip = if self.mirrored { -1.0 } else { 1.0 };
+            let (to, strength) = match gaze {
+                Some(g) => (v2(g.x * flip, g.y), g.len().min(1.0)),
+                None => {
+                    let to = v2((cursor.x - at.x) * flip, cursor.y - at.y);
+                    (to, (to.len() / 200.0).min(1.0))
+                }
+            };
+            // Dirección vista desde la imagen (tiene en cuenta giro y reflejo).
+            let dir = world.inverse(center + to) - world.inverse(center);
+            let look = zone::safe_look(dir, strength, safe);
+            // Se redondea para no rehacer el recorte por cambios invisibles.
+            self.look.insert(id, v2(look.x.round(), look.y.round()));
+        }
+    }
+
+    /// En el editor, hace girar las pupilas por el borde de su zona.
+    fn preview_pupils(&mut self, ctx: &egui::Context, now: f64) {
+        self.look.clear();
+        if !self.preview_look {
+            return;
+        }
+        let angle = (now % std::f64::consts::TAU) as f32 * 1.5;
+        let ids: Vec<u32> = self.model.layers.iter().map(|l| l.id).collect();
+        for id in ids {
+            if self.model.effective(id).0 != Role::Pupil {
+                continue;
+            }
+            let Some(safe) = self.pupil_safe(id) else { continue };
+            let look = zone::safe_look(v2(angle.cos(), angle.sin()), 1.0, safe);
+            self.look.insert(id, v2(look.x.round(), look.y.round()));
+        }
+        ctx.request_repaint();
+    }
+
+    fn test_panel(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Micrófono");
+            if self.mic.is_some() {
+                // Escala no lineal para que la voz normal se vea en la barra.
+                ui.add(egui::ProgressBar::new(self.level.sqrt().min(1.0)).desired_width(180.0));
+                ui.add(egui::Slider::new(&mut self.threshold, 0.002..=0.3).logarithmic(true).text("Umbral de la boca"));
+                ui.label(if self.face.mouth_open { "ABIERTA" } else { "cerrada" });
+            } else {
+                ui.label("no disponible");
+            }
+            self.tracking_status(ui);
+            self.shape_buttons(ui);
+            ui.checkbox(&mut self.parallel, "Mirada en paralelo");
+            ui.checkbox(&mut self.positions_only, "A: reflejar solo posiciones");
+            ui.add(egui::Slider::new(&mut self.breath_rate, 6.0..=30.0).text("Respiraciones/min"));
+            if ui.button("Salir de la prueba").clicked() {
+                self.set_testing(false);
+            }
+        });
+    }
+
+    // ---------- panel derecho ----------
+
+    fn layers_tab(&mut self, ui: &mut egui::Ui) {
+        let rows = self.model.rows();
+        let list_height = (ui.available_height() - 30.0).max(40.0);
+        egui::ScrollArea::vertical().id_salt("capas").max_height(list_height).auto_shrink([false, false]).show(ui, |ui| {
+            let mut previous: Option<u32> = None;
+            let mut rects: Vec<(u32, Rect)> = Vec::new();
+            let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+            for (id, depth) in rows {
+                let Some(l) = self.model.get(id) else { continue };
+                let (name, mut visible, is_group, parent) = (l.name.clone(), l.visible, l.is_group, l.parent);
+                let parent_name = parent.and_then(|p| self.model.get(p)).map(|p| p.name.clone());
+                let row = ui.horizontal(|ui| {
+                    ui.add_space(depth as f32 * 18.0);
+                    let folded = self.model.folded.0.contains(&id);
+                    if is_group {
+                        let tip = if folded { "Desplegar" } else { "Plegar" };
+                        if fold_button(ui, folded).on_hover_text(tip).clicked() {
+                            self.model.toggle_folded(id);
+                        }
+                    } else {
+                        ui.add_space(FOLD_WIDTH + ui.spacing().item_spacing.x);
+                    }
+                    if eye_button(ui, visible).on_hover_text("Ocultar o mostrar (H)").clicked() {
+                        visible = !visible;
+                        if let Some(l) = self.model.get_mut(id) {
+                            l.visible = visible;
+                        }
+                    }
+                    if self.renaming.as_ref().is_some_and(|r| r.0 == id) {
+                        self.rename_field(ui);
+                        return;
+                    }
+                    let mut label = if is_group { format!("[grupo] {name}") } else { name.clone() };
+                    // Vínculo con una capa que no está justo encima: se nombra.
+                    if let Some(p) = &parent_name {
+                        if parent != previous {
+                            label += &format!("  (unida a {p})");
+                        }
+                    }
+                    // Un grupo plegado avisa de que lo elegido está dentro.
+                    if folded && self.selection.iter().any(|&s| s != id && self.model.depends_on(s, id)) {
+                        label += "  •";
+                    }
+                    let mut label = egui::RichText::new(label);
+                    if !self.model.is_visible(id) {
+                        label = label.weak();
+                    }
+                    let item = ui.selectable_label(self.selection.contains(&id), label).interact(Sense::click_and_drag());
+                    if item.double_clicked() {
+                        self.select(Some(id));
+                        self.start_rename();
+                    } else if item.clicked() {
+                        self.click_select(id, ctrl, shift);
+                    }
+                    if (item.secondary_clicked() || item.drag_started()) && !self.selection.contains(&id) {
+                        self.select(Some(id));
+                    }
+                    if item.drag_started() {
+                        self.dragging_rows = true;
+                    }
+                    item.context_menu(|ui| self.selection_menu(ui));
+                });
+                if parent.is_some() && parent == previous {
+                    let r = row.response.rect;
+                    let c = Pos2::new(r.left() + depth as f32 * 18.0 + FOLD_WIDTH + 17.0, r.top() - 1.0);
+                    ui.painter().add(Shape::convex_polygon(
+                        vec![c + Vec2::new(-5.0, -3.0), c + Vec2::new(5.0, -3.0), c + Vec2::new(0.0, 4.0)],
+                        Color32::LIGHT_GRAY,
+                        Stroke::NONE,
+                    ));
+                }
+                rects.push((id, row.response.rect));
+                previous = Some(id);
+            }
+            if self.dragging_rows {
+                self.row_drop(ui, &rects);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.menu_button("  +  ", |ui| {
+                self.layer_menu(ui);
+                if ui.button("Importar archivo…").clicked() {
+                    ui.close_menu();
+                    self.import_dialog();
+                }
+            });
+            let gear = ui.button("      ").on_hover_text("Propiedades de la capa");
+            let c = gear.rect.center();
+            let corners = [(6.0, 0.0), (3.0, 5.2), (-3.0, 5.2), (-6.0, 0.0), (-3.0, -5.2), (3.0, -5.2)];
+            ui.painter().add(Shape::convex_polygon(
+                corners.iter().map(|&(x, y)| c + Vec2::new(x, y)).collect(),
+                Color32::WHITE,
+                Stroke::NONE,
+            ));
+            ui.painter().circle_filled(c, 2.0, Color32::BLACK);
+            if gear.clicked() {
+                self.tab = Tab::Props;
+            }
+            if ui.button("Duplicar").on_hover_text("Ctrl+D").clicked() {
+                self.duplicate(false);
+            }
+        });
+    }
+
+    fn rename_field(&mut self, ui: &mut egui::Ui) {
+        let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        let Some((id, text, focus)) = &mut self.renaming else { return };
+        let field = ui.text_edit_singleline(text);
+        if *focus {
+            field.request_focus();
+            *focus = false;
+        } else if field.lost_focus() {
+            let (id, name) = (*id, text.trim().to_string());
+            if !escape && !name.is_empty() {
+                if let Some(l) = self.model.get_mut(id) {
+                    l.name = name;
+                }
+            }
+            self.renaming = None;
+        }
+    }
+
+    /// Arrastre de filas: borde = reordenar, centro = unir (o meter en grupo).
+    fn row_drop(&mut self, ui: &egui::Ui, rows: &[(u32, Rect)]) {
+        let (pointer, released, down) =
+            ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_released(), i.pointer.primary_down()));
+        let area = ui.clip_rect();
+        let Some(p) = pointer.filter(|&p| area.contains(p)) else {
+            if released || !down {
+                self.dragging_rows = false;
+            }
+            return;
+        };
+        let target = rows.iter().find(|(_, r)| p.y >= r.top() && p.y <= r.bottom() + 2.0);
+        let target = target.map(|&(id, r)| {
+            let t = (p.y - r.top()) / (r.bottom() - r.top()).max(1.0);
+            let zone = if t < 0.25 { -1 } else if t > 0.75 { 1 } else { 0 };
+            (id, r, zone)
+        });
+        if let Some((id, r, zone)) = target {
+            if !self.selection.contains(&id) {
+                let line = Stroke::new(2.0, Color32::from_rgb(120, 190, 255));
+                if zone == 0 {
+                    ui.painter().rect_stroke(r, 3.0, line);
+                } else {
+                    let y = if zone < 0 { r.top() } else { r.bottom() };
+                    ui.painter().line_segment([Pos2::new(area.left(), y), Pos2::new(area.right(), y)], line);
+                }
+            }
+        }
+        if !released {
+            if !down {
+                self.dragging_rows = false;
+            }
+            return;
+        }
+        self.dragging_rows = false;
+        let mut ids = self.selection_roots();
+        match target {
+            // Espacio vacío: se separa de todo.
+            None => {
+                for id in ids {
+                    self.model.attach(id, None, None);
+                }
+            }
+            Some((to, _, zone)) => {
+                if self.selection.contains(&to) {
+                    return;
+                }
+                let into_group = self.model.get(to).is_some_and(|l| l.is_group);
+                if zone == 1 {
+                    ids.reverse();
+                }
+                for id in ids {
+                    let Some(l) = self.model.get(id) else { continue };
+                    let (parent, group) = (l.parent, l.group);
+                    let done = match zone {
+                        0 if into_group => self.model.attach(id, parent, Some(to)),
+                        0 => self.model.attach(id, Some(to), group),
+                        _ => self.model.move_next_to(id, to, zone == 1),
+                    };
+                    self.status = if !done {
+                        "No se puede: las capas dependerían unas de otras.".into()
+                    } else if zone == 0 && !into_group {
+                        "Capas unidas.".into()
+                    } else {
+                        "Capas movidas.".into()
+                    };
+                }
+            }
+        }
+    }
+
+    fn props_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label("Vista del modelo:");
+            ui.selectable_value(&mut self.view, 0, "Frente");
+            ui.selectable_value(&mut self.view, 1, "3/4");
+        });
+        ui.separator();
+        if self.selection.len() > 1 {
+            ui.label(format!("{} capas seleccionadas", self.selection.len()));
+            // Marcar todas de una vez.
+            let marks: Vec<(Role, Side)> = self.selection.iter().filter_map(|&id| self.model.get(id)).map(|l| (l.role, l.side)).collect();
+            let current = marks.first().copied().filter(|&m| marks.iter().all(|&o| o == m));
+            let current = current.unwrap_or((Role::None, Side::Both));
+            ui.separator();
+            ui.label("Parte del cuerpo de todas:");
+            if let Some((role, side)) = parts_picker(ui, current) {
+                self.set_roles(role, side);
+            }
+            return;
+        }
+        let Some(id) = self.selected() else {
+            ui.label("Selecciona una capa.");
+            return;
+        };
+        let Some(current) = self.model.get(id) else { return };
+        let mut l = current.clone();
+        let names: Vec<String> = self.sources.iter().map(|s| s.name.clone()).collect();
+        let others: Vec<(u32, String, bool)> = self
+            .model
+            .layers
+            .iter()
+            .filter(|o| !self.model.depends_on(o.id, id))
+            .map(|o| (o.id, o.name.clone(), o.is_group))
+            .collect();
+        let label_of = |id: Option<u32>| {
+            id.and_then(|i| others.iter().find(|o| o.0 == i)).map(|o| o.1.clone()).unwrap_or_else(|| "Ninguna".into())
+        };
+        let (mut parent, mut group) = (l.parent, l.group);
+        let bounds = self.image_rect(id);
+
+        ui.horizontal(|ui| {
+            ui.label("Nombre");
+            ui.text_edit_singleline(&mut l.name);
+        });
+        egui::ComboBox::from_label("Unida a").selected_text(label_of(parent)).show_ui(ui, |ui| {
+            ui.selectable_value(&mut parent, None, "Ninguna");
+            for o in &others {
+                ui.selectable_value(&mut parent, Some(o.0), o.1.as_str());
+            }
+        });
+        egui::ComboBox::from_label("Grupo").selected_text(label_of(group)).show_ui(ui, |ui| {
+            ui.selectable_value(&mut group, None, "Ninguna");
+            for o in others.iter().filter(|o| o.2) {
+                ui.selectable_value(&mut group, Some(o.0), o.1.as_str());
+            }
+        });
+        if !l.is_group {
+            for (v, title) in ["Imagen de frente", "Imagen 3/4"].iter().enumerate() {
+                let text = l.images[v].and_then(|i| names.get(i).cloned()).unwrap_or_else(|| "Ninguna".into());
+                egui::ComboBox::from_label(*title).selected_text(text).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut l.images[v], None, "Ninguna");
+                    for (i, n) in names.iter().enumerate() {
+                        ui.selectable_value(&mut l.images[v], Some(i), n.as_str());
+                    }
+                });
+            }
+        }
+        ui.separator();
+        let (mut role, mut side) = (l.role, l.side);
+        ui.label("Parte del cuerpo:");
+        if let Some(picked) = parts_picker(ui, (role, side)) {
+            (role, side) = picked;
+        }
+        if role == Role::Chest {
+            let mut amount = if l.range > 0.0 { l.range } else { 1.0 };
+            if ui.add(egui::Slider::new(&mut amount, 0.2..=3.0).text("Intensidad de la respiración")).changed() {
+                l.range = amount;
+            }
+        }
+        if role.family().is_some() && ui.button("Alinear con su pareja").clicked() {
+            self.align_with_partner();
+            return;
+        }
+        self.extra_props(ui, id, &mut l, role);
+        ui.separator();
+        if self.editing_expression().is_some() {
+            ui.label("Aquí cambias la capa base, no la expresión.");
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Duplicar").clicked() {
+                self.duplicate(false);
+            }
+            if ui.button("Duplicar en espejo").clicked() {
+                self.duplicate(true);
+            }
+        });
+        let (mut flip_x, mut flip_y) = (l.flip_x, l.flip_y);
+        ui.horizontal(|ui| {
+            ui.label("Reflejar:");
+            ui.checkbox(&mut flip_x, "Horizontal");
+            ui.checkbox(&mut flip_y, "Vertical");
+        });
+        if (flip_x, flip_y) != (l.flip_x, l.flip_y) {
+            if l.is_group {
+                self.center_group_pivot(id);
+                if let Some(g) = self.model.get(id) {
+                    (l.pos, l.pivot) = (g.pos, g.pivot);
+                }
+            }
+            l.set_flip(flip_x, flip_y);
+        }
+        if !l.warp.is_empty() && ui.button("Quitar deformación").clicked() {
+            l.warp.clear();
+        }
+        ui.add(egui::Slider::new(&mut l.opacity, 0.0..=1.0).text("Opacidad"));
+        ui.add(egui::DragValue::new(&mut l.pos.x).prefix("X "));
+        ui.add(egui::DragValue::new(&mut l.pos.y).prefix("Y "));
+        ui.add(egui::Slider::new(&mut l.scale, 0.05..=5.0).logarithmic(true).text("Escala"));
+        ui.add(egui::Slider::new(&mut l.stretch.x, 0.05..=5.0).logarithmic(true).text("Ancho"));
+        ui.add(egui::Slider::new(&mut l.stretch.y, 0.05..=5.0).logarithmic(true).text("Alto"));
+        let mut degrees = l.rot.to_degrees();
+        if ui.add(egui::Slider::new(&mut degrees, -180.0..=180.0).text("Rotación")).changed() {
+            l.rot = degrees.to_radians();
+        }
+        if !l.clip.is_empty() {
+            ui.checkbox(&mut l.cut, "Recortar del original");
+        }
+        if !l.is_group {
+            ui.separator();
+            let mut on = l.physics.is_some();
+            if ui.checkbox(&mut on, "Físicas").changed() {
+                l.physics = match bounds {
+                    Some((min, size)) if on => Some(Physics::hanging(l.pivot, min, min + size)),
+                    _ => None,
+                };
+            }
+            if let Some(p) = &mut l.physics {
+                // Sin gravedad, la pieza conserva su forma y solo reacciona.
+                let mut falls = p.gravity > 0.0;
+                ui.horizontal(|ui| {
+                    if ui.selectable_label(falls, "Gravedad (cae y cuelga)").clicked() && !falls {
+                        (p.stiffness, p.damping, p.gravity) = (0.0, 0.1, 2500.0);
+                        falls = true;
+                    }
+                    if ui.selectable_label(!falls, "Movimiento y viento").clicked() && falls {
+                        (p.stiffness, p.damping, p.gravity) = (0.18, 0.4, 0.0);
+                        falls = false;
+                    }
+                });
+                if falls {
+                    ui.add(egui::Slider::new(&mut p.gravity, 100.0..=6000.0).text("Peso"));
+                    ui.add(egui::Slider::new(&mut p.stiffness, 0.0..=1.0).text("Rigidez (0 = cuelga libre)"));
+                } else {
+                    ui.add(egui::Slider::new(&mut p.stiffness, 0.05..=1.0).text("Firmeza"));
+                }
+                ui.add(egui::Slider::new(&mut p.wind, 0.0..=100.0).text("Viento"));
+                ui.add(egui::Slider::new(&mut p.damping, 0.0..=1.0).text("Amortiguación"));
+                ui.add(egui::Slider::new(&mut p.inertia, 0.0..=1.0).text("Inercia"));
+                ui.add(egui::Slider::new(&mut p.speed, 0.2..=3.0).text("Velocidad"));
+                ui.label(format!("Puntos de los que cuelga: {}", p.points.len()));
+                ui.label("Se añaden y mueven con la herramienta Físicas.");
+            }
+            if !l.rest.is_empty() {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label("Cadena:");
+                    if ui.button("Restablecer pose").clicked() {
+                        l.pose = l.rest.clone();
+                    }
+                    if ui.button("Quitar").clicked() {
+                        l.rest.clear();
+                        l.pose.clear();
+                    }
+                });
+            }
+        }
+
+        let relink = (parent, group) != (l.parent, l.group);
+        let new_role = ((role, side) != (l.role, l.side)).then_some((role, side));
+        if let Some(slot) = self.model.get_mut(id) {
+            *slot = l;
+        }
+        if relink {
+            self.model.attach(id, parent, group);
+        }
+        if let Some((role, side)) = new_role {
+            self.set_role(id, role, side);
+        }
+    }
+
+    fn files_panel(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Archivos");
+        let (mut add, mut remove) = (None, None);
+        egui::ScrollArea::vertical().id_salt("archivos").auto_shrink([false, false]).show(ui, |ui| {
+            let listed: Vec<usize> = (0..self.sources.len())
+                .filter(|&i| !self.sources[i].removed || self.model.uses_image(i) > 0)
+                .collect();
+            if listed.is_empty() {
+                ui.label("Arrastra aquí tus PNG, JPG o PSD.");
+            }
+            for i in listed {
+                let s = &self.sources[i];
+                let missing = if s.rgba.is_empty() { " (no encontrado)" } else { "" };
+                let text = format!("{}{missing}", s.name);
+                let tip = format!("{}\nDoble clic: añadir como capa", s.reference.path);
+                ui.horizontal(|ui| {
+                    if ui.button("x").on_hover_text("Quitar de la lista").clicked() {
+                        remove = Some(i);
+                    }
+                    let item = ui.button(text).on_hover_text(tip);
+                    if item.double_clicked() {
+                        add = Some(i);
+                    }
+                    item.context_menu(|ui| {
+                        if ui.button("Añadir como capa").clicked() {
+                            ui.close_menu();
+                            add = Some(i);
+                        }
+                        if ui.button("Quitar de la lista").clicked() {
+                            ui.close_menu();
+                            remove = Some(i);
+                        }
+                    });
+                });
+            }
+        });
+        if let Some(i) = add {
+            self.sources[i].removed = false;
+            let id = self.layer_from_source(i, None);
+            self.select(Some(id));
+        }
+        if let Some(i) = remove {
+            self.remove_file(i);
+        }
+    }
+
+    // ---------- mesa de trabajo ----------
+
+    pub(crate) fn root_xf(&self) -> Xf {
+        let dx = if self.sway { (self.time * 3.0).sin() * 80.0 } else { 0.0 };
+        Xf { t: v2(dx, 0.0), ..Xf::ID }
+    }
+
+    pub(crate) fn world(&self, id: u32) -> Xf {
+        self.root_xf().then_inner(&self.model.posed_world(id, &self.blend))
+    }
+
+    fn loaded(&self, i: usize) -> bool {
+        i < self.sources.len() && !self.sources[i].rgba.is_empty()
+    }
+
+    /// El dibujo propio de la capa.
+    pub(crate) fn base_image(&self, id: u32) -> Option<usize> {
+        let l = self.model.get(id)?;
+        l.images[self.turned_images() as usize].or(l.images[0]).filter(|&i| self.loaded(i))
+    }
+
+    /// El dibujo que se ve: el de la forma de boca activa, si tiene uno.
+    fn image_of(&self, id: u32) -> Option<usize> {
+        let shape = self.face.viseme().and_then(|v| self.model.get(id)?.shape(v)?.image);
+        shape.filter(|&i| self.loaded(i)).or_else(|| self.base_image(id))
+    }
+
+    fn swapped(&self, id: u32) -> bool {
+        self.image_of(id) != self.base_image(id)
+    }
+
+    fn content(&self, image: usize, clip: &[V2]) -> (V2, V2) {
+        let s = &self.sources[image];
+        let [x0, y0, x1, y1] = if clip.is_empty() { s.opaque } else { zone::bounds(clip, s.px[0], s.px[1]) };
+        (v2(x0 as f32, y0 as f32), v2((x1 - x0) as f32, (y1 - y0) as f32))
+    }
+
+    /// Rectángulo (origen, tamaño) del dibujo de la capa en coordenadas de su imagen.
+    pub(crate) fn image_rect(&self, id: u32) -> Option<(V2, V2)> {
+        let i = self.image_of(id)?;
+        let clip: &[V2] = if self.swapped(id) { &[] } else { &self.model.get(id)?.clip };
+        Some(self.content(i, clip))
+    }
+
+    /// Como `image_rect`, pero siempre del dibujo propio de la capa.
+    pub(crate) fn base_rect(&self, id: u32) -> Option<(V2, V2)> {
+        Some(self.content(self.base_image(id)?, &self.model.get(id)?.clip))
+    }
+
+    /// Para que un dibujo alternativo quede donde estaba el original. Si ambos
+    /// lienzos miden igual ya coinciden; si no, se centran.
+    pub(crate) fn shape_offset(&self, id: u32) -> V2 {
+        let (Some(i), Some(base), Some(l)) = (self.image_of(id), self.base_image(id), self.model.get(id)) else {
+            return v2(0.0, 0.0);
+        };
+        if i == base || self.sources[i].px == self.sources[base].px {
+            return v2(0.0, 0.0);
+        }
+        let ((a, sa), (b, sb)) = (self.content(base, &l.clip), self.content(i, &[]));
+        a + sa * 0.5 - (b + sb * 0.5)
+    }
+
+    /// Píxeles que contiene la textura de la capa: [x0, y0, x1, y1].
+    fn texture_rect(&self, id: u32, image: usize) -> [usize; 4] {
+        match self.layer_part.get(&id).and_then(|k| self.parts.get(k)) {
+            Some(part) => part.rect,
+            None => [0, 0, self.sources[image].px[0], self.sources[image].px[1]],
+        }
+    }
+
+    /// Vértices de la malla en el modelo: cadena, luego físicas, luego posición.
+    fn vertices(&self, id: u32) -> Option<Vec<V2>> {
+        let (min, size) = self.image_rect(id)?;
+        let l = self.model.get(id)?;
+        let world = self.world(id);
+        let current = self.selected() == Some(id);
+        // La pluma trabaja sobre la imagen sin deformar.
+        let flat = current && self.tool == Tool::Pen;
+        let pose = if flat { &l.rest } else { &l.pose };
+        let mut warp = self.model.warp_with(id, &self.blend, self.face.viseme());
+        self.add_smile(id, size, &mut warp);
+        let mut verts = sim::mesh(min, size, &warp, &l.rest, pose);
+        // Con estas herramientas se edita la imagen quieta.
+        let editing = current && matches!(self.tool, Tool::Physics | Tool::Deform);
+        if let (Some(ph), Some(live), false) = (&l.physics, self.live.get(&id), flat || editing) {
+            let rest = ph.ropes();
+            for v in &mut verts {
+                *v = sim::hang(*v, &rest, live);
+            }
+        }
+        if !editing {
+            self.breathe(id, &mut verts, min, size);
+        }
+        let look = self.look.get(&id).copied().unwrap_or_default();
+        let offset = self.shape_offset(id) + look;
+        let mut out: Vec<V2> = verts.iter().map(|&p| world.apply(p + offset)).collect();
+        if !editing {
+            self.apply_jaw(id, &verts, &mut out);
+            self.apply_nod(id, &mut out);
+            self.apply_bones(id, &mut out);
+        }
+        self.mirror_view(&mut out);
+        self.pixel.align(&mut out);
+        Some(out)
+    }
+
+    /// Ensancha las zonas de pecho de la capa según la respiración.
+    fn breathe(&self, id: u32, verts: &mut [V2], min: V2, size: V2) {
+        if self.breath <= 0.0 {
+            return;
+        }
+        let mut apply = |center: V2, radius: V2, mult: f32| {
+            let amount = 0.06 * self.breath * if mult > 0.0 { mult } else { 1.0 };
+            for v in verts.iter_mut() {
+                *v = sim::bulge(*v, center, radius, amount);
+            }
+        };
+        for chest in self.model.chests(id) {
+            let mut lo = chest.clip[0];
+            let mut hi = chest.clip[0];
+            for p in &chest.clip {
+                lo = v2(lo.x.min(p.x), lo.y.min(p.y));
+                hi = v2(hi.x.max(p.x), hi.y.max(p.y));
+            }
+            apply((lo + hi) * 0.5, (hi - lo) * 0.5, chest.range);
+        }
+        // Una imagen de pecho suelta respira entera.
+        if let Some(l) = self.model.get(id) {
+            if self.model.effective(id).0 == Role::Chest && l.clip.is_empty() {
+                apply(min + size * 0.5, size * 0.5, l.range);
+            }
+        }
+    }
+
+    fn simulate(&mut self, dt: f32) {
+        self.clock = (self.clock + dt).min(0.1);
+        // Olvida el movimiento de las capas que ya no existen.
+        let model = &self.model;
+        self.ropes.retain(|id, _| model.get(*id).is_some());
+        self.live.retain(|id, _| model.get(*id).is_some());
+        while self.clock >= sim::DT {
+            self.clock -= sim::DT;
+            self.time += sim::DT;
+            for n in 0..self.model.layers.len() {
+                let id = self.model.layers[n].id;
+                let world = self.boned_world(id);
+                let l = &self.model.layers[n];
+                match &l.physics {
+                    Some(ph) => {
+                        let rest = ph.ropes();
+                        let ropes = self.ropes.entry(id).or_default();
+                        ropes.resize_with(rest.len(), Default::default);
+                        let live = ropes
+                            .iter_mut()
+                            .zip(&rest)
+                            .filter_map(|(rope, points)| <[V2; 3]>::try_from(rope.step(world, points, ph)).ok())
+                            .collect();
+                        self.live.insert(id, live);
+                    }
+                    _ => {
+                        self.ropes.remove(&id);
+                        self.live.remove(&id);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn pick(&self, p: V2) -> Option<u32> {
+        for (id, _) in self.model.tree() {
+            if !self.model.shown_in(id, self.face, &self.blend) {
+                continue;
+            }
+            let (Some(i), Some(verts)) = (self.image_of(id), self.vertices(id)) else { continue };
+            let Some((min, size)) = self.image_rect(id) else { continue };
+            if let Some(uv) = sim::hit_uv(p, &verts) {
+                let (rgba, w, h) = match self.layer_part.get(&id).and_then(|k| self.parts.get(k)) {
+                    Some(part) => (&part.rgba, part.rect[2] - part.rect[0], part.rect[3] - part.rect[1]),
+                    None => (&self.sources[i].rgba, self.sources[i].px[0], self.sources[i].px[1]),
+                };
+                let [x0, y0, ..] = self.texture_rect(id, i);
+                let x = ((min.x + uv.x * size.x - x0 as f32).max(0.0) as usize).min(w - 1);
+                let y = ((min.y + uv.y * size.y - y0 as f32).max(0.0) as usize).min(h - 1);
+                if rgba[(y * w + x) * 4 + 3] > 20 {
+                    return Some(id);
+                }
+            }
+        }
+        None
+    }
+
+    /// Genera los recortes que hagan falta y sube las texturas nuevas.
+    fn prepare(&mut self, ctx: &egui::Context) {
+        if self.tool != Tool::Pen || self.pen_layer.is_some_and(|l| self.selected() != Some(l)) {
+            self.cancel_pen();
+        }
+        let max = ctx.input(|i| i.max_texture_side).min(4096);
+        self.layer_part.clear();
+        for n in 0..self.model.layers.len() {
+            let id = self.model.layers[n].id;
+            let Some(i) = self.image_of(id) else { continue };
+            let swapped = self.swapped(id);
+            let clip = if swapped { Vec::new() } else { self.model.layers[n].clip.clone() };
+            let holes: Vec<(Vec<V2>, bool)> = if swapped {
+                Vec::new()
+            } else {
+                self.model.holes(id).into_iter().map(|(p, fill)| (p.to_vec(), fill)).collect()
+            };
+            let (role, side) = self.model.effective(id);
+            let masks = if role == Role::Pupil { self.model.mask_of(id) } else { Vec::new() };
+            // Con el ojo a medias, además solo se ve donde queda blanco.
+            let halves = match self.model.eye_frame(side, self.face.closure(side)) {
+                Some(frame @ (Role::EyeHalf1 | Role::EyeHalf2)) if role == Role::Pupil => self.model.eyes_of(id, frame),
+                _ => Vec::new(),
+            };
+            // La máscara elegida; mientras se dibuja se ve la capa entera.
+            let mask = self.model.layers[n].mask.clone().filter(|_| self.drawing_mask != Some(id));
+            let invert = self.model.layers[n].mask_invert;
+            let (mut mask_layers, mut mask_file, mut mask_polys) = (Vec::new(), None, Vec::new());
+            match mask {
+                Some(Mask::Layer(target)) => mask_layers = self.model.mask_layers(target),
+                Some(Mask::File(k)) if self.loaded(k) => mask_file = Some(k),
+                Some(Mask::Draw(polys)) => mask_polys = polys,
+                _ => {}
+            }
+            mask_layers.retain(|&m| m != id);
+            if clip.is_empty() && holes.is_empty() && masks.is_empty()
+                && mask_layers.is_empty() && mask_file.is_none() && mask_polys.is_empty()
+            {
+                continue;
+            }
+            let Some((content_min, content_size)) = self.image_rect(id) else { continue };
+            // Cada ojo que recorta: su imagen, su contorno y la posición relativa.
+            let world = self.model.posed_world(id, &self.blend);
+            let look = self.look.get(&id).copied().unwrap_or_default() + self.shape_offset(id);
+            let eyes: Vec<(usize, Vec<V2>, Xf)> = masks
+                .iter()
+                .filter_map(|&e| Some((self.image_of(e)?, self.model.get(e)?.clip.clone(), self.model.posed_world(e, &self.blend))))
+                .collect();
+            let lids: Vec<(usize, Vec<V2>, Xf)> = halves
+                .iter()
+                .filter_map(|&e| Some((self.image_of(e)?, self.model.get(e)?.clip.clone(), self.model.posed_world(e, &self.blend))))
+                .collect();
+
+            let covers: Vec<(usize, Vec<V2>, Xf)> = mask_layers
+                .iter()
+                .filter_map(|&m| Some((self.image_of(m)?, self.model.get(m)?.clip.clone(), self.model.posed_world(m, &self.blend))))
+                .collect();
+
+            let mut hasher = DefaultHasher::new();
+            i.hash(&mut hasher);
+            hash_points(&clip, &mut hasher);
+            for (poly, fill) in &holes {
+                fill.hash(&mut hasher);
+                hash_points(poly, &mut hasher);
+            }
+            lids.len().hash(&mut hasher);
+            invert.hash(&mut hasher);
+            mask_file.hash(&mut hasher);
+            mask_polys.len().hash(&mut hasher);
+            for poly in &mask_polys {
+                hash_points(poly, &mut hasher);
+            }
+            covers.len().hash(&mut hasher);
+            for (eye, poly, xf) in eyes.iter().chain(&lids).chain(&covers) {
+                eye.hash(&mut hasher);
+                hash_points(poly, &mut hasher);
+                // Posición de la pupila vista desde el ojo.
+                let origin = xf.inverse(world.apply(look));
+                hash_points(&[origin, v2(world.rot - xf.rot, world.scale / xf.scale), world.flip, xf.flip], &mut hasher);
+            }
+            hash_points(&[content_min, content_size], &mut hasher);
+            let key = hasher.finish();
+            if !self.parts.contains_key(&key) {
+                let s = &mut self.sources[i];
+                let [w, h] = s.px;
+                let rect = if !clip.is_empty() {
+                    zone::bounds(&clip, w, h)
+                } else if !eyes.is_empty() || !covers.is_empty() || mask_file.is_some() || !mask_polys.is_empty() {
+                    s.opaque
+                } else {
+                    [0, 0, w, h]
+                };
+                if rect[2] <= rect[0] || rect[3] <= rect[1] {
+                    continue;
+                }
+                let borrowed: Vec<(&[V2], bool)> = holes.iter().map(|(p, f)| (p.as_slice(), *f)).collect();
+                let mut rgba = zone::cut(&s.rgba, w, rect, &clip, &borrowed);
+                let white = eyes.first().filter(|_| !lids.is_empty()).map(|e| {
+                    let eye = &mut self.sources[e.0];
+                    *eye.white.get_or_insert_with(|| zone::common_color(&eye.rgba))
+                });
+                if !eyes.is_empty() {
+                    let sources = &self.sources;
+                    zone::mask(&mut rgba, rect, |p| {
+                        let at = world.apply(p + look);
+                        let open = eyes
+                            .iter()
+                            .map(|(eye, poly, xf)| alpha_at(&sources[*eye], poly, xf.inverse(at)))
+                            .max()
+                            .unwrap_or(255);
+                        let Some(white) = white else { return open };
+                        let seen = lids
+                            .iter()
+                            .map(|(lid, poly, xf)| {
+                                let q = xf.inverse(at);
+                                let source = &sources[*lid];
+                                let alpha = alpha_at(source, poly, q);
+                                let i = (q.y as usize * source.px[0] + q.x as usize) * 4;
+                                if alpha > 0 && zone::similar(&source.rgba[i..i + 4], white) { alpha } else { 0 }
+                            })
+                            .max()
+                            .unwrap_or(0);
+                        open.min(seen)
+                    });
+                }
+                if !covers.is_empty() || mask_file.is_some() || !mask_polys.is_empty() {
+                    let sources = &self.sources;
+                    zone::mask(&mut rgba, rect, |p| {
+                        let alpha = if !covers.is_empty() {
+                            let at = world.apply(p + look);
+                            covers.iter().map(|(m, poly, xf)| alpha_at(&sources[*m], poly, xf.inverse(at))).max().unwrap_or(0)
+                        } else if let Some(k) = mask_file {
+                            let file = &sources[k];
+                            // Mismo lienzo: coincide tal cual; si no, se estira sobre el dibujo.
+                            let q = if file.px == [w, h] {
+                                p
+                            } else {
+                                let f = p - content_min;
+                                v2(f.x / content_size.x.max(1.0) * file.w, f.y / content_size.y.max(1.0) * file.h)
+                            };
+                            file_alpha(file, q)
+                        } else if mask_polys.iter().any(|poly| zone::inside(poly, p)) {
+                            255
+                        } else {
+                            0
+                        };
+                        if invert { 255 - alpha } else { alpha }
+                    });
+                }
+                self.parts.insert(key, Part { rect, rgba, texture: None });
+            }
+            self.layer_part.insert(id, key);
+        }
+        let used = &self.layer_part;
+        self.parts.retain(|k, _| used.values().any(|u| u == k));
+        for s in &mut self.sources {
+            if s.texture.is_none() && !s.rgba.is_empty() {
+                s.texture = texture(ctx, &s.name, &s.rgba, s.px, max, self.pixel.on);
+            }
+        }
+        for part in self.parts.values_mut() {
+            if part.texture.is_none() {
+                let size = [part.rect[2] - part.rect[0], part.rect[3] - part.rect[1]];
+                part.texture = texture(ctx, "recorte", &part.rgba, size, max, self.pixel.on);
+            }
+        }
+    }
+
+    fn canvas(&mut self, ui: &mut egui::Ui) {
+        let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
+        let rect = response.rect;
+        let background = if self.green { Color32::from_rgb(0, 255, 0) } else { Color32::from_gray(70) };
+        painter.rect_filled(rect, 4.0, background);
+
+        self.canvas_rect = rect;
+        self.navigate(ui, &response);
+        let ppp = ui.ctx().pixels_per_point();
+        let (zoom, origin) = self.pixel_view(rect, ppp);
+        let to_screen = |p: V2| origin + Vec2::new(p.x, p.y) * zoom;
+        let to_model = |p: Pos2| v2((p.x - origin.x) / zoom, (p.y - origin.y) / zoom);
+
+        if !self.testing {
+            self.interact(ui, &response, &to_screen, &to_model);
+        }
+        if !self.testing && self.tool == Tool::Select {
+            response.context_menu(|ui| self.selection_menu(ui));
+        }
+
+        let triangles = sim::triangles();
+        let order = self.model.tree();
+        for &(id, _) in order.iter().rev() {
+            if !self.model.shown_in(id, self.face, &self.blend) {
+                continue;
+            }
+            let (Some(i), Some(verts)) = (self.image_of(id), self.vertices(id)) else { continue };
+            let Some((min, size)) = self.image_rect(id) else { continue };
+            let [x0, y0, x1, y1] = self.texture_rect(id, i);
+            let handle = match self.layer_part.get(&id).and_then(|k| self.parts.get(k)) {
+                Some(part) => &part.texture,
+                None => &self.sources[i].texture,
+            };
+            let Some(texture) = handle else { continue };
+            let opacity = self.model.get(id).map(|l| l.opacity).unwrap_or(1.0);
+            let tint = Color32::from_white_alpha((opacity * 255.0) as u8);
+            let mut mesh = egui::Mesh::with_texture(texture.id());
+            for (n, p) in verts.iter().enumerate() {
+                let side = sim::GRID + 1;
+                let f = v2((n % side) as f32 / sim::GRID as f32, (n / side) as f32 / sim::GRID as f32);
+                let uv = Pos2::new(
+                    (min.x + f.x * size.x - x0 as f32) / (x1 - x0) as f32,
+                    (min.y + f.y * size.y - y0 as f32) / (y1 - y0) as f32,
+                );
+                mesh.vertices.push(egui::epaint::Vertex { pos: to_screen(*p), uv, color: tint });
+            }
+            for t in &triangles {
+                mesh.indices.extend(t.iter().map(|&v| v as u32));
+            }
+            painter.add(Shape::mesh(mesh));
+        }
+
+        self.pixel_grid(&painter, rect, ppp, &to_screen, &to_model);
+
+        if !self.testing {
+            if self.show_guides {
+                self.guides(&painter, &to_screen);
+            }
+            self.toolbar(ui, rect);
+        }
+        self.notices(ui, rect);
+    }
+
+    /// Qué hacer ahora con la herramienta activa. `true` = paso que no hay que perderse.
+    fn hint(&self) -> Option<(&'static str, bool)> {
+        if self.testing {
+            return Some(("Prueba: habla · Q y E guiñan · Mayús cierra ambos · A y D giran la cara · Esc sale", false));
+        }
+        if self.model.layers.is_empty() {
+            return Some(("Arrastra imágenes PNG, JPG o PSD a la ventana para empezar.", false));
+        }
+        let layer = self.selected().is_some();
+        if self.jaw_pen.is_some() {
+            return Some(("Rodea la mandíbula (el borde de arriba a la altura de la boca) y cierra en el primer nodo", true));
+        }
+        if self.editing_expression().is_none() && !self.testing && self.view == 1 && self.tab != Tab::Bones {
+            return Some(("Vista 3/4 (tecla D): mover, escalar, rotar y deformar solo cambia esta vista", false));
+        }
+        if self.drawing_mask.is_some() {
+            return Some(("Dibuja el contorno manteniendo el botón; puedes hacer varios · Esc termina", true));
+        }
+        if self.shape_edit().is_some() {
+            return Some(("Editando una forma de boca: deforma la rejilla o cambia el dibujo en Propiedades · Esc termina", true));
+        }
+        if self.editing_expression().is_some() {
+            return Some(("Editando una expresión: mueve, rota, escala o deforma capas · Esc termina", true));
+        }
+        if (self.move_held || (self.move_anywhere && self.tool == Tool::Select)) && self.selected().is_some() {
+            return Some(("Arrastra desde cualquier parte para mover lo elegido.", false));
+        }
+        Some(match self.tool {
+            Tool::Select => return None,
+            _ if !layer => ("Haz clic en una capa para elegirla.", false),
+            Tool::Anchor => ("Haz clic donde debe girar la capa.", false),
+            Tool::Deform => ("Arrastra los puntos para curvar. Ctrl+clic elige varios; Alt+arrastrar, con un recuadro.", false),
+            Tool::Chain => ("Clic añade un eslabón · arrastra para deformar · clic derecho borra", false),
+            Tool::Physics => ("Clic añade un punto del que colgar · arrastra el rombo o la punta · clic derecho quita", false),
+            Tool::Pen if self.pen_poly.is_some() => ("Falta un paso: haz clic donde va el punto de anclaje (Enter = centro, Esc = cancelar)", true),
+            Tool::Pen if self.pen.len() >= 3 => ("Cierra la zona con un clic en el primer nodo (o Enter) · Retroceso borra el último", false),
+            Tool::Pen => ("Paso 1: clic pone nodos (arrastra para curvar) · Paso 2: cerrar · Paso 3: clic para el anclaje", false),
+        })
+    }
+
+    /// Avisos flotantes en la parte superior de la mesa.
+    fn notices(&mut self, ui: &egui::Ui, canvas: Rect) {
+        let now = ui.input(|i| i.time);
+        if !self.status.is_empty() {
+            let text = std::mem::take(&mut self.status);
+            let seconds = 3.0 + text.len() as f64 * 0.05;
+            self.toast = Some((text, now + seconds));
+        }
+        if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
+            self.toast = None;
+        }
+        let mut y = canvas.top() + 10.0;
+        let painter = ui.painter();
+        let mut draw = |text: &str, fill: Color32, ink: Color32| {
+            let width = (canvas.right() - canvas.left() - 140.0).max(200.0);
+            let galley = painter.layout(text.to_string(), egui::FontId::proportional(15.0), ink, width);
+            let size = galley.size() + Vec2::new(28.0, 16.0);
+            let r = Rect::from_min_size(Pos2::new(canvas.center().x - size.x / 2.0, y), size);
+            painter.rect_filled(r, 8.0, fill);
+            painter.rect_stroke(r, 8.0, Stroke::new(1.0, Color32::from_gray(140)));
+            painter.galley(r.min + Vec2::new(14.0, 8.0), galley, ink);
+            y = r.bottom() + 8.0;
+        };
+        if let Some((text, important)) = self.hint() {
+            let (fill, ink) = if important {
+                (Color32::from_rgb(255, 205, 60), Color32::BLACK)
+            } else {
+                (Color32::from_gray(30), Color32::WHITE)
+            };
+            draw(text, fill, ink);
+        }
+        if let Some((text, until)) = &self.toast {
+            draw(text, Color32::from_rgb(35, 70, 110), Color32::WHITE);
+            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64((until - now).max(0.0)));
+        }
+    }
+
+    /// Rueda = vertical, Mayús+rueda = horizontal, Ctrl+rueda = zoom,
+    /// botón central o Espacio = desplazamiento libre.
+    fn navigate(&mut self, ui: &egui::Ui, response: &egui::Response) {
+        let typing = ui.ctx().wants_keyboard_input();
+        let (scroll, zoom, shift, hover, middle, space, moved) = ui.input(|i| {
+            (
+                i.smooth_scroll_delta,
+                i.zoom_delta(),
+                i.modifiers.shift,
+                i.pointer.hover_pos(),
+                i.pointer.button_down(egui::PointerButton::Middle),
+                i.key_down(egui::Key::Space),
+                i.pointer.delta(),
+            )
+        });
+        if response.dragged_by(egui::PointerButton::Middle) && middle {
+            self.pan += moved;
+        }
+        if !response.hovered() {
+            return;
+        }
+        if space && !typing && !middle {
+            self.pan += moved;
+        }
+        if zoom != 1.0 {
+            if let Some(m) = hover {
+                let old = self.zoom;
+                self.zoom = self.pixel.zoomed(old, zoom, ui.ctx().pixels_per_point());
+                let from_center = m - response.rect.center() - self.pan;
+                self.pan -= from_center * (self.zoom / old - 1.0);
+            }
+        } else if shift && scroll.x == 0.0 {
+            self.pan += Vec2::new(scroll.y, 0.0);
+        } else {
+            self.pan += scroll;
+        }
+    }
+
+    /// Esquinas del dibujo de una capa sobre la mesa.
+    fn handles(&self, id: u32) -> Option<[V2; 4]> {
+        let (min, size) = self.image_rect(id)?;
+        let world = self.world(id);
+        let min = min + self.shape_offset(id);
+        Some([v2(0.0, 0.0), v2(size.x, 0.0), size, v2(0.0, size.y)].map(|p| world.apply(min + p)))
+    }
+
+    fn guides(&self, painter: &egui::Painter, to_screen: &dyn Fn(V2) -> Pos2) {
+        let blue = Stroke::new(1.0, Color32::from_rgb(120, 190, 255));
+        for &other in &self.selection {
+            if let (true, Some(c)) = (Some(other) != self.selected(), self.handles(other)) {
+                for n in 0..4 {
+                    painter.line_segment([to_screen(c[n]), to_screen(c[(n + 1) % 4])], blue);
+                }
+            }
+        }
+        if self.tab == Tab::Bones {
+            self.draw_bones(painter, to_screen);
+            return;
+        }
+        let Some(id) = self.selected() else { return };
+        let Some(l) = self.model.get(id) else { return };
+        let world = self.world(id);
+        let at = |p: V2| to_screen(world.apply(p));
+        if self.tool == Tool::Select {
+            self.draw_gizmo(painter, id, to_screen);
+        }
+
+        self.draw_mask_guides(painter, id, &at);
+        if self.drawing_mask == Some(id) {
+            return;
+        }
+        if self.tool == Tool::Select {
+            self.draw_safe_zone(painter, id, &at);
+        }
+        // Contorno de la mandíbula marcado con la pluma.
+        for n in 0..l.jaw_area.len() {
+            let pair = [at(l.jaw_area[n]), at(l.jaw_area[(n + 1) % l.jaw_area.len()])];
+            painter.line_segment(pair, Stroke::new(1.5, Color32::from_rgb(255, 120, 90)));
+        }
+
+        if self.tool == Tool::Deform {
+            let orange = TOOLS[5].1;
+            let points: Vec<Pos2> = self.warp_handles(id).into_iter().map(at).collect();
+            for (n, &point) in points.iter().enumerate() {
+                if n % zone::WARP_COLS + 1 < zone::WARP_COLS {
+                    painter.line_segment([point, points[n + 1]], Stroke::new(1.0, orange));
+                }
+                if n + zone::WARP_COLS < points.len() {
+                    painter.line_segment([point, points[n + zone::WARP_COLS]], Stroke::new(1.0, orange));
+                }
+            }
+            let chosen = self.picked.of(id);
+            if self.picked.symmetric {
+                // Eje de simetría.
+                let middle = (zone::WARP_COLS - 1) / 2;
+                for row in 1..zone::WARP_ROWS {
+                    let pair = [points[(row - 1) * zone::WARP_COLS + middle], points[row * zone::WARP_COLS + middle]];
+                    painter.line_segment(pair, Stroke::new(3.0, Color32::WHITE));
+                }
+            }
+            let twin = |n: usize| n - n % zone::WARP_COLS + zone::WARP_COLS - 1 - n % zone::WARP_COLS;
+            for (n, point) in points.into_iter().enumerate() {
+                let mirrored = self.picked.symmetric && chosen.contains(&twin(n));
+                let (radius, fill) = if chosen.contains(&n) || mirrored { (6.5, Color32::WHITE) } else { (5.0, orange) };
+                painter.circle(point, radius, fill, Stroke::new(1.0, Color32::BLACK));
+            }
+            if let Drag::Box(start) = self.drag {
+                let area = Rect::from_two_pos(to_screen(start), to_screen(self.picked.corner));
+                painter.rect_stroke(area, 0.0, Stroke::new(1.0, Color32::WHITE));
+            }
+            return;
+        }
+
+        if l.role == Role::Chest {
+            for n in 0..l.clip.len() {
+                let edge = [at(l.clip[n]), at(l.clip[(n + 1) % l.clip.len()])];
+                painter.line_segment(edge, Stroke::new(1.5, TOOLS[4].1));
+            }
+        }
+
+        // Cadena de deformación: círculos verdes.
+        let green = TOOLS[2].1;
+        let chain: Vec<Pos2> = l.pose.iter().map(|&p| at(p)).collect();
+        for w in chain.windows(2) {
+            painter.line_segment([w[0], w[1]], Stroke::new(2.0, green));
+        }
+        for p in &chain {
+            painter.circle(*p, 5.0, green, Stroke::new(1.0, Color32::BLACK));
+        }
+
+        // Físicas: rombo amarillo (anclaje fijo) y punta libre.
+        if let Some(ph) = &l.physics {
+            let yellow = TOOLS[3].1;
+            let ropes = match self.live.get(&id) {
+                Some(live) if self.tool != Tool::Physics && live.len() == ph.points.len() => live.clone(),
+                _ => ph.ropes(),
+            };
+            let line = Stroke::new(2.0, yellow);
+            for points in ropes {
+                painter.line_segment([at(points[0]), at(points[1])], line);
+                painter.line_segment([at(points[1]), at(points[2])], line);
+                diamond(painter, at(points[0]), yellow);
+                painter.circle(at(points[2]), 6.0, Color32::BLACK, line);
+            }
+        }
+
+        // Zonas sacadas de esta capa.
+        let purple = TOOLS[4].1;
+        if self.tool == Tool::Pen {
+            for z in self.model.layers.iter().filter(|z| z.zone_of == Some(id)) {
+                let zone_world = self.world(z.id);
+                let outline: Vec<Pos2> = z.clip.iter().map(|&p| to_screen(zone_world.apply(p))).collect();
+                for n in 0..outline.len() {
+                    painter.line_segment([outline[n], outline[(n + 1) % outline.len()]], Stroke::new(1.0, purple));
+                }
+                reticle(painter, to_screen(zone_world.apply(z.pivot)), purple);
+            }
+        }
+
+        if self.pen_layer == Some(id) {
+            let closed = self.pen_poly.is_some();
+            let path = self.pen_poly.clone().unwrap_or_else(|| zone::flatten(&self.pen, false));
+            let line = Stroke::new(2.0, Color32::WHITE);
+            for w in path.windows(2) {
+                painter.line_segment([at(w[0]), at(w[1])], line);
+            }
+            if let (true, Some(a), Some(b)) = (closed, path.first(), path.last()) {
+                painter.line_segment([at(*b), at(*a)], line);
+            }
+            for node in &self.pen {
+                if node.h != v2(0.0, 0.0) {
+                    let (a, b) = (at(node.p - node.h), at(node.p + node.h));
+                    painter.line_segment([a, b], Stroke::new(1.0, purple));
+                    painter.circle_filled(a, 3.0, purple);
+                    painter.circle_filled(b, 3.0, purple);
+                }
+                painter.rect_filled(Rect::from_center_size(at(node.p), Vec2::splat(8.0)), 0.0, purple);
+            }
+        } else {
+            reticle(painter, at(l.pivot), TOOLS[1].1);
+        }
+    }
+
+    fn interact(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        to_screen: &dyn Fn(V2) -> Pos2,
+        to_model: &dyn Fn(Pos2) -> V2,
+    ) {
+        use egui::PointerButton::Primary;
+        if ui.input(|i| i.key_down(egui::Key::Space)) && !ui.ctx().wants_keyboard_input() {
+            // Con Espacio se mueve la mesa: no se edita.
+            self.drag = Drag::None;
+            return;
+        }
+        // `hovered` es falso sobre los botones de herramientas, que están encima.
+        let pointer_on_tools = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| toolbar_rect(response.rect).contains(p));
+        let pressed = ui.input(|i| i.pointer.primary_pressed()) && response.hovered() && !pointer_on_tools;
+        let down = ui.input(|i| i.pointer.primary_down());
+        let pointer = ui.input(|i| i.pointer.interact_pos());
+
+        if self.tab == Tab::Bones {
+            if pressed {
+                if let Some(screen) = pointer {
+                    if !self.press_bone(screen, to_screen) {
+                        // Fuera de los huesos, se elige la capa de debajo.
+                        let hit = self.pick(to_model(screen));
+                        self.select(hit);
+                    }
+                }
+            }
+            if let (true, Drag::BoneEnd(n, tip), Some(screen)) = (down, self.drag, pointer) {
+                self.drag_bone(n, tip, to_model(screen));
+            }
+            if !down {
+                self.drag = Drag::None;
+            }
+            return;
+        }
+        if self.draw_mask_stroke(pressed, down, pointer.map(to_model), 4.0 / self.zoom) {
+            return;
+        }
+        self.move_held = ui.input(|i| i.key_down(egui::Key::M)) && !ui.ctx().wants_keyboard_input();
+        self.view_center = to_model(response.rect.center());
+        let held = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
+        (self.gizmo.shift, self.gizmo.ctrl) = held;
+        if pressed {
+            self.gizmo.pending = None;
+            if let Some(screen) = pointer {
+                self.gizmo.origin = to_model(screen);
+                let modifiers = ui.input(|i| (i.modifiers.command, i.modifiers.shift, i.modifiers.alt));
+                self.press(screen, modifiers, to_screen, to_model);
+            }
+        }
+        if down {
+            if let (Some(screen), Some(id)) = (pointer, self.selected()) {
+                let p = self.constrain(to_model(screen));
+                self.drag_to(id, p);
+            }
+        }
+        if response.secondary_clicked() && self.tool == Tool::Select {
+            // El menú contextual actúa sobre lo que está bajo el cursor.
+            if let Some(id) = response.interact_pointer_pos().and_then(|p| self.pick(to_model(p))) {
+                if !self.selection.contains(&id) {
+                    self.select(Some(id));
+                }
+            }
+        }
+        if response.secondary_clicked() && self.tool == Tool::Physics {
+            if let (Some(screen), Some(id)) = (response.interact_pointer_pos(), self.selected()) {
+                if let Some((n, _)) = self.near_hang(id, screen, to_screen) {
+                    if let Some(l) = self.model.get_mut(id) {
+                        if let Some(ph) = &mut l.physics {
+                            ph.points.remove(n);
+                            if ph.points.is_empty() {
+                                l.physics = None;
+                            }
+                        }
+                    }
+                    self.ropes.remove(&id);
+                }
+            }
+        }
+        if response.secondary_clicked() && self.tool == Tool::Chain {
+            if let (Some(screen), Some(id)) = (response.interact_pointer_pos(), self.selected()) {
+                if let Some(n) = self.near_point(id, screen, to_screen) {
+                    if let Some(l) = self.model.get_mut(id) {
+                        l.rest.remove(n);
+                        l.pose.remove(n);
+                    }
+                }
+            }
+        }
+        let released = ui.input(|i| i.pointer.any_released());
+        if released {
+            // Un clic sin arrastre sobre lo ya elegido alterna escalar y girar.
+            if let (Some((id, from)), Some(at)) = (self.gizmo.pending.take(), pointer) {
+                if from.distance(at) < 4.0 {
+                    self.gizmo.toggle(id);
+                }
+            }
+        }
+        if released || (!down && !response.dragged_by(Primary)) {
+            self.drag = Drag::None;
+        }
+    }
+
+    /// Puntos de la rejilla de deformación, en coordenadas de la imagen.
+    pub(crate) fn warp_handles(&self, id: u32) -> Vec<V2> {
+        let Some((min, size)) = self.image_rect(id) else { return Vec::new() };
+        let offsets = self.model.warp_with(id, &self.blend, self.face.viseme());
+        let min = min + self.shape_offset(id);
+        (0..zone::WARP_COLS * zone::WARP_ROWS)
+            .map(|n| {
+                let f = zone::warp_point(n);
+                min + v2(size.x * f.x, size.y * f.y) + offsets.get(n).copied().unwrap_or_default()
+            })
+            .collect()
+    }
+
+    /// Punto de físicas bajo el cursor: (índice, es la punta).
+    fn near_hang(&self, id: u32, screen: Pos2, to_screen: &dyn Fn(V2) -> Pos2) -> Option<(usize, bool)> {
+        let world = self.world(id);
+        let ph = self.model.get(id)?.physics.as_ref()?;
+        let close = |p: V2| to_screen(world.apply(p)).distance(screen) < 10.0;
+        ph.points
+            .iter()
+            .position(|p| close(p.1))
+            .map(|n| (n, true))
+            .or_else(|| ph.points.iter().position(|p| close(p.0)).map(|n| (n, false)))
+    }
+
+    fn near_point(&self, id: u32, screen: Pos2, to_screen: &dyn Fn(V2) -> Pos2) -> Option<usize> {
+        let world = self.world(id);
+        self.model.get(id)?.pose.iter().position(|&p| to_screen(world.apply(p)).distance(screen) < 9.0)
+    }
+
+    fn press(&mut self, screen: Pos2, ctx_modifiers: (bool, bool, bool), to_screen: &dyn Fn(V2) -> Pos2, to_model: &dyn Fn(Pos2) -> V2) {
+        let p = to_model(screen);
+        let (ctrl, shift, alt) = ctx_modifiers;
+        // Con M (o la opción de la barra) se arrastra lo elegido desde cualquier sitio.
+        if (self.move_held || (self.move_anywhere && self.tool == Tool::Select && !ctrl)) && self.selected().is_some() {
+            self.start_move(p);
+            return;
+        }
+        match self.tool {
+            Tool::Select => {
+                if let (1, Some(id)) = (self.selection.len(), self.selected()) {
+                    if let Some(handles) = self.safe_handles(id) {
+                        let world = self.world(id);
+                        if let Some(n) = handles.iter().position(|&h| to_screen(world.apply(h)).distance(screen) < 7.0) {
+                            self.drag = Drag::Safe(n);
+                            return;
+                        }
+                    }
+                }
+                if self.press_gizmo(screen, p, to_screen) {
+                    return;
+                }
+                let hit = self.pick(p);
+                if ctrl {
+                    if let Some(id) = hit {
+                        self.click_select(id, true, false);
+                    }
+                    return;
+                }
+                // Mayús añade sin quitar, y deja arrastrar en una de 16 direcciones.
+                if let (true, Some(id)) = (shift, hit) {
+                    if !self.selection.contains(&id) {
+                        self.click_select(id, true, false);
+                    }
+                }
+                match hit {
+                    Some(id) if !shift && self.selection == [id] => self.gizmo.pending = Some((id, screen)),
+                    Some(id) if self.selection.contains(&id) => {}
+                    _ => self.gizmo.reset(),
+                }
+                match hit {
+                    None => self.selection.clear(),
+                    Some(id) => {
+                        // Dentro de un grupo ya elegido se arrastra el grupo.
+                        let keep = self.selection.iter().any(|&s| {
+                            s == id || (self.model.get(s).is_some_and(|g| g.is_group) && self.model.depends_on(id, s))
+                        });
+                        if !keep {
+                            self.select(Some(id));
+                        }
+                        self.start_move(p);
+                    }
+                }
+            }
+            tool => {
+                if self.editing_target().is_some() && tool != Tool::Deform {
+                    self.status = "En una expresión o en la vista 3/4 usa Seleccionar o Deformar.".into();
+                    return;
+                }
+                if tool == Tool::Deform {
+                    self.press_deform(screen, p, ctrl, alt, to_screen);
+                    return;
+                }
+                if self.selected().is_none() {
+                    let hit = self.pick(p);
+                    self.select(hit);
+                }
+                let Some(id) = self.selected() else {
+                    self.status = "Primero selecciona una capa.".into();
+                    return;
+                };
+                self.select(Some(id));
+                let local = self.world(id).inverse(p);
+                let bounds = self.image_rect(id);
+                let world = self.world(id);
+                match tool {
+                    Tool::Chain => {
+                        if let Some(n) = self.near_point(id, screen, to_screen) {
+                            self.drag = Drag::Point(n);
+                        } else if let Some(l) = self.model.get_mut(id) {
+                            l.rest.push(local);
+                            l.pose.push(local);
+                        }
+                    }
+                    Tool::Anchor => {
+                        if let Some(l) = self.model.get_mut(id) {
+                            l.set_pivot(local);
+                        }
+                    }
+                    Tool::Physics => {
+                        let Some((min, size)) = bounds else { return };
+                        let near = self.near_hang(id, screen, to_screen);
+                        let Some(l) = self.model.get_mut(id) else { return };
+                        match near {
+                            Some((n, true)) => self.drag = Drag::PhysTip(n),
+                            Some((n, false)) => self.drag = Drag::PhysAnchor(n),
+                            None => {
+                                let ph = l.physics.get_or_insert_with(Physics::default);
+                                ph.add_point(local, min, min + size);
+                                self.drag = Drag::PhysAnchor(ph.points.len() - 1);
+                            }
+                        }
+                        self.ropes.remove(&id);
+                    }
+                    Tool::Pen => {
+                        if bounds.is_none() {
+                            self.status = "La pluma necesita una capa con imagen.".into();
+                            return;
+                        }
+                        if self.pen_layer != Some(id) {
+                            self.cancel_pen();
+                            self.pen_layer = Some(id);
+                        }
+                        if self.pen_poly.is_some() {
+                            self.finish_zone(Some(local));
+                        } else if self.pen.first().is_some_and(|n| to_screen(world.apply(n.p)).distance(screen) < 10.0) {
+                            self.close_pen();
+                        } else {
+                            self.drag = Drag::Handle(self.pen.len());
+                            self.pen.push(Node { p: local, h: v2(0.0, 0.0) });
+                        }
+                    }
+                    Tool::Select | Tool::Deform => {}
+                }
+            }
+        }
+    }
+
+    /// Recuerda dónde estaba lo elegido y empieza a arrastrarlo desde `grab`.
+    fn start_move(&mut self, grab: V2) {
+        let editing = self.editing_target();
+        self.moving = self
+            .selection_roots()
+            .into_iter()
+            .filter_map(|id| {
+                let l = self.model.get(id)?;
+                Some(match editing {
+                    Some(e) => (id, self.target_pose(e, id).pos),
+                    None => (id, l.pos),
+                })
+            })
+            .collect();
+        self.drag = Drag::Move { grab };
+    }
+
+    /// Lleva lo que se está moviendo tanto como hay de `grab` a `p`.
+    fn apply_move(&mut self, grab: V2, p: V2) {
+        let editing = self.editing_target();
+        for (other, start) in self.moving.clone() {
+            let driver = self.model.get(other).and_then(|l| l.parent.or(l.group));
+            let base = driver.map(|x| self.world(x)).unwrap_or_else(|| self.root_xf());
+            let moved = start + self.pixel.snap(base.inverse(p) - base.inverse(grab));
+            match editing {
+                Some(e) => self.target_pose_mut(e, other).pos = moved,
+                None => {
+                    if let Some(l) = self.model.get_mut(other) {
+                        l.pos = moved;
+                    }
+                }
+            }
+        }
+    }
+
+    fn nudge_selection(&mut self, by: V2) {
+        if self.selected().is_none() {
+            return;
+        }
+        self.start_move(v2(0.0, 0.0));
+        self.apply_move(v2(0.0, 0.0), by);
+        self.drag = Drag::None;
+    }
+
+    /// Rectángulo en la mesa que ocupan esas capas y lo que cuelga de ellas.
+    fn bounds_of(&self, ids: &[u32]) -> Option<(V2, V2)> {
+        let points = self
+            .model
+            .layers
+            .iter()
+            .filter(|l| !l.is_group && ids.iter().any(|&i| self.model.depends_on(l.id, i)))
+            .filter_map(|l| self.handles(l.id))
+            .flatten();
+        points.fold(None, |b: Option<(V2, V2)>, p| {
+            let (lo, hi) = b.unwrap_or((p, p));
+            Some((v2(lo.x.min(p.x), lo.y.min(p.y)), v2(hi.x.max(p.x), hi.y.max(p.y))))
+        })
+    }
+
+    /// Lleva lo elegido al centro de la parte visible de la mesa.
+    pub(crate) fn center_selection(&mut self) {
+        let Some((lo, hi)) = self.bounds_of(&self.selection_roots()) else {
+            self.status = "Elige primero una capa con imagen.".into();
+            return;
+        };
+        let middle = (lo + hi) * 0.5;
+        self.start_move(middle);
+        self.apply_move(middle, self.view_center);
+        self.drag = Drag::None;
+    }
+
+    pub(crate) fn toggle_hidden(&mut self) {
+        if self.selection.is_empty() {
+            return;
+        }
+        let shown = self.model.toggle_hidden(&self.selection);
+        self.status = if shown { "Capas visibles.".into() } else { "Capas ocultas (H para mostrarlas).".into() };
+    }
+
+    fn drag_to(&mut self, id: u32, p: V2) {
+        let world = self.world(id);
+        let editing = self.editing_target();
+        match self.drag {
+            Drag::Move { grab } => self.apply_move(grab, p),
+            Drag::Handle(n) => {
+                let tolerance = 4.0 / (self.zoom * world.scale);
+                if let Some(node) = self.pen.get_mut(n) {
+                    let h = world.inverse(p) - node.p;
+                    node.h = if h.len() > tolerance { h } else { v2(0.0, 0.0) };
+                }
+            }
+            Drag::Scale(n) => self.drag_scale(id, n, p),
+            Drag::Rotate { center, angle, start } => {
+                // Si el soporte está reflejado, el giro va al revés.
+                let driver = self.model.get(id).and_then(|l| l.parent.or(l.group));
+                let turn = driver.map_or(1.0, |x| self.world(x).handedness());
+                let mut by = ((p - center).angle() - angle) * turn;
+                if self.gizmo.shift {
+                    let step = std::f32::consts::TAU / 16.0;
+                    by = (by / step).round() * step;
+                }
+                let rot = start + by;
+                match editing {
+                    Some(e) => self.target_pose_mut(e, id).rot = rot,
+                    None => {
+                        if let Some(l) = self.model.get_mut(id) {
+                            l.rot = rot;
+                        }
+                    }
+                }
+            }
+            Drag::Warp(n) => {
+                let Some((min, size)) = self.image_rect(id) else { return };
+                let f = zone::warp_point(n);
+                let chosen = self.picked.of(id).to_vec();
+                let (symmetric, self_pixel) = (self.picked.symmetric, self.pixel);
+                let total = world.inverse(p) + self.picked.grab - self.shape_offset(id) - min - v2(size.x * f.x, size.y * f.y);
+                let count = zone::WARP_COLS * zone::WARP_ROWS;
+                let base = self.model.get(id).and_then(|l| l.warp.get(n).copied()).unwrap_or_default();
+                // Al editar una forma de boca o una expresión se guarda en ella.
+                let target = match (self.shape_edit(), editing) {
+                    (Some((_, kind)), _) => self.model.get_mut(id).map(|l| (&mut l.shape_mut(kind).warp, total - base)),
+                    (None, Some(e)) => Some((&mut self.target_pose_mut(e, id).warp, total - base)),
+                    (None, None) => self.model.get_mut(id).map(|l| (&mut l.warp, total)),
+                };
+                if let Some((offsets, value)) = target {
+                    offsets.resize(count, v2(0.0, 0.0));
+                    // Los demás puntos elegidos se mueven lo mismo que el agarrado.
+                    let step = self_pixel.snap(value - offsets[n]);
+                    let mut moved: Vec<usize> = chosen.into_iter().filter(|&m| m != n && m < count).collect();
+                    moved.push(n);
+                    let steps = if symmetric {
+                        zone::symmetric_steps(&moved, n, step)
+                    } else {
+                        moved.into_iter().map(|m| (m, step)).collect()
+                    };
+                    for (m, step) in steps {
+                        offsets[m] = offsets[m] + step;
+                    }
+                }
+            }
+            Drag::Safe(n) => self.drag_safe(id, n, p),
+            Drag::Box(start) => self.drag_box(id, start, p),
+            drag => {
+                let Some(l) = self.model.get_mut(id) else { return };
+                match drag {
+                    Drag::Point(n) => {
+                        if let Some(q) = l.pose.get_mut(n) {
+                            *q = world.inverse(p);
+                        }
+                    }
+                    Drag::PhysAnchor(n) => {
+                        if let Some(point) = l.physics.as_mut().and_then(|ph| ph.points.get_mut(n)) {
+                            point.0 = world.inverse(p);
+                        }
+                    }
+                    Drag::PhysTip(n) => {
+                        if let Some(point) = l.physics.as_mut().and_then(|ph| ph.points.get_mut(n)) {
+                            point.1 = world.inverse(p);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, canvas: Rect) {
+        for (n, (tool, color, tip)) in TOOLS.into_iter().enumerate() {
+            let r = tool_rect(canvas, n);
+            let response = ui.interact(r, ui.id().with(("tool", n)), Sense::click()).on_hover_text(tip);
+            if response.clicked() {
+                self.tool = tool;
+            }
+            let painter = ui.painter();
+            painter.rect_filled(r, 5.0, color);
+            if self.tool == tool {
+                painter.rect_stroke(r, 5.0, Stroke::new(3.0, Color32::WHITE));
+            }
+            icon(painter, tool, r.center(), color);
+        }
+    }
+}
+
+fn tool_rect(canvas: Rect, n: usize) -> Rect {
+    Rect::from_min_size(canvas.min + Vec2::new(12.0, 40.0 + n as f32 * 46.0), Vec2::splat(38.0))
+}
+
+fn toolbar_rect(canvas: Rect) -> Rect {
+    tool_rect(canvas, 0).union(tool_rect(canvas, TOOLS.len() - 1))
+}
+
+/// Archivo donde se recuerda el tamaño de la interfaz.
+fn scale_file() -> Option<PathBuf> {
+    settings_file("escala.txt")
+}
+
+/// Archivo de ajustes del usuario.
+pub(crate) fn settings_file(name: &str) -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+    Some(base.join("LiveVT2d").join(name))
+}
+
+fn load_scale() -> f32 {
+    scale_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| t.trim().parse::<f32>().ok())
+        .filter(|s| (1.0..=1.25).contains(s))
+        .unwrap_or(1.0)
+}
+
+fn save_scale(scale: f32) {
+    // Si no se puede escribir, el tamaño solo dura esta sesión.
+    if let Some(path) = scale_file() {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, scale.to_string());
+    }
+}
+
+fn texture(ctx: &egui::Context, name: &str, rgba: &[u8], size: [usize; 2], max: usize, nearest: bool) -> Option<egui::TextureHandle> {
+    let [w, h] = size;
+    let color = if w > max || h > max {
+        // Las fotos grandes se reducen solo para mostrarlas.
+        let k = max as f32 / w.max(h) as f32;
+        let full = image::RgbaImage::from_raw(w as u32, h as u32, rgba.to_vec())?;
+        let small = image::imageops::resize(
+            &full,
+            ((w as f32 * k) as u32).max(1),
+            ((h as f32 * k) as u32).max(1),
+            image::imageops::FilterType::Triangle,
+        );
+        let size = [small.width() as usize, small.height() as usize];
+        egui::ColorImage::from_rgba_unmultiplied(size, &small.into_raw())
+    } else {
+        egui::ColorImage::from_rgba_unmultiplied(size, rgba)
+    };
+    let filter = if nearest { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR };
+    Some(ctx.load_texture(name, color, filter))
+}
+
+fn hash_points(points: &[V2], hasher: &mut DefaultHasher) {
+    points.len().hash(hasher);
+    for p in points {
+        (p.x.to_bits(), p.y.to_bits()).hash(hasher);
+    }
+}
+
+/// Transparencia de una imagen (limitada a `clip`) en un punto suyo.
+fn alpha_at(s: &Source, clip: &[V2], p: V2) -> u8 {
+    let [w, h] = s.px;
+    if p.x < 0.0 || p.y < 0.0 || p.x >= w as f32 || p.y >= h as f32 || (!clip.is_empty() && !zone::inside(clip, p)) {
+        return 0;
+    }
+    s.rgba.get((p.y as usize * w + p.x as usize) * 4 + 3).copied().unwrap_or(0)
+}
+
+/// Valor de una máscara de archivo: su transparencia o, si no tiene, su brillo.
+fn file_alpha(s: &Source, p: V2) -> u8 {
+    let [w, h] = s.px;
+    if p.x < 0.0 || p.y < 0.0 || p.x >= w as f32 || p.y >= h as f32 {
+        return 0;
+    }
+    let i = (p.y as usize * w + p.x as usize) * 4;
+    let Some(px) = s.rgba.get(i..i + 4) else { return 0 };
+    if s.solid {
+        ((px[0] as u32 * 3 + px[1] as u32 * 6 + px[2] as u32) / 10) as u8
+    } else {
+        px[3]
+    }
+}
+
+fn diamond(painter: &egui::Painter, c: Pos2, fill: Color32) {
+    let points = vec![c + Vec2::new(0.0, -9.0), c + Vec2::new(9.0, 0.0), c + Vec2::new(0.0, 9.0), c + Vec2::new(-9.0, 0.0)];
+    painter.add(Shape::convex_polygon(points, fill, Stroke::new(1.5, Color32::BLACK)));
+}
+
+fn reticle(painter: &egui::Painter, c: Pos2, fill: Color32) {
+    painter.circle(c, 8.0, fill, Stroke::new(1.0, Color32::BLACK));
+    let s = Stroke::new(2.0, Color32::BLACK);
+    painter.line_segment([c - Vec2::new(12.0, 0.0), c + Vec2::new(12.0, 0.0)], s);
+    painter.line_segment([c - Vec2::new(0.0, 12.0), c + Vec2::new(0.0, 12.0)], s);
+    painter.circle_filled(c, 3.0, Color32::WHITE);
+}
+
+fn icon(painter: &egui::Painter, tool: Tool, c: Pos2, background: Color32) {
+    let at = |x: f32, y: f32| c + Vec2::new(x, y);
+    let white = Stroke::new(2.5, Color32::WHITE);
+    match tool {
+        Tool::Select => {
+            painter.add(Shape::convex_polygon(vec![at(-7.0, -11.0), at(9.0, 3.0), at(-7.0, 7.0)], Color32::WHITE, Stroke::NONE));
+            painter.line_segment([at(-1.0, 3.0), at(5.0, 12.0)], Stroke::new(3.5, Color32::WHITE));
+        }
+        Tool::Anchor => reticle(painter, c, background),
+        Tool::Chain => {
+            for (x, y) in [(-6.0, -6.0), (0.0, 0.0), (6.0, 6.0)] {
+                painter.circle_stroke(at(x, y), 5.0, white);
+            }
+        }
+        Tool::Physics => {
+            painter.line_segment([at(-10.0, -11.0), at(2.0, -11.0)], white);
+            painter.line_segment([at(-4.0, -11.0), at(5.0, 5.0)], white);
+            painter.circle_filled(at(6.0, 7.0), 6.0, Color32::WHITE);
+        }
+        Tool::Deform => {
+            for k in [-9.0, 0.0, 9.0] {
+                painter.line_segment([at(-10.0, k), at(0.0, k - 4.0)], Stroke::new(1.5, Color32::WHITE));
+                painter.line_segment([at(0.0, k - 4.0), at(10.0, k)], Stroke::new(1.5, Color32::WHITE));
+                for (x, y) in [(-10.0, k), (0.0, k - 4.0), (10.0, k)] {
+                    painter.circle_filled(at(x, y), 2.5, Color32::WHITE);
+                }
+            }
+        }
+        Tool::Pen => {
+            let nib = vec![at(-9.0, 11.0), at(-6.0, -2.0), at(3.0, -8.0), at(9.0, -2.0), at(3.0, 7.0)];
+            painter.add(Shape::convex_polygon(nib, Color32::WHITE, Stroke::NONE));
+            painter.circle_filled(at(0.0, 2.0), 2.0, background);
+            painter.line_segment([at(-9.0, 11.0), at(0.0, 2.0)], Stroke::new(1.5, background));
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        if !dropped.is_empty() {
+            self.import(&dropped);
+        }
+        self.shortcuts(ctx);
+        let dt = ctx.input(|i| i.stable_dt);
+        self.simulate(dt);
+        self.poll_tracking(ctx);
+        self.update_expressions(ctx);
+        self.update_turn(ctx);
+        if self.tool != Tool::Pen || self.jaw_pen != self.selected() {
+            self.jaw_pen = None;
+        }
+        self.editing_shape = self.shape_edit();
+        self.model.prune_shapes(self.editing_shape);
+        self.animate(ctx);
+        self.prepare(ctx);
+
+        egui::TopBottomPanel::top("menu").show(ctx, |ui| self.menu(ui));
+        if self.testing {
+            egui::TopBottomPanel::bottom("prueba").show(ctx, |ui| self.test_panel(ui));
+            ctx.request_repaint();
+        }
+        egui::SidePanel::right("lateral").default_width(330.0).min_width(260.0).show(ctx, |ui| {
+            let files_height = (ui.available_height() * 0.35).max(120.0);
+            if self.tab == Tab::Layers {
+                egui::TopBottomPanel::bottom("panel_archivos")
+                    .exact_height(files_height)
+                    .show_inside(ui, |ui| self.files_panel(ui));
+            }
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.tab, Tab::Layers, "CAPAS");
+                ui.selectable_value(&mut self.tab, Tab::Props, "Propiedades");
+                ui.selectable_value(&mut self.tab, Tab::Expressions, "Expresiones");
+                ui.selectable_value(&mut self.tab, Tab::Bones, "Huesos");
+            });
+            ui.separator();
+            self.state_menu(ui);
+            match self.tab {
+                Tab::Layers => self.layers_tab(ui),
+                Tab::Props => {
+                    egui::ScrollArea::vertical().id_salt("props").show(ui, |ui| self.props_tab(ui));
+                }
+                Tab::Bones => {
+                    egui::ScrollArea::vertical().id_salt("huesos").show(ui, |ui| self.bones_tab(ui));
+                }
+                Tab::Expressions => {
+                    egui::ScrollArea::vertical().id_salt("expresiones").show(ui, |ui| self.expressions_tab(ui));
+                }
+            }
+        });
+        egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
+        if self.show_tracking {
+            let mut open = true;
+            egui::Window::new("Rastreo facial").open(&mut open).show(ctx, |ui| self.tracking_window(ui));
+            self.show_tracking = open;
+        }
+        if self.show_console {
+            let mut open = true;
+            egui::Window::new("Consola").open(&mut open).default_size([520.0, 300.0]).show(ctx, |ui| self.console_window(ui));
+            self.show_console = open;
+        }
+
+        self.track_history(ctx);
+        if self.sway || !self.live.is_empty() {
+            ctx.request_repaint();
+        }
+    }
+}

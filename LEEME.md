@@ -1,0 +1,261 @@
+# LiveVT2d — versión 0.12
+
+## Compilar (Windows)
+En esta carpeta:
+
+    cargo run --release
+
+La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
+Las pruebas de la lógica se corren con `cargo test`.
+
+## Uso
+- Importar: arrastra PNG, JPG o PSD a la ventana, o Archivo > Importar.
+- Mesa: rueda = desplazar en vertical, Mayús+rueda = en horizontal, Ctrl+rueda = zoom,
+  botón central o Espacio + mover el ratón = desplazamiento libre.
+- Capas: la primera de la lista queda delante.
+- Varias a la vez: Ctrl+clic (en la lista o en la mesa) o Mayús+clic para un rango.
+- Agrupar: Ctrl+G. Desagrupar: Ctrl+Mayús+G. También con clic derecho.
+- Arrastrar una capa sobre el centro de otra las une (la arrastrada sigue a la otra).
+  Sobre un grupo, la mete dentro. En el borde de una fila, reordena.
+  Al espacio vacío de la lista, la separa de todo.
+- Renombrar: doble clic en la lista, F2 o clic derecho.
+- Duplicar: Ctrl+D. "Duplicar en espejo" (Ctrl+Mayús+D) crea la copia reflejada al otro
+  lado del centro y cambia ojo izquierdo por derecho.
+- Reflejar en horizontal o vertical: Propiedades.
+- Quitar un archivo importado: botón "x" de la lista. No borra el original del disco.
+
+| Herramienta | Tecla | Qué hace |
+|---|---|---|
+| Seleccionar (azul) | V | Mover; escalar desde la esquina; rotar desde el círculo |
+| Punto de anclaje (rojo) | A | Clic donde debe girar la capa |
+| Cadena (verde) | C | Clic añade un eslabón, arrastrar deforma, clic derecho borra |
+| Físicas (amarillo) | F | Clic añade un punto del que colgar (rombo); arrastra la punta (círculo); clic derecho quita |
+| Pluma (morado) | P | Recorta zonas como capas nuevas, cada una con su anclaje |
+
+### Deformar (naranja, D)
+Arrastra los puntos de la rejilla para curvar la imagen (una ceja, una boca).
+"Quitar deformación" en Propiedades la devuelve a su forma.
+
+## Expresiones
+1. Pestaña Expresiones > Nueva expresión.
+2. Mueve, rota, escala o deforma las capas: se guarda en la expresión, no en la base.
+   También puedes mostrar u ocultar capas solo en esa expresión.
+3. "Asignar tecla": letra, número o F1–F12, sola o con Ctrl, Alt y Mayús.
+4. En el modo de prueba, la tecla la activa y al repetirla se quita. Solo hay una a la vez.
+
+En Windows las teclas funcionan aunque la ventana no tenga el foco; con Ctrl+Alt+número
+es difícil activarlas sin querer.
+
+### Pluma
+1. Elige la capa y la pluma.
+2. Clic pone un nodo; clic y arrastrar hace una curva.
+3. Cierra con clic en el primer nodo (o Enter). Retroceso borra el último; Esc cancela.
+4. Haz clic donde va el punto de anclaje (Enter = centro).
+
+La zona queda como capa unida a la original y se puede rotar, mover o darle físicas.
+Puedes dibujar otra zona enseguida. "Recortar del original" (en Propiedades) decide
+si los píxeles se quitan de la capa de partida. Para rehacer una zona, elimínala y
+dibújala de nuevo.
+
+La cadena y las físicas son independientes: una capa puede tener ambas.
+
+## Sprites y animación
+1. Importa las imágenes de cada parte (o recórtalas con la pluma).
+2. Márcalas con clic derecho > Parte del cuerpo, o en Propiedades.
+   Cada ojo tiene: Abierto, Intermedio 1, Intermedio 2, Cerrado y Pupila.
+   Izquierdo y derecho son los que se ven en pantalla. "Ambos ojos" sirve si
+   los dos vienen en la misma imagen.
+3. Animación > Modo de prueba (F5).
+
+- Q guiña el izquierdo, E el derecho, Mayús cierra ambos. En Windows funcionan aunque
+  la ventana no tenga el foco, así que se activan también al escribir en otro programa.
+- Los intermedios son opcionales; el ojo pasa por los que existan.
+- La pupila sigue al ratón dentro del ojo abierto, que debe tener **el blanco pintado**.
+  En los intermedios solo se ve donde quede ese mismo blanco: pinta el párpado de otro color.
+- Pecho: marca una zona de la pluma sobre el torso (no se recorta, solo lo infla) o una
+  imagen suelta. Respira en el modo de prueba y con Ver > Probar movimiento.
+- Boca: se abre cuando el micrófono supera el umbral.
+
+### Físicas
+- **Gravedad (cae y cuelga):** cadenas, colas, colgantes.
+- **Movimiento y viento:** conserva la forma dibujada; se retrasa al moverse y
+  responde al viento. Pelo corto, orejas, antenas.
+- El rombo y todo lo que queda por detrás de él no se mueve.
+- Puede haber varios puntos por capa; comparten los ajustes.
+
+## Rastreo facial
+Animación > Rastreo facial. Elige el rastreador, el programa y la cámara, pulsa
+"Iniciar rastreador", mira al frente con la cara relajada (calibra solo) y entra en la prueba (F5).
+"Calibrar" repite la calibración. "Como un espejo" hace que el modelo se mueva como tu reflejo.
+
+Sigue: parpadeo y guiños, mirada, apertura de boca y vocales (si hiciste las formas), sonrisa
+en la boca cerrada, giro, cabeceo, inclinación y cejas. Las vocales son aproximadas. Q, E, A y D
+siguen funcionando y tienen prioridad.
+
+Los dos rastreadores envían solo números a este mismo PC (puertos 11573 y 11574). No uses los dos
+a la vez: comparten la cámara.
+
+### OpenSeeFace
+1. Descarga la última versión en https://github.com/emilianavt/OpenSeeFace/releases y descomprime.
+2. En LiveVT2d elige `Binary\facetracker.exe` (la carpeta `models` debe quedar donde viene).
+
+### MediaPipe
+El ejecutable se crea una vez, de una de estas formas:
+- **En tu PC:** instala Python 3.12 (python.org) y haz doble clic en `ayudante\construir.bat`.
+  Al terminar dice «Listo» y abre `ayudante\dist\LiveVT2d-mediapipe\`. Descarga unos cientos de megas.
+  El `.exe` bueno es el de `dist`; la carpeta `build` es temporal y no funciona.
+- **En GitHub:** sube esta carpeta a un repositorio, pestaña Actions > "Ayudante MediaPipe" >
+  Run workflow, y descarga el resultado.
+
+Luego elige `LiveVT2d-mediapipe.exe` (no lo separes de la carpeta que lo acompaña).
+Si ya tenías el ayudante de la 0.9, vuelve a crearlo para ver la malla.
+
+### Ajustes
+- **Malla:** la ventana de rastreo dibuja la cara tal como la ve la cámara, y cuántos datos llegan por segundo.
+- **Suavizado** quita brusquedad (con más retraso); **Intensidad** exagera o reduce cabeza, mirada y cejas.
+- **Parpadear con los dos ojos a la vez:** evita guiños involuntarios.
+- **Pocos datos por segundo:** mejora la luz (muchas cámaras bajan el ritmo a oscuras). Con OpenSeeFace
+  puedes probar otro formato en «Opciones extra», por ejemplo `-D 0`, `-D 1`… (`facetracker.exe -a 1` los lista).
+- Si el rastreador se cierra, sus últimos mensajes aparecen en la ventana y quedan en
+  `%APPDATA%\LiveVT2d\rastreador.log`.
+
+## Herramienta y selección de puntos
+El menú **Herramienta** de la barra superior cambia según la herramienta elegida y actúa sobre la capa
+seleccionada: copiar de la pareja (p. ej. la otra ceja) en espejo, reflejar o restablecer deformaciones, etc.
+La pareja es la capa con la misma parte del cuerpo al otro lado de la cara.
+
+**Deformar con simetría** (en el menú Herramienta): lo que mueves a un lado se repite en espejo al otro.
+También puedes copiar una mitad sobre la otra, o copiar desde cualquier otra capa.
+
+Al deformar: **Ctrl+clic** elige varios puntos (arrastra cualquiera para moverlos juntos) y
+**Alt+arrastrar** los elige con un recuadro, sin cambiar de capa.
+
+Si creaste las «expresiones básicas» con las cejas iguales en vez de en espejo, bórralas y créalas de nuevo.
+
+## Seleccionar: escalar y girar
+- **Flechas:** escalan desde el lado contrario. Las esquinas mantienen la proporción (con **Ctrl** no) y los
+  lados cambian solo el ancho o el alto. **Mayús** escala desde el centro.
+- **Clic otra vez** sobre la capa: flechas curvas para girar alrededor del anclaje (**Mayús**: saltos de 22,5°).
+- **Mayús+arrastrar** al mover o deformar: solo 16 direcciones. (Mayús+clic añade a la selección; Ctrl+clic quita.)
+
+## Mover objetos pequeños
+Con la capa elegida (en la lista de capas) puedes moverla sin acertar encima:
+- **Mantén M** y arrastra desde cualquier parte de la mesa.
+- **Herramienta > Arrastrar desde cualquier parte** lo deja fijo mientras lo necesites.
+- **Mayús+M** o **Herramienta > Llevar al centro de la pantalla**: la lleva al centro de lo que ves (como cortar y pegar).
+- **Flechas del teclado**: 1 en 1 (Mayús: 10 en 10).
+Sirve con varias capas y con grupos.
+
+## Lista de capas
+- La flecha junto a un grupo lo **pliega**; un punto «•» avisa si lo elegido está dentro. En **Capas** hay «Plegar/Desplegar todos».
+- El **ojo** (o la tecla **H**) oculta o muestra capas y grupos; lo oculto se ve atenuado. «Mostrar todas las capas» en el menú Capas.
+
+## Una parte del cuerpo con varias capas
+Elige varias capas (Ctrl+clic) y asigna la parte: las agrupa y marca el grupo (por ejemplo el blanco del ojo y las pestañas inferiores como «ojo izquierdo abierto»). También puedes marcar un grupo entero. La pupila se recorta con todas ellas.
+
+## Cara sin mandíbula
+En Cara hay **Cara (sin mandíbula)**: sirve para medir el giro y la simetría, pero no se abre con la boca. Con varias capas de **Cara (mandíbula)** todas bajan juntas.
+
+## Consola y descarga del rastreador
+- El rastreador ya no abre una ventana de terminal.
+- **Ver > Consola** muestra lo que escribe (se pliega con la flecha del título); también se guarda en rastreador.log.
+- **Rastreo facial > Descargar rastreador** baja OpenSeeFace o el ayudante de MediaPipe desde GitHub y deja la ruta configurada. Usa curl y tar, incluidos en Windows 10 y 11.
+- El ayudante de MediaPipe se publica ejecutando en GitHub (Actions) «Ayudante MediaPipe»: crea el release «ayudante».
+
+## Estados de una capa
+Con un ojo o la boca seleccionados, arriba del panel derecho aparece **Estado**: cambia entre abierto,
+intermedios, cerrado, o las formas de boca, sin salir de la pestaña de expresiones.
+
+## Dividir en capas
+Menú **Herramienta** (Seleccionar o Pluma) o clic derecho > **Dividir en capas**:
+- **Piezas sueltas:** cada trozo del dibujo que no toca a otro pasa a su capa (en fotos sin transparencia
+  se toma como fondo el color más repetido).
+- **Mitad izquierda y derecha.**
+- **Con la pluma:** rodeas la parte; queda suelta o unida a la original, como prefieras.
+No modifica tus archivos de imagen. Se puede deshacer con Ctrl+Z.
+
+## Pixel art
+**Ver > Modo pixel art:** sin suavizado, zoom por píxeles enteros, movimiento en píxeles enteros y rejilla
+(las líneas de 1 píxel aparecen al acercar). Al girar o estirar una capa los píxeles pueden verse irregulares.
+
+## Partes del cuerpo
+En Propiedades están por secciones plegables: ojos, cejas, boca, cara, pelo y cuerpo.
+
+## Giro de la cara (A y D)
+En la prueba, mantén **D** para mirar a 3/4 y **A** para 1/4.
+- Con las partes marcadas hay un giro automático: nariz, ojos, cejas y boca se desplazan hacia
+  el lado; orejas y pelo trasero, al contrario.
+- Para ajustarlo, Propiedades > Vista del modelo: 3/4. Lo que muevas, escales, rotes o deformes
+  ahí solo cambia esa vista. "Imagen 3/4" permite usar otro dibujo.
+- 1/4 es el espejo de 3/4. Con **reflejar solo posiciones** (barra de la prueba o menú Ver) no se
+  voltean los dibujos: cada ojo, ceja u oreja toma el movimiento del otro y conserva su aspecto
+  (heterocromía, colmillos). En ese lado se usan los dibujos de frente.
+
+## Huesos
+Pestaña Huesos > "Crear desde las partes marcadas": cabeza, cejas y mandíbula. Arrastra sus
+extremos en la mesa y pruébalos con los deslizadores; se ven en la pestaña y en la prueba.
+Se pueden añadir huesos libres y elegir qué capas mueve cada uno. El rastreo mueve cabeza y cejas.
+
+## Deformaciones rápidas
+Parten de un dibujo en expresión relajada.
+- En una ceja o boca (Propiedades): enojo, tristeza, sorpresa, sonrisa, etc.
+- Expresiones > "Crear expresiones básicas": cinco expresiones de una vez.
+- En la boca > "Generar A, E, I, O, U básicas". Una boca de una sola línea se curva, pero no
+  puede abrirse: para A u O abiertas conviene un dibujo aparte.
+
+## Zona segura de la pupila
+Elige la pupila con Seleccionar: aparece una elipse celeste, que es hasta donde puede llegar
+el **centro** de la pupila. El cuadrado de arriba la mueve, los círculos de color cambian ancho y alto y el blanco la gira.
+La línea discontinua marca hasta dónde llegará el borde de la pupila, y "Previsualizar
+recorrido" la hace girar por toda la zona.
+"Zona automática" (Propiedades) vuelve a calcularla a partir del ojo abierto.
+"Mirada en paralelo" (barra de la prueba) evita que los ojos se pongan bizcos.
+
+## Formas de boca (A, E, I, O, U, M B P, F V, S T)
+1. Elige la capa de la boca (marcada como boca cerrada o abierta).
+2. Propiedades > Formas de boca > pulsa una.
+3. Deforma la rejilla, o elige otro dibujo en "Dibujo", y pulsa Terminar.
+   Lo mejor es que los dibujos tengan el mismo tamaño de lienzo; si no, se centran.
+4. En la prueba, elige la forma en la barra inferior. "Micrófono" usa la forma A
+   (o el dibujo de boca abierta) cuando hay sonido.
+
+El programa no distingue vocales por el audio: las formas quedan listas para el rastreo facial.
+Una forma sin cambios se descarta.
+
+## Cara y mandíbula
+- Marca la capa de la cara como "Cara (mandíbula)". Lo que está bajo la boca baja al abrirla;
+  "Apertura" regula cuánto.
+- "Pluma: marcar mandíbula" define qué parte baja: rodéala dejando el borde de arriba a la altura
+  de la boca (ese borde queda quieto).
+- En los dientes inferiores o la lengua marca "Sigue la mandíbula". Lo unido a ellos también baja.
+
+## Máscaras
+Propiedades > Máscara. La capa solo se ve donde la máscara tiene dibujo ("Invertir" hace lo contrario).
+- **Capa o grupo:** usa su silueta, aunque esté oculta.
+- **Archivo:** usa su transparencia o, si no tiene, su brillo (blanco se ve, negro no).
+  Mismo tamaño que la imagen de la capa: se alinea tal cual; si no, se estira sobre el dibujo.
+  Al importarlo se crea una capa: puedes eliminarla y el archivo queda en la lista.
+- **Dibujar a mano:** mantén el botón y traza el contorno en la mesa; puedes hacer varios.
+
+La máscara no sigue la deformación ni las físicas. En imágenes muy grandes puede ir lento
+si la máscara y la capa se mueven una respecto de la otra.
+
+## Tamaño de la interfaz
+Opciones > 100 %, 110 % o 125 %. Se recuerda al volver a abrir.
+
+Para ver las físicas: Ver > Probar movimiento.
+
+## Proyectos
+`.livevt` guarda el modelo y la ruta de cada imagen, no la imagen misma.
+Si mueves o renombras las imágenes, el proyecto no las encontrará.
+
+## Límites de esta versión
+- El recorte de la pupila no tiene en cuenta deformaciones del ojo.
+- La pluma no rellena lo que queda bajo una zona: al moverla se ve el hueco.
+- Los nodos de una zona ya creada no se pueden editar.
+- Las zonas usan las mismas coordenadas en la vista 3/4.
+- El giro 3/4 mueve y deforma las capas, pero no inventa lo que no está dibujado. Las cadenas y
+  las físicas son las mismas que de frente.
+- Las capas unidas a una capa deformada o con físicas no siguen la deformación.
+- PSD: RGB o grises de 8 bits. Ignora máscaras, efectos, modos de fusión y la opacidad de los grupos.
+- Sin recorte de fotos de papel: por ahora importa PNG ya recortados.

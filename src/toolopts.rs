@@ -1,0 +1,537 @@
+//! Menú de la herramienta elegida y selección de varios puntos al deformar.
+use crate::app::{App, Drag, Tool};
+use eframe::egui::{self, Pos2};
+use livevt2d::math::{v2, V2};
+use livevt2d::model::{Role, SHAPES};
+use livevt2d::math;
+use livevt2d::zone;
+
+const COUNT: usize = zone::WARP_COLS * zone::WARP_ROWS;
+
+/// Puntos de la rejilla elegidos en la herramienta Deformar.
+#[derive(Default)]
+pub(crate) struct Picked {
+    layer: Option<u32>,
+    points: Vec<usize>,
+    /// Los que ya estaban elegidos al empezar un recuadro.
+    before: Vec<usize>,
+    /// Esquina móvil del recuadro, en la mesa.
+    pub(crate) corner: V2,
+    /// Del cursor al punto agarrado, en la imagen: así no salta al pulsar.
+    pub(crate) grab: V2,
+    /// Lo que se hace a un lado se repite en espejo al otro.
+    pub(crate) symmetric: bool,
+    /// Las zonas cortadas con la pluma no quedan unidas a la original.
+    pub(crate) loose: bool,
+}
+
+impl Picked {
+    pub(crate) fn of(&self, id: u32) -> &[usize] {
+        if self.layer == Some(id) { &self.points } else { &[] }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.points.clear();
+    }
+
+    fn attach(&mut self, id: u32) {
+        if self.layer != Some(id) {
+            self.layer = Some(id);
+            self.points.clear();
+        }
+    }
+}
+
+fn tool_name(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Select => "Seleccionar",
+        Tool::Anchor => "Anclaje",
+        Tool::Chain => "Cadena",
+        Tool::Physics => "Físicas",
+        Tool::Pen => "Pluma",
+        Tool::Deform => "Deformar",
+    }
+}
+
+impl App {
+    pub(crate) fn press_deform(&mut self, screen: Pos2, p: V2, ctrl: bool, alt: bool, to_screen: &dyn Fn(V2) -> Pos2) {
+        if alt && self.selected().is_none() {
+            let hit = self.pick(p);
+            self.select(hit);
+        }
+        if let Some(id) = self.selected() {
+            self.picked.attach(id);
+            // Alt: recuadro sobre la capa elegida, haya lo que haya debajo del cursor.
+            if alt {
+                self.select(Some(id));
+                self.picked.before = if ctrl { self.picked.points.clone() } else { Vec::new() };
+                self.picked.points = self.picked.before.clone();
+                self.picked.corner = p;
+                self.drag = Drag::Box(p);
+                return;
+            }
+            let world = self.world(id);
+            let handles = self.warp_handles(id);
+            if let Some(n) = handles.iter().position(|&q| to_screen(world.apply(q)).distance(screen) < 10.0) {
+                self.select(Some(id));
+                let chosen = self.picked.points.iter().position(|&x| x == n);
+                match (ctrl, chosen) {
+                    (true, Some(i)) => {
+                        self.picked.points.remove(i);
+                        return;
+                    }
+                    (true, None) => self.picked.points.push(n),
+                    (false, None) => self.picked.points = vec![n],
+                    (false, Some(_)) => {}
+                }
+                self.picked.grab = handles[n] - world.inverse(p);
+                self.drag = Drag::Warp(n);
+                return;
+            }
+        }
+        // Con Ctrl o Alt no se cambia de capa por error.
+        if ctrl || alt {
+            return;
+        }
+        self.picked.clear();
+        if let Some(hit) = self.pick(p) {
+            self.select(Some(hit));
+        }
+    }
+
+    /// Con Mayús el arrastre sigue una de 16 direcciones; un clic sin apenas
+    /// movimiento no desplaza nada.
+    pub(crate) fn constrain(&self, p: V2) -> V2 {
+        let origin = self.gizmo.origin;
+        match self.drag {
+            Drag::Move { .. } if (p - origin).len() * self.zoom < 3.0 => origin,
+            Drag::Move { .. } | Drag::Warp(_) | Drag::Point(_) | Drag::PhysAnchor(_) | Drag::PhysTip(_) | Drag::Handle(_) | Drag::Safe(_)
+                if self.gizmo.shift =>
+            {
+                origin + math::snap16(p - origin)
+            }
+            _ => p,
+        }
+    }
+
+    pub(crate) fn drag_box(&mut self, id: u32, start: V2, end: V2) {
+        self.picked.corner = end;
+        let world = self.world(id);
+        let inside = |q: V2| {
+            q.x >= start.x.min(end.x) && q.x <= start.x.max(end.x) && q.y >= start.y.min(end.y) && q.y <= start.y.max(end.y)
+        };
+        let mut points = self.picked.before.clone();
+        for (n, q) in self.warp_handles(id).into_iter().enumerate() {
+            if inside(world.apply(q)) && !points.contains(&n) {
+                points.push(n);
+            }
+        }
+        self.picked.points = points;
+    }
+
+    /// La deformación de una capa en lo que se esté editando ahora: forma de
+    /// boca, expresión, vista 3/4 o la capa base.
+    fn offsets(&self, id: u32) -> Vec<V2> {
+        let mut out = match (self.shape_edit(), self.editing_target()) {
+            (Some((_, kind)), _) => self.model.get(id).and_then(|l| l.shape(kind)).map(|s| s.warp.clone()).unwrap_or_default(),
+            (None, Some(t)) => self.target_pose(t, id).warp,
+            (None, None) => self.model.get(id).map(|l| l.warp.clone()).unwrap_or_default(),
+        };
+        out.resize(COUNT, V2::default());
+        out
+    }
+
+    fn set_offsets(&mut self, id: u32, value: Vec<V2>) {
+        match (self.shape_edit(), self.editing_target()) {
+            (Some((_, kind)), _) => {
+                if let Some(l) = self.model.get_mut(id) {
+                    l.shape_mut(kind).warp = value;
+                }
+            }
+            (None, Some(t)) => self.target_pose_mut(t, id).warp = value,
+            (None, None) => {
+                if let Some(l) = self.model.get_mut(id) {
+                    l.warp = value;
+                }
+            }
+        }
+    }
+
+    /// Traduce un punto de la imagen de `from` al mismo sitio en la de `to`.
+    fn transfer(&self, from: u32, to: u32, p: V2, mirrored: bool) -> Option<V2> {
+        let ((a, sa), (b, sb)) = (self.base_rect(from)?, self.base_rect(to)?);
+        let mut f = v2((p.x - a.x) / sa.x.max(1.0), (p.y - a.y) / sa.y.max(1.0));
+        if self.needs_mirror(from, to, mirrored) {
+            f.x = 1.0 - f.x;
+        }
+        Some(b + v2(f.x * sb.x, f.y * sb.y))
+    }
+
+    /// Una capa ya volteada respecto de la otra no necesita reflejar su imagen.
+    fn needs_mirror(&self, from: u32, to: u32, mirrored: bool) -> bool {
+        let flipped = |id: u32| self.world(id).flip.x < 0.0;
+        mirrored != (flipped(from) != flipped(to))
+    }
+
+    fn copy_warp(&mut self, from: u32, to: u32, mirrored: bool) {
+        let mut value = self.offsets(from);
+        if self.needs_mirror(from, to, mirrored) {
+            value = zone::mirror_warp(&value, true);
+        }
+        if let (Some((_, sa)), Some((_, sb))) = (self.base_rect(from), self.base_rect(to)) {
+            for d in &mut value {
+                *d = v2(d.x * sb.x / sa.x.max(1.0), d.y * sb.y / sa.y.max(1.0));
+            }
+        }
+        self.set_offsets(to, value);
+    }
+
+    pub(crate) fn tool_menu(&mut self, ui: &mut egui::Ui) {
+        let title = format!("Herramienta: {}", tool_name(self.tool));
+        ui.menu_button(title, |ui| {
+            // Mover vale para capas, grupos y varias a la vez.
+            if self.tool == Tool::Select && self.selected().is_some() {
+                if ui.button("Llevar al centro de la pantalla  (Mayús+M)").clicked() {
+                    ui.close_menu();
+                    self.center_selection();
+                }
+                ui.checkbox(&mut self.move_anywhere, "Arrastrar desde cualquier parte  (mantener M)");
+                ui.label("Las flechas del teclado mueven de 1 en 1 (Mayús: de 10 en 10).");
+                ui.separator();
+            }
+            let Some(id) = self.selected().filter(|&id| self.model.get(id).is_some_and(|l| !l.is_group)) else {
+                ui.label("Selecciona una capa con imagen.");
+                return;
+            };
+            let name = |app: &App, id: u32| app.model.get(id).map(|l| l.name.clone()).unwrap_or_default();
+            ui.label(format!("Capa: {}", name(self, id)));
+            // La pareja: la misma parte al otro lado de la cara.
+            let pair = self.model.pair_of(id, &self.layer_rects());
+            let from = pair.map(|other| {
+                let group = self.model.get(other).and_then(|l| l.group).map(|g| format!(" ({})", name(self, g)));
+                (other, format!("«{}»{}", name(self, other), group.unwrap_or_default()))
+            });
+            if from.is_none() && self.tool != Tool::Pen {
+                ui.label("Sin pareja: marca las dos partes del cuerpo para copiar de una a otra.");
+            }
+            ui.separator();
+            if self.editing_target().is_some() && !matches!(self.tool, Tool::Select | Tool::Deform) {
+                ui.label("En una expresión o en la vista 3/4 usa Seleccionar o Deformar.");
+                return;
+            }
+            match self.tool {
+                Tool::Deform => {
+                    self.deform_menu(ui, id, from);
+                }
+                Tool::Select => self.select_menu(ui, id, from),
+                Tool::Anchor => {
+                    if ui.button("Centrar el anclaje").clicked() {
+                        ui.close_menu();
+                        if let Some((min, size)) = self.base_rect(id) {
+                            if let Some(l) = self.model.get_mut(id) {
+                                l.set_pivot(min + size * 0.5);
+                            }
+                        }
+                    }
+                    if let Some((other, label)) = from {
+                        if ui.button(format!("Copiar de {label} en espejo")).clicked() {
+                            ui.close_menu();
+                            let pivot = self.model.get(other).and_then(|l| self.transfer(other, id, l.pivot, true));
+                            if let (Some(q), Some(l)) = (pivot, self.model.get_mut(id)) {
+                                l.set_pivot(q);
+                            }
+                        }
+                    }
+                }
+                Tool::Chain => {
+                    if ui.button("Volver a la pose de reposo").clicked() {
+                        ui.close_menu();
+                        if let Some(l) = self.model.get_mut(id) {
+                            l.pose = l.rest.clone();
+                        }
+                    }
+                    if ui.button("Quitar la cadena").clicked() {
+                        ui.close_menu();
+                        if let Some(l) = self.model.get_mut(id) {
+                            l.rest.clear();
+                            l.pose.clear();
+                        }
+                    }
+                    if let Some((other, label)) = from {
+                        if ui.button(format!("Copiar de {label} en espejo")).clicked() {
+                            ui.close_menu();
+                            let Some(source) = self.model.get(other) else { return };
+                            let map = |points: &[V2]| points.iter().filter_map(|&p| self.transfer(other, id, p, true)).collect::<Vec<_>>();
+                            let (rest, pose) = (map(&source.rest), map(&source.pose));
+                            if let Some(l) = self.model.get_mut(id) {
+                                (l.rest, l.pose) = (rest, pose);
+                            }
+                        }
+                    }
+                }
+                Tool::Physics => {
+                    if ui.button("Quitar las físicas").clicked() {
+                        ui.close_menu();
+                        if let Some(l) = self.model.get_mut(id) {
+                            l.physics = None;
+                        }
+                        self.ropes.remove(&id);
+                    }
+                    if let Some((other, label)) = from {
+                        if ui.button(format!("Copiar de {label} en espejo")).clicked() {
+                            ui.close_menu();
+                            let mut physics = self.model.get(other).and_then(|l| l.physics.clone());
+                            if let Some(ph) = &mut physics {
+                                for point in &mut ph.points {
+                                    let a = self.transfer(other, id, point.0, true);
+                                    let b = self.transfer(other, id, point.1, true);
+                                    if let (Some(a), Some(b)) = (a, b) {
+                                        *point = (a, b);
+                                    }
+                                }
+                            }
+                            if let Some(l) = self.model.get_mut(id) {
+                                l.physics = physics;
+                            }
+                            self.ropes.remove(&id);
+                        }
+                    }
+                }
+                Tool::Pen => {
+                    ui.checkbox(&mut self.picked.loose, "La parte nueva queda suelta (no unida)");
+                    self.split_menu(ui);
+                    if ui.button("Cerrar el contorno  (Intro)").clicked() {
+                        ui.close_menu();
+                        self.close_pen();
+                    }
+                    if ui.button("Descartar el dibujo  (Esc)").clicked() {
+                        ui.close_menu();
+                        self.cancel_pen();
+                    }
+                }
+            }
+        });
+    }
+
+    /// Las demás capas con dibujo, para copiar de cualquiera. Devuelve la elegida.
+    fn source_menu(&mut self, ui: &mut egui::Ui, id: u32, title: &str) -> Option<u32> {
+        let mut chosen = None;
+        ui.menu_button(title, |ui| {
+            for l in self.model.layers.iter().filter(|l| !l.is_group && l.id != id) {
+                let group = l.group.and_then(|g| self.model.get(g)).map(|g| format!(" ({})", g.name));
+                if ui.button(format!("{}{}", l.name, group.unwrap_or_default())).clicked() {
+                    ui.close_menu();
+                    chosen = Some(l.id);
+                }
+            }
+        });
+        chosen
+    }
+
+    /// Desplegable para pasar entre los estados de un ojo o de la boca sin salir
+    /// de la pestaña: al elegir uno se selecciona su capa y la cara lo muestra.
+    pub(crate) fn state_menu(&mut self, ui: &mut egui::Ui) {
+        if self.testing {
+            return;
+        }
+        let Some(id) = self.selected() else { return };
+        let (role, side) = self.model.effective(id);
+        let images = || self.model.layers.iter().filter(|l| !l.is_group);
+        // (texto, capa, forma de boca)
+        let mut list: Vec<(String, u32, Option<u8>)> = Vec::new();
+        let mouth = matches!(role, Role::MouthClosed | Role::MouthOpen);
+        let states: &[Role] = if mouth {
+            &[Role::MouthClosed, Role::MouthOpen]
+        } else if role.is_eye() && role != Role::Pupil {
+            &[Role::EyeOpen, Role::EyeHalf1, Role::EyeHalf2, Role::EyeClosed]
+        } else {
+            return;
+        };
+        for &state in states {
+            for l in images() {
+                let (r, s) = self.model.effective(l.id);
+                if r == state && (mouth || s == side) {
+                    list.push((format!("{} — {}", state.name(), l.name), l.id, None));
+                }
+            }
+        }
+        if mouth && self.editing_expression().is_none() {
+            for l in images().filter(|l| states.contains(&self.model.effective(l.id).0)) {
+                for shape in &l.shapes {
+                    if let Some((name, _)) = SHAPES.get(shape.kind as usize) {
+                        list.push((format!("Forma {name} — {}", l.name), l.id, Some(shape.kind)));
+                    }
+                }
+            }
+        }
+        if list.len() < 2 {
+            return;
+        }
+        let shape = self.shape_edit().map(|e| e.1);
+        let current = list.iter().position(|e| e.1 == id && e.2 == shape);
+        let mut chosen = None;
+        let text = current.map_or_else(|| "—".to_string(), |n| list[n].0.clone());
+        egui::ComboBox::from_label("Estado").selected_text(text).show_ui(ui, |ui| {
+            for (n, entry) in list.iter().enumerate() {
+                if ui.selectable_label(current == Some(n), &entry.0).clicked() {
+                    chosen = Some(n);
+                }
+            }
+        });
+        if let Some(n) = chosen {
+            let (_, target, shape) = list[n];
+            self.select(Some(target));
+            self.editing_shape = shape.map(|k| (target, k));
+            if shape.is_some() {
+                self.editing = None;
+                self.tool = Tool::Deform;
+            }
+        }
+        ui.separator();
+    }
+
+    fn deform_menu(&mut self, ui: &mut egui::Ui, id: u32, from: Option<(u32, String)>) {
+        ui.checkbox(&mut self.picked.symmetric, "Deformar con simetría (izquierda y derecha)");
+        // Con la capa volteada, la izquierda de la pantalla es la derecha de la imagen.
+        let flipped = self.world(id).flip.x < 0.0;
+        for (label, left) in [("Hacer simétrica: copiar izquierda a derecha", true), ("Hacer simétrica: copiar derecha a izquierda", false)] {
+            if ui.button(label).clicked() {
+                ui.close_menu();
+                let value = zone::mirror_half(&self.offsets(id), left != flipped);
+                self.set_offsets(id, value);
+            }
+        }
+        ui.separator();
+        if let Some((other, label)) = from {
+            if ui.button(format!("Copiar deformación de {label} en espejo")).clicked() {
+                ui.close_menu();
+                self.copy_warp(other, id, true);
+            }
+            if ui.button(format!("Copiar deformación de {label} tal cual")).clicked() {
+                ui.close_menu();
+                self.copy_warp(other, id, false);
+            }
+        }
+        if let Some(other) = self.source_menu(ui, id, "Copiar en espejo de otra capa") {
+            self.copy_warp(other, id, true);
+        }
+        if let Some(other) = self.source_menu(ui, id, "Copiar tal cual de otra capa") {
+            self.copy_warp(other, id, false);
+        }
+        ui.separator();
+        for (label, horizontal) in [("Reflejar deformación en horizontal", true), ("Reflejar deformación en vertical", false)] {
+            if ui.button(label).clicked() {
+                ui.close_menu();
+                let value = zone::mirror_warp(&self.offsets(id), horizontal);
+                self.set_offsets(id, value);
+            }
+        }
+        ui.separator();
+        if ui.button("Elegir todos los puntos").clicked() {
+            ui.close_menu();
+            self.picked.attach(id);
+            self.picked.points = (0..COUNT).collect();
+        }
+        let chosen = self.picked.of(id).to_vec();
+        if !chosen.is_empty() {
+            if ui.button("Soltar los puntos  (Esc)").clicked() {
+                ui.close_menu();
+                self.picked.clear();
+            }
+            if ui.button(format!("Restablecer los {} puntos elegidos", chosen.len())).clicked() {
+                ui.close_menu();
+                let mut value = self.offsets(id);
+                for n in chosen {
+                    value[n] = V2::default();
+                }
+                self.set_offsets(id, value);
+            }
+        }
+        if ui.button("Quitar toda la deformación").clicked() {
+            ui.close_menu();
+            self.set_offsets(id, vec![V2::default(); COUNT]);
+        }
+        ui.separator();
+        ui.label("Ctrl+clic: elegir varios puntos");
+        ui.label("Alt+arrastrar: elegir con un recuadro");
+    }
+
+    fn select_menu(&mut self, ui: &mut egui::Ui, id: u32, from: Option<(u32, String)>) {
+        if let Some(t) = self.editing_target() {
+            if ui.button("Quitar los cambios de esta capa aquí").clicked() {
+                ui.close_menu();
+                *self.target_pose_mut(t, id) = Default::default();
+            }
+            return;
+        }
+        for (label, horizontal) in [("Reflejar capa en horizontal", true), ("Reflejar capa en vertical", false)] {
+            if ui.button(label).clicked() {
+                ui.close_menu();
+                if let Some(l) = self.model.get_mut(id) {
+                    l.set_flip(l.flip_x ^ horizontal, l.flip_y ^ !horizontal);
+                }
+            }
+        }
+        self.split_menu(ui);
+        ui.separator();
+        let pupil = self.model.effective(id).0 == Role::Pupil;
+        if let Some((other, label)) = from {
+            if ui.button(format!("Colocar en espejo de {label}")).clicked() {
+                ui.close_menu();
+                self.mirror_placement(other, id);
+            }
+            if pupil && ui.button(format!("Copiar zona segura de {label} en espejo")).clicked() {
+                ui.close_menu();
+                self.copy_safe(other, id);
+            }
+        }
+        if let Some(other) = self.source_menu(ui, id, "Colocar en espejo de otra capa") {
+            self.mirror_placement(other, id);
+        }
+        if ui.button("Restablecer giro y tamaño").clicked() {
+            ui.close_menu();
+            if let Some(l) = self.model.get_mut(id) {
+                (l.rot, l.scale, l.stretch) = (0.0, 1.0, v2(1.0, 1.0));
+            }
+        }
+    }
+
+    fn copy_safe(&mut self, from: u32, to: u32) {
+        let (Some((center, radius, angle)), Some((_, sa)), Some((_, sb))) =
+            (self.pupil_safe(from), self.base_rect(from), self.base_rect(to))
+        else {
+            return;
+        };
+        let k = v2(sb.x / sa.x.max(1.0), sb.y / sa.y.max(1.0));
+        let side = if self.needs_mirror(from, to, true) { -1.0 } else { 1.0 };
+        if let Some(l) = self.model.get_mut(to) {
+            l.safe = Some((v2(side * center.x * k.x, center.y * k.y), v2(radius.x * k.x, radius.y * k.y), side * angle));
+        }
+    }
+
+    /// Mismo tamaño que la pareja, giro opuesto y posición reflejada.
+    fn mirror_placement(&mut self, from: u32, to: u32) {
+        let rects = self.layer_rects();
+        let Some(source) = self.model.get(from) else { return };
+        let (rot, scale, stretch) = (-source.rot, source.scale, source.stretch);
+        if let Some(l) = self.model.get_mut(to) {
+            (l.rot, l.scale, l.stretch) = (rot, scale, stretch);
+        }
+        let face: Vec<_> = rects.iter().filter(|r| self.model.effective(r.0).0.is_face()).collect();
+        let around: Vec<_> = if face.is_empty() { rects.iter().collect() } else { face };
+        let left = around.iter().fold(f32::MAX, |m, r| m.min(r.1.x));
+        let right = around.iter().fold(f32::MIN, |m, r| m.max(r.2.x));
+        let center = |id: u32| {
+            let (min, size) = self.base_rect(id)?;
+            Some(self.model.world(id).apply(min + size * 0.5))
+        };
+        let (Some(a), Some(b)) = (center(from), center(to)) else { return };
+        let goal = v2(left + right - a.x, a.y);
+        let driver = self.model.get(to).and_then(|l| l.parent.or(l.group));
+        let base = driver.map_or(livevt2d::math::Xf::ID, |d| self.model.world(d));
+        let step = base.inverse(goal) - base.inverse(b);
+        if let Some(l) = self.model.get_mut(to) {
+            l.pos = l.pos + step;
+        }
+    }
+}

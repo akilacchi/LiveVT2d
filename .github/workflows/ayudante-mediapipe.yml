@@ -1,0 +1,29 @@
+name: Ayudante MediaPipe
+# Compila el ayudante y lo publica en el release «ayudante»;
+# el botón «Descargar rastreador» de LiveVT2d lo baja de ahí.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r ayudante/requisitos.txt
+      - run: curl.exe -fL -o ayudante/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
+      - run: pyinstaller --noconfirm --onedir --name LiveVT2d-mediapipe --collect-all mediapipe --add-data "face_landmarker.task;." lvt_mediapipe.py
+        working-directory: ayudante
+      - run: .\LiveVT2d-mediapipe.exe --help
+        working-directory: ayudante/dist/LiveVT2d-mediapipe
+      - name: Comprimir (el .exe queda en la raíz del zip)
+        run: Compress-Archive -Path ayudante/dist/LiveVT2d-mediapipe/* -DestinationPath LiveVT2d-mediapipe.zip
+      - name: Publicar el release «ayudante»
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ayudante --yes --cleanup-tag 2>$null
+          gh release create ayudante LiveVT2d-mediapipe.zip --title "Ayudante MediaPipe" --notes "Lo descarga LiveVT2d desde Rastreo facial > Descargar rastreador."

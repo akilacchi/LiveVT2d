@@ -1,0 +1,6 @@
+target/
+ayudante/.venv/
+ayudante/build/
+ayudante/dist/
+ayudante/face_landmarker.task
+__pycache__/
