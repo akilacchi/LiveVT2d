@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.17.0
+# LiveVT2d — versión 0.17.1
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,11 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.17.1
+- Arreglado: el panel derecho crecía solo hasta cubrir la pantalla al abrir Propiedades.
+- Al cerrar con cambios sin guardar pregunta si guardarlos (Sí / No / Cancelar).
+- Tras actualizar pregunta si reiniciar ahora (y si hay cambios sin guardar, si guardarlos antes).
 
 ## Novedades de la 0.17.0
 - Pestaña **Variaciones**: clic derecho sobre una capa o grupo > «Preparar para variaciones».

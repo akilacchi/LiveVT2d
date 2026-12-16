@@ -149,6 +149,8 @@ pub struct App {
     pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
     pub(crate) chain_live: HashMap<u32, Vec<V2>>,
     pub(crate) files_open: bool,
+    close_confirmed: bool,
+    pub(crate) restart_asked: Option<String>,
     /// Elemento y variación elegidos en la pestaña Variaciones.
     pub(crate) var_root: Option<u32>,
     pub(crate) var_edit: Option<usize>,
@@ -444,6 +446,8 @@ impl App {
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
             files_open: true,
+            close_confirmed: false,
+            restart_asked: None,
             var_root: None,
             var_edit: None,
             show_perf: false,
@@ -610,6 +614,70 @@ impl App {
                 self.saved = self.model.clone();
             }
             Err(e) => self.status = format!("No se pudo guardar: {e}"),
+        }
+    }
+
+    /// Antes de cerrar, avisa si hay cambios sin guardar.
+    fn close_guard(&mut self, ctx: &egui::Context) {
+        if self.close_confirmed || !ctx.input(|i| i.viewport().close_requested()) || self.model == self.saved {
+            return;
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        let answer = rfd::MessageDialog::new()
+            .set_title("Cambios sin guardar")
+            .set_description("Hay cambios sin guardar. ¿Quieres guardarlos antes de cerrar?\n\nSí = guardar y cerrar · No = cerrar sin guardar · Cancelar = seguir editando")
+            .set_buttons(rfd::MessageButtons::YesNoCancel)
+            .show();
+        match answer {
+            rfd::MessageDialogResult::Yes => {
+                self.save(false);
+                // Si se canceló el cuadro de guardar, se sigue editando.
+                if self.model == self.saved {
+                    self.close_confirmed = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            rfd::MessageDialogResult::No => {
+                self.close_confirmed = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            _ => {}
+        }
+    }
+
+    /// Tras actualizar: pregunta si reiniciar y, si hace falta, guarda antes.
+    pub(crate) fn ask_restart(&mut self, ctx: &egui::Context, tag: &str) {
+        let yes = rfd::MessageDialog::new()
+            .set_title("Actualización instalada")
+            .set_description(format!("LiveVT2d se actualizó a {tag}. ¿Quieres reiniciarlo ahora?"))
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes;
+        if !yes {
+            return;
+        }
+        if self.model != self.saved {
+            let save = rfd::MessageDialog::new()
+                .set_title("Cambios sin guardar")
+                .set_description("Hay cambios sin guardar. ¿Guardarlos antes de reiniciar?")
+                .set_buttons(rfd::MessageButtons::YesNoCancel)
+                .show();
+            match save {
+                rfd::MessageDialogResult::Yes => {
+                    self.save(false);
+                    if self.model != self.saved {
+                        return;
+                    }
+                }
+                rfd::MessageDialogResult::No => {}
+                _ => return,
+            }
+        }
+        if crate::updater::relaunch() {
+            self.close_confirmed = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else {
+            self.status = "No se pudo reiniciar solo: ciérralo y ábrelo de nuevo.".into();
         }
     }
 
@@ -1727,7 +1795,8 @@ impl App {
             .map(|o| (o.id, o.name.clone(), o.is_group, o.group))
             .collect();
         // Una rejilla de dos columnas: las etiquetas a la izquierda y todos los menús alineados.
-        let field = (ui.available_width() - 100.0).max(120.0);
+        // Margen holgado: si el contenido fuese más ancho que el panel, este crecería en cada cuadro.
+        let field = (ui.available_width() - 170.0).clamp(120.0, 420.0);
         egui::Grid::new("datos_de_la_capa").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
             ui.label("Nombre");
             ui.add(egui::TextEdit::singleline(&mut l.name).desired_width(field));
@@ -3488,6 +3557,10 @@ fn icon(painter: &egui::Painter, tool: Tool, c: Pos2, background: Color32) {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.close_guard(ctx);
+        if let Some(tag) = self.restart_asked.take() {
+            self.ask_restart(ctx, &tag);
+        }
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if !dropped.is_empty() {
             self.import(&dropped);

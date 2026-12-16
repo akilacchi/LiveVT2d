@@ -19,6 +19,9 @@ mod turn;
 mod variations;
 
 fn main() -> eframe::Result<()> {
+    if std::env::args().any(|a| a == "--tras-actualizar") {
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+    }
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 720.0])

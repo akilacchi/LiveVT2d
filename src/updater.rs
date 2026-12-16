@@ -125,6 +125,17 @@ fn old_path(current: &std::path::Path) -> PathBuf {
     current.with_file_name(name)
 }
 
+/// Abre otra copia del programa ya actualizado; la actual debe cerrarse enseguida.
+pub(crate) fn relaunch() -> bool {
+    let Ok(mut exe) = std::env::current_exe() else { return false };
+    // Tras actualizar, el programa en marcha se llama «….old»: el nuevo ocupa el nombre original.
+    if exe.extension().is_some_and(|e| e == "old") {
+        exe.set_extension("");
+    }
+    // La copia nueva espera un momento para que esta termine de guardar sus ajustes.
+    Command::new(exe).arg("--tras-actualizar").spawn().is_ok()
+}
+
 /// Borra el programa viejo que dejó una actualización anterior.
 pub(crate) fn clean_old() {
     if let Ok(current) = std::env::current_exe() {
@@ -148,6 +159,7 @@ impl App {
         if let (State::Done(tag), false) = (&state, self.update_done_notified) {
             self.update_done_notified = true;
             self.status = format!("Actualizado a {tag}. Cierra y vuelve a abrir LiveVT2d.");
+            self.restart_asked = Some(tag.clone());
         }
         ui.menu_button("Ayuda", |ui| {
             ui.label(format!("LiveVT2d {CURRENT}"));
