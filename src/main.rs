@@ -3,6 +3,7 @@
 mod app;
 mod audio;
 mod console;
+mod manage;
 mod shortcut;
 mod updater;
 mod bones;

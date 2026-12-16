@@ -112,7 +112,18 @@ def main():
     parser.add_argument("--model", default=resource("face_landmarker.task"))
     parser.add_argument("--no-window", action="store_true", help="no mostrar la cámara")
     parser.add_argument("--fps", type=int, default=30, help="cuadros por segundo que pedir a la cámara")
+    parser.add_argument("--list-cameras", action="store_true", help="escribe «número: nombre» de cada cámara y termina")
     args = parser.parse_args()
+
+    if args.list_cameras:
+        # El orden de DirectShow es el mismo que usa OpenCV con CAP_DSHOW.
+        try:
+            from pygrabber.dshow_graph import FilterGraph
+            for number, name in enumerate(FilterGraph().get_input_devices()):
+                print(f"{number}: {name}")
+        except Exception as error:  # sin pygrabber o fuera de Windows: lista vacía
+            print(f"No se pudo listar las cámaras: {error}", file=sys.stderr)
+        return
 
     # Se importan aquí para que --help responda al instante.
     import cv2

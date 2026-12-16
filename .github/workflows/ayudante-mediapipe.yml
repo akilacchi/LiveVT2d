@@ -19,6 +19,10 @@ jobs:
         working-directory: ayudante
       - run: .\LiveVT2d-mediapipe.exe --help
         working-directory: ayudante/dist/LiveVT2d-mediapipe
+      - name: Añadir licencia y avisos
+        run: |
+          Copy-Item LICENSE ayudante/dist/LiveVT2d-mediapipe/LICENSE.txt
+          Copy-Item ayudante/AVISOS.txt ayudante/dist/LiveVT2d-mediapipe/AVISOS.txt
       - name: Comprimir (el .exe queda en la raíz del zip)
         run: Compress-Archive -Path ayudante/dist/LiveVT2d-mediapipe/* -DestinationPath LiveVT2d-mediapipe.zip
       - name: Publicar el release «ayudante»

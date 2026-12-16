@@ -881,3 +881,28 @@ fn versiones_y_respuesta_de_github() {
     assert_eq!(zip_link(json).as_deref(), Some("https://x/LiveVT2d-windows.zip"));
     assert_eq!(zip_link(r#"{"assets": []}"#), None);
 }
+
+#[test]
+fn buscar_rastreadores_y_leer_camaras() {
+    use livevt2d::scan::*;
+    let dir = std::env::temp_dir().join(format!("lvt_scan_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let deep = dir.join("a").join("b").join("c");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::create_dir_all(dir.join(".oculta")).unwrap();
+    std::fs::write(deep.join("FaceTracker.exe"), b"").unwrap();
+    std::fs::write(dir.join("a").join("LiveVT2d-mediapipe.exe"), b"").unwrap();
+    std::fs::write(dir.join(".oculta").join("facetracker.exe"), b"").unwrap();
+    let names = ["facetracker.exe", "LiveVT2d-mediapipe.exe"];
+    let found = find_all(&dir, &names, 8);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().any(|f| f.0 == 0 && f.1.ends_with("FaceTracker.exe")));
+    assert!(found.iter().any(|f| f.0 == 1));
+    assert!(find_all(&dir, &names, 1).iter().all(|f| f.0 == 1), "la profundidad limita");
+    assert!(find_file(&dir, "facetracker.exe").is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let list = parse_cameras("Available cameras:\n0: Integrated Webcam\n1: OBS Virtual Camera\nruido: x\n1: repetida\n");
+    assert_eq!(list, vec![(0, "Integrated Webcam".to_string()), (1, "OBS Virtual Camera".to_string())]);
+    assert!(parse_cameras("").is_empty());
+}

@@ -3,6 +3,7 @@ pub mod math;
 pub mod model;
 pub mod project;
 pub mod rig;
+pub mod scan;
 pub mod psd;
 pub mod sim;
 pub mod tracking;

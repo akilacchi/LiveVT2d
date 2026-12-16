@@ -94,7 +94,14 @@ pub struct App {
     /// Lo mismo, fijado desde la barra.
     pub(crate) move_anywhere: bool,
     /// Punto del modelo que queda en el centro de la mesa.
-    view_center: V2,
+    pub(crate) view_center: V2,
+    alt_scroll: f32,
+    /// Dónde se hizo clic derecho (para «pegar aquí» y «mover aquí»).
+    pub(crate) menu_at: V2,
+    hover_model: Option<V2>,
+    /// Capas copiadas o cortadas.
+    clip: Vec<u32>,
+    clip_cut: bool,
     renaming: Option<(u32, String, bool)>,
     dragging_rows: bool,
     pen: Vec<Node>,
@@ -203,9 +210,9 @@ fn fold_button(ui: &mut egui::Ui, folded: bool) -> egui::Response {
 }
 
 /// Ojo abierto si se ve; una raya si está oculta.
-fn eye_button(ui: &mut egui::Ui, visible: bool) -> egui::Response {
-    let (r, response) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), Sense::click());
-    let c = r.center();
+fn eye_button(ui: &mut egui::Ui, id: u32, visible: bool, c: Pos2) -> egui::Response {
+    let r = Rect::from_center_size(c, Vec2::new(18.0, 18.0));
+    let response = ui.interact(r, egui::Id::new(("ojo", id)), Sense::click());
     let painter = ui.painter();
     if visible {
         let shape = [(-8.0, 0.0), (-4.0, -4.0), (0.0, -5.0), (4.0, -4.0), (8.0, 0.0), (4.0, 4.0), (0.0, 5.0), (-4.0, 4.0)];
@@ -322,6 +329,11 @@ impl App {
             move_held: false,
             move_anywhere: false,
             view_center: v2(0.0, 0.0),
+            alt_scroll: 0.0,
+            menu_at: v2(0.0, 0.0),
+            hover_model: None,
+            clip: Vec::new(),
+            clip_cut: false,
             renaming: None,
             dragging_rows: false,
             pen: Vec::new(),
@@ -661,7 +673,7 @@ impl App {
     }
 
     /// Elegidas que no cuelgan de otra elegida (para moverlas una sola vez).
-    fn selection_roots(&self) -> Vec<u32> {
+    pub(crate) fn selection_roots(&self) -> Vec<u32> {
         let order = self.model.tree();
         order
             .iter()
@@ -837,11 +849,11 @@ impl App {
             use egui::Key;
             let keys = [Key::Z, Key::Y, Key::S, Key::O, Key::I, Key::D, Key::Delete, Key::V, Key::A, Key::C, Key::F,
                 Key::G, Key::P, Key::F2, Key::Enter, Key::Escape, Key::Backspace, Key::F5, Key::D, Key::H, Key::M,
-                Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown]
+                Key::ArrowLeft, Key::ArrowRight, Key::ArrowUp, Key::ArrowDown, Key::X]
                 .map(|k| i.key_pressed(k));
             (i.modifiers.command, i.modifiers.shift, keys)
         });
-        let [z, y, s, o, i, d, del, v, a, c, f, g, pen, f2, enter, escape, backspace, f5, dkey, h, m, left, right, up, down] = keys;
+        let [z, y, s, o, i, d, del, v, a, c, f, g, pen, f2, enter, escape, backspace, f5, dkey, h, m, left, right, up, down, x] = keys;
         if f5 {
             self.set_testing(!self.testing);
         }
@@ -857,6 +869,9 @@ impl App {
             if o { self.open(); }
             if i { self.import_dialog(); }
             if d { self.duplicate(shift); }
+            if c { self.copy_selection(false); }
+            if x { self.copy_selection(true); }
+            if v { self.paste_at(self.hover_model); }
             if g && !shift { self.group_selection(); }
             if g && shift { self.ungroup_selection(); }
         } else {
@@ -990,9 +1005,24 @@ impl App {
 
     /// Opciones sobre las capas elegidas (menú Capas y clic derecho).
     fn selection_menu(&mut self, ui: &mut egui::Ui) {
+        self.selection_menu_with(ui, true);
+    }
+
+    /// `extras`: copiar, pegar y girar (el menú de la herramienta Seleccionar ya los trae).
+    fn selection_menu_with(&mut self, ui: &mut egui::Ui, extras: bool) {
+        if extras {
+            let any = !self.selection.is_empty();
+            if any && ui.button("Copiar  (Ctrl+C)").clicked() { ui.close_menu(); self.copy_selection(false); }
+            if any && ui.button("Cortar  (Ctrl+X)").clicked() { ui.close_menu(); self.copy_selection(true); }
+            if !self.live_clip().is_empty() && ui.button("Pegar  (Ctrl+V)").clicked() { ui.close_menu(); self.paste_at(None); }
+            ui.separator();
+        }
         if self.selection.is_empty() {
             ui.label("No hay capas elegidas.");
             return;
+        }
+        if extras {
+            self.rotate_menu(ui);
         }
         ui.menu_button("Parte del cuerpo", |ui| self.role_menu(ui));
         self.split_menu(ui);
@@ -1348,7 +1378,9 @@ impl App {
                     } else {
                         ui.add_space(FOLD_WIDTH + ui.spacing().item_spacing.x);
                     }
-                    if eye_button(ui, visible).on_hover_text("Ocultar o mostrar (H)").clicked() {
+                    // El ojo va pegado al borde derecho de la fila.
+                    let eye_at = Pos2::new(ui.max_rect().right() - 12.0, ui.min_rect().center().y);
+                    if eye_button(ui, id, visible, eye_at).on_hover_text("Ocultar o mostrar (H)").clicked() {
                         visible = !visible;
                         if let Some(l) = self.model.get_mut(id) {
                             l.visible = visible;
@@ -2130,8 +2162,16 @@ impl App {
         if !self.testing {
             self.interact(ui, &response, &to_screen, &to_model);
         }
-        if !self.testing && self.tool == Tool::Select {
-            response.context_menu(|ui| self.selection_menu(ui));
+        self.hover_model = response.hover_pos().map(to_model);
+        if !self.testing && !matches!(self.tool, Tool::Physics | Tool::Chain) {
+            // Igual que el menú de la herramienta en la barra superior.
+            response.context_menu(|ui| {
+                let at = self.menu_at;
+                self.tool_items(ui, at);
+                ui.separator();
+                let full = self.tool != Tool::Select;
+                self.selection_menu_with(ui, full);
+            });
         }
 
         let triangles = sim::triangles();
@@ -2148,7 +2188,10 @@ impl App {
                 None => &self.sources[i].texture,
             };
             let Some(texture) = handle else { continue };
-            let opacity = self.model.get(id).map(|l| l.opacity).unwrap_or(1.0);
+            let mut opacity = self.model.get(id).map(|l| l.opacity).unwrap_or(1.0);
+            if self.clip_cut && self.clip.iter().any(|&c| self.model.depends_on(id, c)) {
+                opacity *= 0.5;
+            }
             let tint = Color32::from_white_alpha((opacity * 255.0) as u8);
             let mut mesh = egui::Mesh::with_texture(texture.id());
             for (n, p) in verts.iter().enumerate() {
@@ -2258,6 +2301,7 @@ impl App {
     /// botón central o Espacio = desplazamiento libre.
     fn navigate(&mut self, ui: &egui::Ui, response: &egui::Response) {
         let typing = ui.ctx().wants_keyboard_input();
+        let (alt, notch) = ui.input(|i| (i.modifiers.alt, i.raw_scroll_delta.y));
         let (scroll, zoom, shift, hover, middle, space, moved) = ui.input(|i| {
             (
                 i.smooth_scroll_delta,
@@ -2269,15 +2313,27 @@ impl App {
                 i.pointer.delta(),
             )
         });
-        if response.dragged_by(egui::PointerButton::Middle) && middle {
+        // El botón central mueve la mesa aunque haya un arrastre con el izquierdo en curso.
+        if middle && (response.hovered() || response.dragged()) {
             self.pan += moved;
         }
-        if !response.hovered() {
+        if !response.hovered() && !response.dragged() {
             return;
         }
         if space && !typing && !middle {
             self.pan += moved;
         }
+        if alt && !typing {
+            // Alt + rueda: la capa de arriba o la de abajo en la lista.
+            self.alt_scroll += notch;
+            while self.alt_scroll.abs() >= 40.0 {
+                let up = self.alt_scroll > 0.0;
+                self.alt_scroll -= 40.0 * self.alt_scroll.signum();
+                self.step_selection(if up { -1 } else { 1 });
+            }
+            return;
+        }
+        self.alt_scroll = 0.0;
         if zoom != 1.0 {
             if let Some(m) = hover {
                 let old = self.zoom;
@@ -2289,6 +2345,24 @@ impl App {
             self.pan += Vec2::new(scroll.y, 0.0);
         } else {
             self.pan += scroll;
+        }
+    }
+
+    /// Elige la capa que está `by` filas más allá en la lista (negativo = más arriba).
+    fn step_selection(&mut self, by: i32) {
+        let rows = self.model.rows();
+        if rows.is_empty() {
+            return;
+        }
+        let current = self.selection.last().and_then(|id| rows.iter().position(|r| r.0 == *id));
+        let next = match current {
+            Some(n) => (n as i32 + by).clamp(0, rows.len() as i32 - 1) as usize,
+            None => if by < 0 { rows.len() - 1 } else { 0 },
+        };
+        let id = rows[next].0;
+        self.select(Some(id));
+        if let Some(l) = self.model.get(id) {
+            self.status = format!("Capa: {}", l.name);
         }
     }
 
@@ -2445,14 +2519,14 @@ impl App {
         to_model: &dyn Fn(Pos2) -> V2,
     ) {
         use egui::PointerButton::Primary;
-        if ui.input(|i| i.key_down(egui::Key::Space)) && !ui.ctx().wants_keyboard_input() {
-            // Con Espacio se mueve la mesa: no se edita.
-            self.drag = Drag::None;
+        // Con Espacio se mueve la mesa: no se empieza nada, pero un arrastre en curso sigue.
+        let panning = ui.input(|i| i.key_down(egui::Key::Space)) && !ui.ctx().wants_keyboard_input();
+        if panning && matches!(self.drag, Drag::None) {
             return;
         }
         // `hovered` es falso sobre los botones de herramientas, que están encima.
         let pointer_on_tools = ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| toolbar_rect(response.rect).contains(p));
-        let pressed = ui.input(|i| i.pointer.primary_pressed()) && response.hovered() && !pointer_on_tools;
+        let pressed = ui.input(|i| i.pointer.primary_pressed()) && response.hovered() && !pointer_on_tools && !panning;
         let down = ui.input(|i| i.pointer.primary_down());
         let pointer = ui.input(|i| i.pointer.interact_pos());
 
@@ -2495,11 +2569,16 @@ impl App {
                 self.drag_to(id, p);
             }
         }
-        if response.secondary_clicked() && self.tool == Tool::Select {
-            // El menú contextual actúa sobre lo que está bajo el cursor.
-            if let Some(id) = response.interact_pointer_pos().and_then(|p| self.pick(to_model(p))) {
-                if !self.selection.contains(&id) {
-                    self.select(Some(id));
+        if response.secondary_clicked() {
+            if let Some(p) = response.interact_pointer_pos() {
+                // «Aquí» en el menú es donde se hizo el clic.
+                self.menu_at = to_model(p);
+                // Sin nada elegido, el menú actúa sobre lo que está bajo el cursor;
+                // con algo elegido se respeta, para poder usar «Mover aquí».
+                if let (Tool::Select, true, Some(id)) = (self.tool, self.selection.is_empty(), self.pick(to_model(p))) {
+                    if !self.selection.contains(&id) {
+                        self.select(Some(id));
+                    }
                 }
             }
         }
@@ -2528,7 +2607,8 @@ impl App {
                 }
             }
         }
-        let released = ui.input(|i| i.pointer.any_released());
+        // Soltar el botón central no termina el arrastre del izquierdo.
+        let released = ui.input(|i| i.pointer.primary_released());
         if released {
             // Un clic sin arrastre sobre lo ya elegido alterna escalar y girar.
             if let (Some((id, from)), Some(at)) = (self.gizmo.pending.take(), pointer) {
@@ -2769,6 +2849,103 @@ impl App {
         self.start_move(middle);
         self.apply_move(middle, self.view_center);
         self.drag = Drag::None;
+    }
+
+    /// Capas del portapapeles que siguen existiendo.
+    pub(crate) fn live_clip(&self) -> Vec<u32> {
+        self.clip.iter().copied().filter(|&id| self.model.get(id).is_some()).collect()
+    }
+
+    pub(crate) fn copy_selection(&mut self, cut: bool) {
+        let roots = self.selection_roots();
+        if roots.is_empty() {
+            return;
+        }
+        self.status = match (cut, roots.len()) {
+            (true, _) => "Cortado: aparece a media transparencia hasta que lo pegues.".into(),
+            (false, 1) => "Copiada 1 capa.".into(),
+            (false, n) => format!("Copiadas {n} capas."),
+        };
+        self.clip = roots;
+        self.clip_cut = cut;
+    }
+
+    /// Pega en un punto de la mesa, o (sin punto) dentro del grupo de lo elegido.
+    pub(crate) fn paste_at(&mut self, at: Option<V2>) {
+        let ids = self.live_clip();
+        if ids.is_empty() {
+            self.status = "No hay nada copiado.".into();
+            return;
+        }
+        // Dónde va, mirado antes de cambiar la selección.
+        let target = self.selected().map(|id| match self.model.get(id) {
+            Some(l) if l.is_group => Some(id),
+            Some(l) => l.group,
+            None => None,
+        });
+        let moved = if self.clip_cut {
+            self.selection = ids.clone();
+            self.clip.clear();
+            self.clip_cut = false;
+            ids
+        } else {
+            let copies = self.model.duplicate(&ids, false);
+            self.selection = copies.clone();
+            copies
+        };
+        match (at, target) {
+            (Some(p), _) => self.move_selection_to(p),
+            (None, Some(group)) => {
+                for id in moved {
+                    if group != Some(id) {
+                        self.model.attach(id, None, group);
+                    }
+                }
+            }
+            (None, None) => {}
+        }
+        self.status = "Pegado.".into();
+    }
+
+    /// Lleva lo elegido para que su centro quede en `to`.
+    pub(crate) fn move_selection_to(&mut self, to: V2) {
+        let Some((lo, hi)) = self.bounds_of(&self.selection_roots()) else {
+            self.status = "Elige primero una capa con imagen.".into();
+            return;
+        };
+        let middle = (lo + hi) * 0.5;
+        self.start_move(middle);
+        self.apply_move(middle, to);
+        self.drag = Drag::None;
+    }
+
+    /// Gira lo elegido en pasos de 90°, cada capa sobre su propio anclaje.
+    pub(crate) fn rotate_selection(&mut self, quarters: i32) {
+        let editing = self.editing_target();
+        for id in self.selection_roots() {
+            let driver = self.model.get(id).and_then(|l| l.parent.or(l.group));
+            let turn = driver.map_or(1.0, |x| self.world(x).handedness());
+            let by = quarters as f32 * std::f32::consts::FRAC_PI_2 * turn;
+            match editing {
+                Some(e) => self.target_pose_mut(e, id).rot += by,
+                None => {
+                    if let Some(l) = self.model.get_mut(id) {
+                        l.rot += by;
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn rotate_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button("Girar", |ui| {
+            for (label, quarters) in [("90° a la derecha", 1), ("180°", 2), ("270° (90° a la izquierda)", 3)] {
+                if ui.button(label).clicked() {
+                    ui.close_menu();
+                    self.rotate_selection(quarters);
+                }
+            }
+        });
     }
 
     pub(crate) fn toggle_hidden(&mut self) {
@@ -3089,6 +3266,7 @@ impl eframe::App for App {
             egui::Window::new("Consola").open(&mut open).default_size([520.0, 300.0]).show(ctx, |ui| self.console_window(ui));
             self.show_console = open;
         }
+        self.manager_windows(ctx);
 
         self.track_history(ctx);
         if self.sway || !self.live.is_empty() {

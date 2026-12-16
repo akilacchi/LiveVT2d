@@ -1,0 +1,14 @@
+AVISOS DE TERCEROS - Ayudante MediaPipe de LiveVT2d
+
+Este programa (lvt_mediapipe.py) se distribuye con la licencia MIT del repositorio
+https://github.com/akilacchi/LiveVT2d (archivo LICENSE).
+
+El paquete incluye componentes de terceros, cada uno con su licencia:
+  - MediaPipe y su modelo face_landmarker  - Apache License 2.0   https://github.com/google-ai-edge/mediapipe
+  - OpenCV (opencv-contrib-python)         - Apache License 2.0   https://github.com/opencv/opencv
+  - NumPy                                  - licencia BSD         https://numpy.org
+  - pygrabber                              - licencia MIT         https://github.com/andreaschiavinato/python_grabber
+  - Python y PyInstaller                   - PSF / GPL con excepcion para programas empaquetados
+
+Los textos completos de las licencias de los paquetes de Python estan en las carpetas
+*.dist-info dentro de _internal. Consulta tambien las paginas indicadas arriba.

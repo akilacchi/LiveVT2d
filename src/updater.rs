@@ -1,6 +1,7 @@
 //! Búsqueda e instalación de versiones nuevas publicadas en GitHub.
 use crate::app::{settings_file, App};
-use crate::console::{find_file, run, Console};
+use crate::console::{run, Console};
+use livevt2d::scan::find_file;
 use eframe::egui;
 use livevt2d::update;
 use std::path::PathBuf;

@@ -1,6 +1,7 @@
 //! Consola interna: recoge lo que escriben los programas externos y descarga
 //! los rastreadores sin abrir ventanas de terminal.
 use crate::app::settings_file;
+use livevt2d::scan::find_file;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -98,52 +99,77 @@ pub(crate) fn run(console: &Console, command: &mut Command) -> Result<(), String
     if status.success() { Ok(()) } else { Err(format!("{:?} terminó con error ({status})", command.get_program())) }
 }
 
-/// Busca un archivo por nombre dentro de una carpeta.
-pub(crate) fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            if let Some(found) = find_file(&path, name) {
-                return Some(found);
-            }
-        } else if path.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name)) {
-            return Some(path);
+/// Carpeta donde se instalan los rastreadores: junto al programa si se puede
+/// escribir ahí, y si no, en los ajustes del usuario.
+pub(crate) fn install_root() -> Option<PathBuf> {
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("rastreadores")));
+    let writable = |dir: &Path| {
+        std::fs::create_dir_all(dir).is_ok() && {
+            let probe = dir.join(".prueba");
+            let ok = std::fs::write(&probe, b"").is_ok();
+            let _ = std::fs::remove_file(probe);
+            ok
         }
-    }
-    None
+    };
+    beside.filter(|d| writable(d)).or_else(|| settings_file("rastreadores"))
+}
+
+/// Carpeta que usaban las versiones anteriores.
+pub(crate) fn old_root() -> Option<PathBuf> {
+    settings_file("rastreadores")
 }
 
 /// Qué se descarga y de dónde. Siempre del último «release» del repositorio.
 pub(crate) struct Package {
+    pub(crate) title: &'static str,
     pub(crate) api: &'static str,
     pub(crate) folder: &'static str,
     pub(crate) exe: &'static str,
+    /// Nombre corto de la licencia y dónde leerla completa.
+    pub(crate) license: &'static str,
+    pub(crate) license_raw: &'static str,
+    pub(crate) page: &'static str,
+    /// Lo que se muestra además del texto de la licencia.
+    pub(crate) notice: &'static str,
 }
 
 pub(crate) const PACKAGES: [Package; 2] = [
     Package {
+        title: "OpenSeeFace",
         api: "https://api.github.com/repos/emilianavt/OpenSeeFace/releases/latest",
         folder: "OpenSeeFace",
         exe: "facetracker.exe",
+        license: "BSD de 2 cláusulas",
+        license_raw: "https://raw.githubusercontent.com/emilianavt/OpenSeeFace/master/LICENSE",
+        page: "https://github.com/emilianavt/OpenSeeFace",
+        notice: "Programa de Emiliana (OpenSeeFace). Incluye además componentes de terceros con sus propias licencias; \
+                 vienen en la carpeta «Licenses» del paquete y en https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses.",
     },
     Package {
+        title: "Ayudante MediaPipe",
         api: "https://api.github.com/repos/akilacchi/LiveVT2d/releases/tags/ayudante",
         folder: "MediaPipe",
         exe: "LiveVT2d-mediapipe.exe",
+        license: "MIT (el ayudante) y licencias de terceros",
+        license_raw: "https://raw.githubusercontent.com/akilacchi/LiveVT2d/main/LICENSE",
+        page: "https://github.com/akilacchi/LiveVT2d",
+        notice: "El paquete incluye componentes de terceros con sus propias licencias, entre ellos MediaPipe y su modelo \
+                 de cara, OpenCV (Apache 2.0), NumPy (BSD) y pygrabber (MIT). Los avisos completos vienen en el archivo \
+                 AVISOS.txt del paquete.",
     },
 ];
 
-/// Descarga en segundo plano; el resultado aparece en `result`.
+/// Descarga en segundo plano; el resultado (programa y versión) aparece en `result`.
 pub(crate) struct Download {
     pub(crate) slot: usize,
-    pub(crate) result: Arc<Mutex<Option<Result<PathBuf, String>>>>,
+    pub(crate) result: Arc<Mutex<Option<Result<(PathBuf, String), String>>>>,
 }
 
-pub(crate) fn start_download(console: &Console, slot: usize) -> Download {
+pub(crate) fn start_download(console: &Console, slot: usize, root: PathBuf) -> Download {
     let result = Arc::new(Mutex::new(None));
     let (done, log) = (result.clone(), console.clone());
     std::thread::spawn(move || {
-        let outcome = download(&log, &PACKAGES[slot]);
+        let outcome = download(&log, &PACKAGES[slot], &root);
         if let Err(e) = &outcome {
             log.push(format!("ERROR: {e}"));
         }
@@ -154,19 +180,72 @@ pub(crate) fn start_download(console: &Console, slot: usize) -> Download {
     Download { slot, result }
 }
 
-fn download(console: &Console, package: &Package) -> Result<PathBuf, String> {
-    let base = settings_file("rastreadores").ok_or("No hay carpeta de ajustes.")?.join(package.folder);
-    let files = base.join("archivos");
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&files).map_err(|e| format!("No se pudo crear {}: {e}", base.display()))?;
-    let (info, zip) = (base.join("release.json"), base.join("paquete.zip"));
+/// Última versión publicada de cada paquete (o el error), en segundo plano.
+pub(crate) type Latest = Arc<Mutex<Option<[Option<String>; 2]>>>;
+
+pub(crate) fn start_check(console: &Console) -> Latest {
+    let slot: Latest = Arc::new(Mutex::new(None));
+    let (done, log) = (slot.clone(), console.clone());
+    std::thread::spawn(move || {
+        let mut tags: [Option<String>; 2] = [None, None];
+        for (n, package) in PACKAGES.iter().enumerate() {
+            let file = settings_file(&format!("version{n}.json"));
+            let Some(file) = file else { continue };
+            if let Some(dir) = file.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let fetched = run(&log, Command::new("curl").args(["-fsSL", "-H", "User-Agent: LiveVT2d", "-o", &file.to_string_lossy(), package.api]));
+            if fetched.is_ok() {
+                tags[n] = std::fs::read_to_string(&file).ok().and_then(|j| livevt2d::update::json_string(&j, "tag_name"));
+            }
+            let _ = std::fs::remove_file(&file);
+        }
+        if let Ok(mut r) = done.lock() {
+            *r = Some(tags);
+        }
+    });
+    slot
+}
+
+/// Texto de la licencia, leído de GitHub en segundo plano.
+pub(crate) type LicenseText = Arc<Mutex<Option<Result<String, String>>>>;
+
+pub(crate) fn fetch_license(console: &Console, slot: usize) -> LicenseText {
+    let text: LicenseText = Arc::new(Mutex::new(None));
+    let (done, log) = (text.clone(), console.clone());
+    std::thread::spawn(move || {
+        let outcome = (|| {
+            let file = settings_file(&format!("licencia{slot}.txt")).ok_or("No hay carpeta de ajustes.")?;
+            if let Some(dir) = file.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            run(&log, Command::new("curl").args(["-fsSL", "-o", &file.to_string_lossy(), PACKAGES[slot].license_raw]))?;
+            let text = std::fs::read_to_string(&file).map_err(|e| e.to_string());
+            let _ = std::fs::remove_file(&file);
+            text
+        })();
+        if let Ok(mut r) = done.lock() {
+            *r = Some(outcome);
+        }
+    });
+    text
+}
+
+fn download(console: &Console, package: &Package, root: &Path) -> Result<(PathBuf, String), String> {
+    let base = root.join(package.folder);
+    let work = base.join("_descarga");
+    let files = work.join("archivos");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&files).map_err(|e| format!("No se pudo crear {}: {e}", work.display()))?;
+    let (info, zip) = (work.join("release.json"), work.join("paquete.zip"));
     let text = |p: &Path| p.to_string_lossy().into_owned();
 
-    console.push(format!("Buscando {} en GitHub…", package.folder));
+    console.push(format!("Buscando {} en GitHub…", package.title));
     run(console, Command::new("curl").args(["-fsSL", "-H", "User-Agent: LiveVT2d", "-o", &text(&info), package.api]))
         .map_err(|e| format!("{e}. Si es el ayudante de MediaPipe, ¿ya se publicó el «release» ayudante en el repositorio?"))?;
     let json = std::fs::read_to_string(&info).map_err(|e| e.to_string())?;
     let url = livevt2d::update::zip_link(&json).ok_or("El release no tiene ningún archivo .zip.")?;
+    let tag = livevt2d::update::json_string(&json, "tag_name").unwrap_or_default();
 
     console.push(format!("Descargando {url}"));
     console.push("Puede tardar unos minutos (MediaPipe pesa cientos de MB)…");
@@ -175,9 +254,24 @@ fn download(console: &Console, package: &Package) -> Result<PathBuf, String> {
     console.push("Descomprimiendo…");
     run(console, Command::new("tar").args(["-xf", &text(&zip), "-C", &text(&files)]))?;
     let _ = std::fs::remove_file(&zip);
-    let _ = std::fs::remove_file(&info);
+    find_file(&files, package.exe).ok_or_else(|| format!("El paquete no contiene {}.", package.exe))?;
 
-    let exe = find_file(&files, package.exe).ok_or_else(|| format!("El paquete no contiene {}.", package.exe))?;
+    // Todo bien: ahora sí se reemplaza lo anterior.
+    let target = base.join("archivos");
+    std::fs::remove_dir_all(&target).or_else(|e| if target.exists() { Err(e) } else { Ok(()) }).map_err(|e| {
+        format!("No se pudo reemplazar la versión anterior ({e}). Detén el rastreador y vuelve a intentarlo.")
+    })?;
+    std::fs::rename(&files, &target).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir_all(&work);
+    let _ = std::fs::write(base.join("version.txt"), &tag);
+    // La licencia se guarda junto al programa.
+    let _ = run(console, Command::new("curl").args(["-fsSL", "-o", &text(&base.join("LICENCIA.txt")), package.license_raw]));
+    let exe = find_file(&target, package.exe).ok_or("No se encuentra el programa instalado.")?;
     console.push(format!("Listo: {}", exe.display()));
-    Ok(exe)
+    Ok((exe, tag))
+}
+
+/// Versión instalada en una carpeta de instalación.
+pub(crate) fn installed_version(root: &Path, slot: usize) -> Option<String> {
+    std::fs::read_to_string(root.join(PACKAGES[slot].folder).join("version.txt")).ok().map(|s| s.trim().to_string())
 }

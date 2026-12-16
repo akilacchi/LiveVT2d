@@ -189,8 +189,21 @@ impl App {
     pub(crate) fn tool_menu(&mut self, ui: &mut egui::Ui) {
         let title = format!("Herramienta: {}", tool_name(self.tool));
         ui.menu_button(title, |ui| {
+            let at = self.view_center;
+            self.tool_items(ui, at);
+        });
+    }
+
+    /// Contenido del menú de la herramienta; `at` es el punto de «aquí».
+    pub(crate) fn tool_items(&mut self, ui: &mut egui::Ui, at: V2) {
+        {
+            if self.tool == Tool::Select {
+                self.clipboard_items(ui, at);
+                ui.separator();
+            }
             // Mover vale para capas, grupos y varias a la vez.
             if self.tool == Tool::Select && self.selected().is_some() {
+                self.rotate_menu(ui);
                 if ui.button("Llevar al centro de la pantalla  (Mayús+M)").clicked() {
                     ui.close_menu();
                     self.center_selection();
@@ -310,7 +323,28 @@ impl App {
                     }
                 }
             }
-        });
+        }
+    }
+
+    /// Copiar, cortar y pegar sobre la mesa.
+    fn clipboard_items(&mut self, ui: &mut egui::Ui, at: V2) {
+        let any = !self.selection.is_empty();
+        if any && ui.button("Copiar  (Ctrl+C)").clicked() {
+            ui.close_menu();
+            self.copy_selection(false);
+        }
+        if any && ui.button("Cortar  (Ctrl+X)").clicked() {
+            ui.close_menu();
+            self.copy_selection(true);
+        }
+        if !self.live_clip().is_empty() && ui.button("Pegar aquí  (Ctrl+V)").clicked() {
+            ui.close_menu();
+            self.paste_at(Some(at));
+        }
+        if any && ui.button("Mover aquí").clicked() {
+            ui.close_menu();
+            self.move_selection_to(at);
+        }
     }
 
     /// Las demás capas con dibujo, para copiar de cualquiera. Devuelve la elegida.

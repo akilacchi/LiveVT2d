@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.13.1
+# LiveVT2d — versión 0.14.1
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -138,6 +138,15 @@ Si creaste las «expresiones básicas» con las cejas iguales en vez de en espej
 - **Clic otra vez** sobre la capa: flechas curvas para girar alrededor del anclaje (**Mayús**: saltos de 22,5°).
 - **Mayús+arrastrar** al mover o deformar: solo 16 direcciones. (Mayús+clic añade a la selección; Ctrl+clic quita.)
 
+## Clic derecho, copiar y girar
+- **Clic derecho** sobre la mesa abre el mismo menú que la herramienta de la barra superior, más las opciones de la selección. Con algo elegido, el clic derecho no cambia la selección.
+- **Mover aquí** lleva lo elegido al punto donde hiciste clic derecho. **Pegar aquí** coloca lo copiado ahí.
+- **Copiar** (Ctrl+C), **Cortar** (Ctrl+X; lo cortado se ve a media transparencia) y **Pegar** (Ctrl+V: en el cursor, o junto a lo elegido si el cursor está fuera de la mesa). El menú de capas también tiene Copiar y Pegar; pegar ahí deja las capas en el grupo de la elegida.
+- **Girar 90°, 180°, 270°** en el menú de la herramienta Seleccionar y en el de capas (cada capa gira sobre su anclaje).
+- **Alt + rueda del ratón** sobre la mesa elige la capa de arriba (rueda hacia delante) o la de abajo (hacia atrás) en la lista.
+- Mantener el botón central o Espacio mientras arrastras mueve la mesa sin soltar lo que arrastras.
+- El ojo de visibilidad está ahora a la derecha de cada fila.
+
 ## Mover objetos pequeños
 Con la capa elegida (en la lista de capas) puedes moverla sin acertar encima:
 - **Mantén M** y arrastra desde cualquier parte de la mesa.
@@ -156,10 +165,16 @@ Elige varias capas (Ctrl+clic) y asigna la parte: las agrupa y marca el grupo (p
 ## Cara sin mandíbula
 En Cara hay **Cara (sin mandíbula)**: sirve para medir el giro y la simetría, pero no se abre con la boca. Con varias capas de **Cara (mandíbula)** todas bajan juntas.
 
-## Consola y descarga del rastreador
-- El rastreador ya no abre una ventana de terminal.
-- **Ver > Consola** muestra lo que escribe (se pliega con la flecha del título); también se guarda en rastreador.log.
-- **Rastreo facial > Descargar rastreador** baja OpenSeeFace o el ayudante de MediaPipe desde GitHub y deja la ruta configurada. Usa curl y tar, incluidos en Windows 10 y 11.
+## Consola y rastreadores
+- El rastreador ya no abre una ventana de terminal. **Ver > Consola** muestra lo que escribe (se pliega con la flecha del título) y también se guarda en rastreador.log.
+- **Rastreo facial > Gestionar rastreadores…** instala, actualiza y borra OpenSeeFace y el ayudante de MediaPipe:
+  - Se instalan en la carpeta **rastreadores** junto al programa (si no se puede escribir ahí, en la carpeta de ajustes del usuario).
+  - Antes de la primera descarga se muestra la licencia; hay que aceptarla. Se puede releer con «Leer».
+  - **Buscar actualizaciones** compara con la última versión publicada; **Actualizar** reemplaza la instalada.
+  - **Borrar (desinstalar)** elimina la carpeta de ese rastreador. Si la ruta es una copia tuya, solo hay «Olvidar ruta».
+  - **Buscar en una carpeta…** revisa esa carpeta y todas sus subcarpetas y configura lo que encuentre.
+- Cada rastreador recuerda su propia ruta: al cambiar de uno a otro no hay que elegirla otra vez.
+- La **cámara** se elige por nombre (la lista la da el propio rastreador). Sin lista, se usa el número. Para MediaPipe hace falta volver a crear el ayudante (Actions > Ayudante MediaPipe) para que liste las cámaras.
 - El ayudante de MediaPipe se publica ejecutando en GitHub (Actions) «Ayudante MediaPipe»: crea el release «ayudante».
 
 ## Acceso directo

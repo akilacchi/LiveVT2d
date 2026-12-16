@@ -1,6 +1,8 @@
 //! Rastreo facial: recibe datos de un programa externo y los aplica al modelo.
 use crate::app::{settings_file, App};
 use crate::console::{self, Console, Download};
+use crate::manage::Jobs;
+use livevt2d::scan;
 use eframe::egui::{self, Color32};
 use livevt2d::math::{v2, V2, Xf};
 use livevt2d::model::{Role, Side};
@@ -52,34 +54,43 @@ impl Source {
 }
 
 pub(crate) struct Tracker {
-    source: Source,
+    pub(crate) source: Source,
     /// Ejecutables de [OpenSeeFace, MediaPipe].
-    programs: [String; 2],
-    camera: u32,
-    mirror: bool,
+    pub(crate) programs: [String; 2],
+    pub(crate) camera: u32,
+    pub(crate) mirror: bool,
     /// 0 (inmediato) a 1 (muy suave).
-    smoothing: f32,
-    strength: f32,
-    join_eyes: bool,
-    preview: bool,
+    pub(crate) smoothing: f32,
+    pub(crate) strength: f32,
+    pub(crate) join_eyes: bool,
+    pub(crate) preview: bool,
     /// Argumentos añadidos para `facetracker`.
-    extra: String,
-    outline: Option<Outline>,
+    pub(crate) extra: String,
+    pub(crate) outline: Option<Outline>,
     /// Segundos entre datos, promediados.
-    interval: f32,
-    socket: Option<UdpSocket>,
-    child: Option<Child>,
+    pub(crate) interval: f32,
+    pub(crate) socket: Option<UdpSocket>,
+    pub(crate) child: Option<Child>,
     pub(crate) console: Console,
-    download: Option<Download>,
-    calibration: Calibration,
-    target: Controls,
-    now: Controls,
+    pub(crate) download: Option<Download>,
+    pub(crate) calibration: Calibration,
+    pub(crate) target: Controls,
+    pub(crate) now: Controls,
     /// Vocal candidata y desde cuándo, para no cambiar de forma en cada cuadro.
-    pending: (Option<u8>, f64),
-    received: f64,
-    error: String,
+    pub(crate) pending: (Option<u8>, f64),
+    pub(crate) received: f64,
+    pub(crate) error: String,
     /// Hay huesos movidos por el rastreo que habrá que soltar.
-    driving: bool,
+    pub(crate) driving: bool,
+    pub(crate) cameras: Vec<(u32, String)>,
+    pub(crate) cameras_tried: bool,
+    pub(crate) latest: [Option<String>; 2],
+    pub(crate) scan_dir: String,
+    pub(crate) scan_note: String,
+    /// Licencias ya aceptadas de [OpenSeeFace, MediaPipe].
+    pub(crate) accepted: [bool; 2],
+    pub(crate) manager: bool,
+    pub(crate) jobs: Jobs,
 }
 
 impl Drop for Tracker {
@@ -113,6 +124,14 @@ impl Tracker {
             received: f64::NEG_INFINITY,
             error: String::new(),
             driving: false,
+            cameras: Vec::new(),
+            cameras_tried: false,
+            latest: [None, None],
+            scan_dir: String::new(),
+            scan_note: String::new(),
+            accepted: [false; 2],
+            manager: false,
+            jobs: Jobs::default(),
         };
         let text = settings_file("rastreo.txt").and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         let mut source = Source::Off;
@@ -129,14 +148,34 @@ impl Tracker {
                 Some(("ojos_juntos", v)) => t.join_eyes = v == "1",
                 Some(("ventana", v)) => t.preview = v == "1",
                 Some(("extra", v)) => t.extra = v.into(),
+                Some(("licencia0", v)) => t.accepted[0] = v == "1",
+                Some(("licencia1", v)) => t.accepted[1] = v == "1",
+                Some(("busqueda", v)) => t.scan_dir = v.into(),
                 _ => {}
             }
         }
+        t.autodetect();
         t.select(source);
         t
     }
 
-    fn save(&self) {
+    /// Si falta la ruta de un rastreador, se busca en la carpeta de instalación.
+    pub(crate) fn autodetect(&mut self) {
+        for slot in 0..2 {
+            if std::path::Path::new(self.programs[slot].trim().trim_matches('"')).is_file() {
+                continue;
+            }
+            let found = [console::install_root(), console::old_root()]
+                .into_iter()
+                .flatten()
+                .find_map(|root| scan::find_file(&root.join(console::PACKAGES[slot].folder), console::PACKAGES[slot].exe));
+            if let Some(path) = found {
+                self.programs[slot] = path.to_string_lossy().into_owned();
+            }
+        }
+    }
+
+    pub(crate) fn save(&self) {
         // Si no se puede escribir, los ajustes solo duran esta sesión.
         let Some(path) = settings_file("rastreo.txt") else { return };
         if let Some(dir) = path.parent() {
@@ -145,9 +184,9 @@ impl Tracker {
         let _ = std::fs::write(path, self.settings());
     }
 
-    fn settings(&self) -> String {
+    pub(crate) fn settings(&self) -> String {
         format!(
-            "fuente={}\nopenseeface={}\nmediapipe={}\ncamara={}\nespejo={}\nsuavizado={}\nintensidad={}\nojos_juntos={}\nventana={}\nextra={}\n",
+            "fuente={}\nopenseeface={}\nmediapipe={}\ncamara={}\nespejo={}\nsuavizado={}\nintensidad={}\nojos_juntos={}\nventana={}\nextra={}\nlicencia0={}\nlicencia1={}\nbusqueda={}\n",
             self.source as u8,
             self.programs[0],
             self.programs[1],
@@ -157,7 +196,10 @@ impl Tracker {
             self.strength,
             self.join_eyes as u8,
             self.preview as u8,
-            self.extra
+            self.extra,
+            self.accepted[0] as u8,
+            self.accepted[1] as u8,
+            self.scan_dir
         )
     }
 
@@ -182,7 +224,7 @@ impl Tracker {
         }
     }
 
-    fn start_program(&mut self) {
+    pub(crate) fn start_program(&mut self) {
         self.stop_program();
         let slot = (self.source == Source::MediaPipe) as usize;
         let mut path = PathBuf::from(self.programs[slot].trim().trim_matches('"'));
@@ -239,7 +281,7 @@ impl Tracker {
         }
     }
 
-    fn stop_program(&mut self) {
+    pub(crate) fn stop_program(&mut self) {
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -357,6 +399,7 @@ impl App {
         t.now.shape = if time - t.pending.1 >= 0.08 { t.pending.0 } else { shape };
         self.live_face = (self.testing && time - t.received < 0.5 && t.calibration.neutral.is_some()).then_some(t.now);
         self.drive_bones();
+        self.tracker_jobs(ctx);
     }
 
     /// Inclinación de la cabeza y cejas, a través de los huesos.
@@ -452,36 +495,22 @@ impl App {
         }
     }
 
-    /// Botón para bajar el rastreador desde GitHub, y el estado de la descarga.
+    /// Accesos al gestor de rastreadores y a la consola.
     fn download_controls(&mut self, ui: &mut egui::Ui, slot: usize) {
-        let finished = self.tracker.download.as_ref().and_then(|d| d.result.lock().ok().and_then(|mut r| r.take()).map(|r| (d.slot, r)));
-        if let Some((from, result)) = finished {
-            self.tracker.download = None;
-            match result {
-                Ok(path) => {
-                    self.tracker.programs[from] = path.to_string_lossy().into_owned();
-                    self.tracker.error.clear();
-                    self.tracker.save();
-                    self.status = "Rastreador descargado y listo para iniciar.".into();
-                }
-                Err(e) => self.tracker.error = format!("No se pudo descargar: {e}"),
-            }
-        }
         ui.horizontal(|ui| {
-            if self.tracker.download.is_some() {
-                ui.spinner();
-                ui.label("Descargando… (mira la consola)");
-            } else if ui.button("Descargar rastreador").on_hover_text("Lo baja de GitHub y lo deja configurado").clicked() {
-                self.show_console = true;
-                self.tracker.console.push("— Descarga —");
-                self.tracker.download = Some(console::start_download(&self.tracker.console, slot));
+            let label = if self.tracker.programs[slot].trim().is_empty() { "Descargar o buscar rastreador…" } else { "Gestionar rastreadores…" };
+            if ui.button(label).clicked() {
+                self.tracker.manager = true;
             }
             if ui.button("Consola").clicked() {
                 self.show_console = true;
             }
         });
         if self.tracker.download.is_some() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Descargando… (mira la consola)");
+            });
         }
     }
 
@@ -538,9 +567,7 @@ impl App {
                     }
                 }
             });
-            let mut camera = self.tracker.camera as f32;
-            ui.add(egui::DragValue::new(&mut camera).prefix("Cámara número "));
-            self.tracker.camera = camera.clamp(0.0, 20.0).round() as u32;
+            self.camera_picker(ui);
             self.download_controls(ui, slot);
             ui.horizontal(|ui| {
                 if self.tracker.child.is_none() {
