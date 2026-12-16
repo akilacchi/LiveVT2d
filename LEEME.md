@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.16.0
+# LiveVT2d — versión 0.16.1
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -8,7 +8,8 @@ En esta carpeta:
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
 
-## Novedades de la 0.16.0
+## Novedades de la 0.16.1 y 0.16.0
+- 0.16.1: si el ayudante MediaPipe instalado es antiguo y no admite resolución, se reinicia solo sin ella.
 - Propiedades > «Color y malla»: tinte (multiplica), «Colorear» (cambia el color conservando
   luces y sombras) y malla automática o manual (columnas y filas) por capa.
 - Ver > «Rendimiento del programa»: barra inferior con CPU, memoria y fps de LiveVT2d solamente.

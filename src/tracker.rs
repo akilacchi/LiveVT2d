@@ -65,6 +65,8 @@ pub(crate) struct Tracker {
     pub(crate) fps: u32,
     /// Modelo de OpenSeeFace (-1 a 4); -9 = el de fábrica.
     pub(crate) osf_model: i32,
+    /// El ayudante MediaPipe instalado no conoce las opciones de resolución (anterior a la 0.16).
+    pub(crate) old_helper: bool,
     pub(crate) mirror: bool,
     /// 0 (inmediato) a 1 (muy suave).
     pub(crate) smoothing: f32,
@@ -116,6 +118,7 @@ impl Tracker {
             height: 480,
             fps: 30,
             osf_model: -9,
+            old_helper: false,
             mirror: true,
             smoothing: 0.4,
             strength: 1.0,
@@ -279,10 +282,10 @@ impl Tracker {
             _ => {
                 command.args(["--camera", &camera, "--port", &port]);
                 // Solo si se cambió: un ayudante descargado antes de la 0.16 no conoce estas opciones.
-                if (self.width, self.height) != (640, 480) {
+                if !self.old_helper && (self.width, self.height) != (640, 480) {
                     command.args(["--width", &self.width.to_string(), "--height", &self.height.to_string()]);
                 }
-                if self.fps != 30 {
+                if !self.old_helper && self.fps != 30 {
                     command.args(["--fps", &self.fps.to_string()]);
                 }
                 if !self.preview {
@@ -419,7 +422,15 @@ impl App {
         }
         if t.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(Some(_)))) {
             t.child = None;
-            t.error = format!("El programa de rastreo se cerró. Revisa la cámara y la ruta.{}", log_tail());
+            let tail = log_tail();
+            if t.source == Source::MediaPipe && !t.old_helper && tail.contains("unrecognized arguments") {
+                // Ayudante anterior a la 0.16: se reintenta sin pedir resolución ni cuadros.
+                t.old_helper = true;
+                t.console.push("El ayudante MediaPipe instalado es antiguo y no admite resolución; se inicia sin ella. Actualízalo desde Rastreadores para usarla.");
+                t.start_program();
+            } else {
+                t.error = format!("El programa de rastreo se cerró. Revisa la cámara y la ruta.{}", tail);
+            }
         }
         let shape = t.now.shape;
         t.now = tracking::smooth(t.now, t.target, dt, tracking::response_time(t.smoothing, t.interval));
@@ -627,6 +638,7 @@ impl App {
             ui.horizontal(|ui| {
                 if self.tracker.child.is_none() {
                     if ui.button("Iniciar rastreador").clicked() {
+                        self.tracker.old_helper = false;
                         self.tracker.start_program();
                     }
                 } else if ui.button("Detener rastreador").clicked() {
