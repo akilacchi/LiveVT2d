@@ -342,6 +342,13 @@ pub struct Layer {
     pub chain_reach: f32,
     /// Aparece en la lista de máscaras para aplicarla a otras capas.
     pub is_mask: bool,
+    /// Divisiones de la malla (columnas, filas); 0 = automática.
+    pub grid: [u8; 2],
+    /// Tinte que multiplica los colores (blanco = sin cambio).
+    pub tint: [u8; 3],
+    /// Cuánto se tiñe de `color` conservando luces y sombras (0 = nada).
+    pub colorize: f32,
+    pub color: [u8; 3],
 }
 
 impl Physics {
@@ -535,6 +542,10 @@ impl Model {
             chain_phys: false,
             chain_reach: 0.0,
             is_mask: false,
+            grid: [0, 0],
+            tint: [255, 255, 255],
+            colorize: 0.0,
+            color: [255, 120, 120],
         });
         id
     }

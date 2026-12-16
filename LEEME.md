@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.15.0
+# LiveVT2d — versión 0.16.0
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,15 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.16.0
+- Propiedades > «Color y malla»: tinte (multiplica), «Colorear» (cambia el color conservando
+  luces y sombras) y malla automática o manual (columnas y filas) por capa.
+- Ver > «Rendimiento del programa»: barra inferior con CPU, memoria y fps de LiveVT2d solamente.
+- Rastreo: resolución, cuadros por segundo y modelo de OpenSeeFace. Para que el ayudante MediaPipe
+  acepte la resolución hay que volver a generarlo (Actions > «Ayudante MediaPipe») y actualizarlo.
+- Pestaña Capas: los botones «+», tuerca y «Duplicar» pasan arriba de la lista; la sección
+  Archivos se pliega; «CAPAS» ahora es «Capas».
 
 ## Novedades de la 0.15.0
 - Pelo: flequillo, flequillo lateral, brillo, coleta, ahoge, y pelo corto por secciones

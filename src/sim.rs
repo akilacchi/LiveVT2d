@@ -58,31 +58,38 @@ pub fn hang(shaped: V2, rest: &[[V2; 3]], live: &[[V2; 3]]) -> V2 {
     if total > 0.0 { shaped + sum * (1.0 / total) } else { shaped }
 }
 
+/// Divisiones de la malla en horizontal y vertical.
+pub type Dim = (usize, usize);
+
+/// Malla automática: una división cada ~20 unidades de imagen, entre 8 y 40.
+pub fn auto_grid(size: V2) -> Dim {
+    let n = |v: f32| ((v / 20.0).round() as usize).clamp(8, 40);
+    (n(size.x), n(size.y))
+}
+
+/// Divisiones de una capa: las suyas si las fijó a mano (0 = automática) o las automáticas.
+pub fn grid_for(manual: [u8; 2], size: V2) -> Dim {
+    let auto = auto_grid(size);
+    let pick = |m: u8, a: usize| if m == 0 { a } else { (m as usize).clamp(2, 80) };
+    (pick(manual[0], auto.0), pick(manual[1], auto.1))
+}
+
 /// Vértices de la malla sobre un rectángulo de la imagen, ya deformados.
 pub fn mesh(min: V2, size: V2, warp: &[V2], rest: &[V2], pose: &[V2]) -> Vec<V2> {
-    let mut out = Vec::with_capacity((GRID + 1) * (GRID + 1));
-    for j in 0..=GRID {
-        for i in 0..=GRID {
-            let f = v2(i as f32 / GRID as f32, j as f32 / GRID as f32);
-            let p = min + v2(size.x * f.x, size.y * f.y) + crate::zone::warp(warp, f);
-            out.push(skin(p, rest, pose));
-        }
-    }
-    out
+    mesh_reach(min, size, warp, rest, pose, 0.0, (GRID, GRID))
 }
 
 /// Como `mesh`, pero la cadena solo arrastra lo que tiene cerca: a más de `reach`
 /// de ella la imagen se queda quieta. Con `reach` 0 afecta a toda la imagen.
-pub fn mesh_reach(min: V2, size: V2, warp: &[V2], rest: &[V2], pose: &[V2], reach: f32) -> Vec<V2> {
-    if reach <= 0.0 || rest.len() < 2 {
-        return mesh(min, size, warp, rest, pose);
-    }
-    let mut out = Vec::with_capacity((GRID + 1) * (GRID + 1));
-    for j in 0..=GRID {
-        for i in 0..=GRID {
-            let f = v2(i as f32 / GRID as f32, j as f32 / GRID as f32);
+pub fn mesh_reach(min: V2, size: V2, warp: &[V2], rest: &[V2], pose: &[V2], reach: f32, dim: Dim) -> Vec<V2> {
+    let (nx, ny) = dim;
+    let limited = reach > 0.0 && rest.len() >= 2;
+    let mut out = Vec::with_capacity((nx + 1) * (ny + 1));
+    for j in 0..=ny {
+        for i in 0..=nx {
+            let f = v2(i as f32 / nx as f32, j as f32 / ny as f32);
             let p = min + v2(size.x * f.x, size.y * f.y) + crate::zone::warp(warp, f);
-            out.push(p + (skin(p, rest, pose) - p) * chain_influence(p, rest, reach));
+            out.push(if limited { p + (skin(p, rest, pose) - p) * chain_influence(p, rest, reach) } else { skin(p, rest, pose) });
         }
     }
     out
@@ -96,11 +103,16 @@ pub fn chain_influence(p: V2, rest: &[V2], reach: f32) -> f32 {
 }
 
 pub fn triangles() -> Vec<[usize; 3]> {
-    let mut out = Vec::with_capacity(GRID * GRID * 2);
-    for j in 0..GRID {
-        for i in 0..GRID {
-            let a = j * (GRID + 1) + i;
-            let (b, c, d) = (a + 1, a + GRID + 1, a + GRID + 2);
+    triangles_dim((GRID, GRID))
+}
+
+pub fn triangles_dim(dim: Dim) -> Vec<[usize; 3]> {
+    let (nx, ny) = dim;
+    let mut out = Vec::with_capacity(nx * ny * 2);
+    for j in 0..ny {
+        for i in 0..nx {
+            let a = j * (nx + 1) + i;
+            let (b, c, d) = (a + 1, a + nx + 1, a + nx + 2);
             out.push([a, b, c]);
             out.push([b, d, c]);
         }
@@ -119,8 +131,13 @@ pub fn bulge(p: V2, center: V2, radius: V2, amount: f32) -> V2 {
 
 /// Coordenada de textura (0..1) bajo el punto `p` en una malla ya deformada.
 pub fn hit_uv(p: V2, verts: &[V2]) -> Option<V2> {
-    let uv = |i: usize| v2((i % (GRID + 1)) as f32 / GRID as f32, (i / (GRID + 1)) as f32 / GRID as f32);
-    for [a, b, c] in triangles() {
+    hit_uv_dim(p, verts, (GRID, GRID))
+}
+
+pub fn hit_uv_dim(p: V2, verts: &[V2], dim: Dim) -> Option<V2> {
+    let (nx, ny) = dim;
+    let uv = |i: usize| v2((i % (nx + 1)) as f32 / nx as f32, (i / (nx + 1)) as f32 / ny as f32);
+    for [a, b, c] in triangles_dim(dim) {
         let (va, vb, vc) = (verts[a], verts[b], verts[c]);
         let det = (vb.y - vc.y) * (va.x - vc.x) + (vc.x - vb.x) * (va.y - vc.y);
         if det.abs() < 1e-6 {

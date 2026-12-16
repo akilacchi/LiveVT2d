@@ -955,3 +955,36 @@ fn pecho_suelto_con_contorno_se_dibuja() {
     m.get_mut(a).unwrap().clip = vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(10.0, 10.0)];
     assert!(!m.is_chest_zone(a));
 }
+
+#[test]
+fn malla_tinte_y_medidas() {
+    use livevt2d::perf;
+    // Malla automática entre 8 y 40, y manual si se fija.
+    assert_eq!(sim::grid_for([0, 0], v2(100.0, 1000.0)), (8, 40));
+    assert_eq!(sim::grid_for([12, 0], v2(400.0, 400.0)), (12, 20));
+    let (nx, ny) = (5, 3);
+    let verts = sim::mesh_reach(v2(0.0, 0.0), v2(50.0, 30.0), &[], &[], &[], 0.0, (nx, ny));
+    assert_eq!(verts.len(), (nx + 1) * (ny + 1));
+    assert_eq!(sim::triangles_dim((nx, ny)).len(), nx * ny * 2);
+    let uv = sim::hit_uv_dim(v2(25.0, 15.0), &verts, (nx, ny)).unwrap();
+    assert!((uv.x - 0.5).abs() < 1e-3 && (uv.y - 0.5).abs() < 1e-3);
+    // Campos nuevos en el proyecto.
+    let mut m = Model::default();
+    let a = m.add("a", false);
+    {
+        let l = m.get_mut(a).unwrap();
+        l.grid = [10, 7];
+        l.tint = [10, 20, 30];
+        l.colorize = 0.5;
+        l.color = [1, 2, 3];
+    }
+    let (m2, _) = project::load(&project::save(&m, &[])).unwrap();
+    let l = m2.get(a).unwrap();
+    assert_eq!((l.grid, l.tint, l.colorize, l.color), ([10, 7], [10, 20, 30], 0.5, [1, 2, 3]));
+    // /proc/<pid>/stat con espacios en el nombre.
+    let stat = "42 (mi app (x)) S 1 2 3 4 5 6 7 8 9 10 100 50 0 0 20 0 1";
+    assert_eq!(perf::parse_stat_ticks(stat), Some(150));
+    let mut sampler = perf::Sampler::default();
+    let u = sampler.update();
+    assert!(u.memory_mb >= 0.0);
+}

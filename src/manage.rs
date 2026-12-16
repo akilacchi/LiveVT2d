@@ -406,3 +406,46 @@ impl App {
         ui.label("Cada rastreador recuerda su propia ruta; al cambiar de uno a otro no hace falta elegirla de nuevo.");
     }
 }
+
+impl App {
+    /// Resolución, cuadros por segundo y (OpenSeeFace) modelo: se aplican al iniciar.
+    pub(crate) fn camera_quality(&mut self, ui: &mut egui::Ui, slot: usize) {
+        const SIZES: [(u32, u32); 5] = [(320, 240), (640, 360), (640, 480), (1280, 720), (1920, 1080)];
+        let t = &mut self.tracker;
+        ui.horizontal(|ui| {
+            ui.label("Resolución");
+            egui::ComboBox::from_id_salt("resolucion").selected_text(format!("{}×{}", t.width, t.height)).show_ui(ui, |ui| {
+                for (w, h) in SIZES {
+                    if ui.selectable_label((t.width, t.height) == (w, h), format!("{w}×{h}")).clicked() {
+                        (t.width, t.height) = (w, h);
+                    }
+                }
+            });
+            ui.label("Cuadros/s");
+            egui::ComboBox::from_id_salt("fps_camara").selected_text(t.fps.to_string()).show_ui(ui, |ui| {
+                for f in [15, 24, 30, 60] {
+                    ui.selectable_value(&mut t.fps, f, f.to_string());
+                }
+            });
+        });
+        ui.label("Menos resolución rastrea más rápido. Se aplica al iniciar el rastreador.");
+        if slot == 0 {
+            let name = |m: i32| match m {
+                -9 => "De fábrica".to_string(),
+                -1 => "-1 (el más rápido)".to_string(),
+                3 => "3 (preciso)".to_string(),
+                4 => "4 (preciso, guiños)".to_string(),
+                m => m.to_string(),
+            };
+            ui.horizontal(|ui| {
+                ui.label("Modelo de OpenSeeFace");
+                egui::ComboBox::from_id_salt("modelo_osf").selected_text(name(t.osf_model)).show_ui(ui, |ui| {
+                    for m in [-9, -1, 0, 1, 2, 3, 4] {
+                        ui.selectable_value(&mut t.osf_model, m, name(m));
+                    }
+                });
+            });
+            ui.label("Si va a pocos cuadros por segundo, prueba un modelo más bajo y menos resolución.");
+        }
+    }
+}

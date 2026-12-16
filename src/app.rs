@@ -147,6 +147,13 @@ pub struct App {
     /// Cadenas con física: movimiento y pose actual (coordenadas de la imagen).
     pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
     pub(crate) chain_live: HashMap<u32, Vec<V2>>,
+    pub(crate) files_open: bool,
+    /// Visor de rendimiento de la parte inferior.
+    pub(crate) show_perf: bool,
+    perf: livevt2d::perf::Sampler,
+    frame_ms: f32,
+    /// Imágenes teñidas con «Colorear»: (archivo, color, cantidad, píxel) -> textura.
+    recolored: HashMap<(usize, u32, u8, bool), egui::TextureHandle>,
     /// Cuerdas simuladas de cada capa con físicas.
     pub(crate) live: HashMap<u32, Vec<[V2; 3]>>,
     /// Modo de prueba de animación.
@@ -432,6 +439,11 @@ impl App {
             ropes: HashMap::new(),
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
+            files_open: true,
+            show_perf: false,
+            perf: Default::default(),
+            frame_ms: 0.0,
+            recolored: HashMap::new(),
             live: HashMap::new(),
             toast: None,
             testing: false,
@@ -1004,6 +1016,7 @@ impl App {
                 ui.checkbox(&mut self.green, "Fondo verde (croma)");
                 ui.checkbox(&mut self.sway, "Probar movimiento");
                 ui.checkbox(&mut self.show_console, "Consola");
+                ui.checkbox(&mut self.show_perf, "Rendimiento del programa");
                 ui.checkbox(&mut self.positions_only, "Giro a 1/4: reflejar solo posiciones");
                 ui.separator();
                 self.pixel_menu(ui);
@@ -1420,8 +1433,10 @@ impl App {
     // ---------- panel derecho ----------
 
     fn layers_tab(&mut self, ui: &mut egui::Ui) {
+        self.layer_buttons(ui);
+        ui.separator();
         let rows = self.model.rows();
-        let list_height = (ui.available_height() - 30.0).max(40.0);
+        let list_height = (ui.available_height() - 6.0).max(40.0);
         egui::ScrollArea::vertical().id_salt("capas").max_height(list_height).auto_shrink([false, false]).show(ui, |ui| {
             let mut previous: Option<u32> = None;
             let mut rects: Vec<(u32, Rect)> = Vec::new();
@@ -1499,9 +1514,11 @@ impl App {
                 self.row_drop(ui, &rects);
             }
         });
-        ui.add_space(10.0);
-        ui.separator();
-        ui.add_space(6.0);
+    }
+
+    /// Botones sobre la lista: así sus menús se abren hacia abajo con espacio de sobra.
+    fn layer_buttons(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.menu_button("  +  ", |ui| {
@@ -1787,6 +1804,35 @@ impl App {
             l.warp.clear();
         }
         ui.add(egui::Slider::new(&mut l.opacity, 0.0..=1.0).text("Opacidad"));
+        if !l.is_group {
+            ui.collapsing("Color y malla", |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Tinte (multiplica)");
+                    ui.color_edit_button_srgb(&mut l.tint);
+                    if l.tint != [255, 255, 255] && ui.small_button("Quitar").clicked() {
+                        l.tint = [255, 255, 255];
+                    }
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Colorear");
+                    ui.color_edit_button_srgb(&mut l.color);
+                });
+                ui.add(egui::Slider::new(&mut l.colorize, 0.0..=1.0).text("Cantidad"))
+                    .on_hover_text("Cambia el color conservando luces y sombras (para pelo, ropa, ojos...)");
+                ui.separator();
+                let auto = sim::grid_for([0, 0], bounds.map_or(v2(480.0, 480.0), |r| r.1));
+                let mut manual = l.grid != [0, 0];
+                if ui.checkbox(&mut manual, "Malla manual").on_hover_text("Más divisiones deforman mejor pero cuestan más").changed() {
+                    l.grid = if manual { [auto.0 as u8, auto.1 as u8] } else { [0, 0] };
+                }
+                if manual {
+                    ui.add(egui::Slider::new(&mut l.grid[0], 2..=80).text("Columnas"));
+                    ui.add(egui::Slider::new(&mut l.grid[1], 2..=80).text("Filas"));
+                } else {
+                    ui.label(format!("Automática: {} × {} divisiones", auto.0, auto.1));
+                }
+            });
+        }
         ui.add(egui::DragValue::new(&mut l.pos.x).prefix("X "));
         ui.add(egui::DragValue::new(&mut l.pos.y).prefix("Y "));
         ui.add(egui::Slider::new(&mut l.scale, 0.05..=5.0).logarithmic(true).text("Escala"));
@@ -1875,7 +1921,16 @@ impl App {
     }
 
     fn files_panel(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Archivos");
+        ui.horizontal(|ui| {
+            let arrow = if self.files_open { "▾" } else { "▸" };
+            if ui.small_button(arrow).on_hover_text("Plegar o desplegar").clicked() {
+                self.files_open = !self.files_open;
+            }
+            ui.strong("Archivos");
+        });
+        if !self.files_open {
+            return;
+        }
         let (mut add, mut remove) = (None, None);
         egui::ScrollArea::vertical().id_salt("archivos").auto_shrink([false, false]).show(ui, |ui| {
             let listed: Vec<usize> = (0..self.sources.len())
@@ -1991,6 +2046,13 @@ impl App {
     }
 
     /// Vértices de la malla en el modelo: cadena, luego físicas, luego posición.
+    /// Divisiones de la malla de la capa.
+    pub(crate) fn grid_of(&self, id: u32) -> sim::Dim {
+        let manual = self.model.get(id).map_or([0, 0], |l| l.grid);
+        let size = self.image_rect(id).map_or(v2(480.0, 480.0), |r| r.1);
+        sim::grid_for(manual, size)
+    }
+
     pub(crate) fn vertices(&self, id: u32) -> Option<Vec<V2>> {
         let (min, size) = self.image_rect(id)?;
         let l = self.model.get(id)?;
@@ -2006,7 +2068,7 @@ impl App {
         };
         let mut warp = self.model.warp_with(id, &self.blend, self.face.viseme());
         self.add_smile(id, size, &mut warp);
-        let mut verts = sim::mesh_reach(min, size, &warp, &l.rest, pose, l.chain_reach);
+        let mut verts = sim::mesh_reach(min, size, &warp, &l.rest, pose, l.chain_reach, sim::grid_for(l.grid, size));
         // Con estas herramientas se edita la imagen quieta.
         let editing = current && matches!(self.tool, Tool::Physics | Tool::Deform);
         if let (Some(ph), Some(live), false) = (&l.physics, self.live.get(&id), flat || editing) {
@@ -2118,7 +2180,7 @@ impl App {
             }
             let (Some(i), Some(verts)) = (self.image_of(id), self.vertices(id)) else { continue };
             let Some((min, size)) = self.image_rect(id) else { continue };
-            if let Some(uv) = sim::hit_uv(p, &verts) {
+            if let Some(uv) = sim::hit_uv_dim(p, &verts, self.grid_of(id)) {
                 let (rgba, w, h) = match self.layer_part.get(&id).and_then(|k| self.parts.get(k)) {
                     Some(part) => (&part.rgba, part.rect[2] - part.rect[0], part.rect[3] - part.rect[1]),
                     None => (&self.sources[i].rgba, self.sources[i].px[0], self.sources[i].px[1]),
@@ -2135,6 +2197,28 @@ impl App {
     }
 
     /// Genera los recortes que hagan falta y sube las texturas nuevas.
+    /// Crea las imágenes teñidas que hagan falta y borra las que ya no se usan.
+    fn prepare_recolor(&mut self, ctx: &egui::Context) {
+        let max = ctx.input(|i| i.max_texture_side).min(4096);
+        let mut wanted = Vec::new();
+        for l in &self.model.layers {
+            let Some(i) = l.images[0] else { continue };
+            if l.colorize > 0.0 && i < self.sources.len() {
+                wanted.push((i, rgb_key(l.color), (l.colorize * 100.0).round() as u8, self.pixel.on, l.color));
+            }
+        }
+        self.recolored.retain(|k, _| wanted.iter().any(|w| (w.0, w.1, w.2, w.3) == *k));
+        for (i, key, amount, nearest, color) in wanted {
+            if self.recolored.contains_key(&(i, key, amount, nearest)) || self.sources[i].rgba.is_empty() {
+                continue;
+            }
+            let rgba = recolor(&self.sources[i].rgba, color, amount as f32 / 100.0);
+            if let Some(t) = texture(ctx, "tinte", &rgba, self.sources[i].px, max, nearest) {
+                self.recolored.insert((i, key, amount, nearest), t);
+            }
+        }
+    }
+
     fn prepare(&mut self, ctx: &egui::Context) {
         if self.tool != Tool::Pen || self.pen_layer.is_some_and(|l| self.selected() != Some(l)) {
             self.cancel_pen();
@@ -2330,7 +2414,8 @@ impl App {
             });
         }
 
-        let triangles = sim::triangles();
+        self.prepare_recolor(ui.ctx());
+        let mut triangle_sets: HashMap<sim::Dim, Vec<[usize; 3]>> = HashMap::new();
         let order = self.model.tree();
         for &(id, _) in order.iter().rev() {
             if !self.model.shown_in(id, self.face, &self.blend) {
@@ -2339,27 +2424,37 @@ impl App {
             let (Some(i), Some(verts)) = (self.image_of(id), self.vertices(id)) else { continue };
             let Some((min, size)) = self.image_rect(id) else { continue };
             let [x0, y0, x1, y1] = self.texture_rect(id, i);
-            let handle = match self.layer_part.get(&id).and_then(|k| self.parts.get(k)) {
-                Some(part) => &part.texture,
-                None => &self.sources[i].texture,
+            let layer = self.model.get(id);
+            let recolor = layer.filter(|l| l.colorize > 0.0).and_then(|l| {
+                self.recolored.get(&(i, rgb_key(l.color), (l.colorize * 100.0).round() as u8, self.pixel.on))
+            });
+            let handle: Option<&egui::TextureHandle> = match self.layer_part.get(&id).and_then(|k| self.parts.get(k)) {
+                Some(part) => part.texture.as_ref(),
+                None => match recolor {
+                    Some(t) => Some(t),
+                    None => self.sources[i].texture.as_ref(),
+                },
             };
             let Some(texture) = handle else { continue };
             let mut opacity = self.model.get(id).map(|l| l.opacity).unwrap_or(1.0);
             if self.clip_cut && self.clip.iter().any(|&c| self.model.depends_on(id, c)) {
                 opacity *= 0.5;
             }
-            let tint = Color32::from_white_alpha((opacity * 255.0) as u8);
+            let [tr, tg, tb] = self.model.get(id).map_or([255; 3], |l| l.tint);
+            let tint = Color32::from_rgba_unmultiplied(tr, tg, tb, (opacity * 255.0) as u8);
             let mut mesh = egui::Mesh::with_texture(texture.id());
+            let dim = self.grid_of(id);
+            let triangles = triangle_sets.entry(dim).or_insert_with(|| sim::triangles_dim(dim));
             for (n, p) in verts.iter().enumerate() {
-                let side = sim::GRID + 1;
-                let f = v2((n % side) as f32 / sim::GRID as f32, (n / side) as f32 / sim::GRID as f32);
+                let side = dim.0 + 1;
+                let f = v2((n % side) as f32 / dim.0 as f32, (n / side) as f32 / dim.1 as f32);
                 let uv = Pos2::new(
                     (min.x + f.x * size.x - x0 as f32) / (x1 - x0) as f32,
                     (min.y + f.y * size.y - y0 as f32) / (y1 - y0) as f32,
                 );
                 mesh.vertices.push(egui::epaint::Vertex { pos: to_screen(*p), uv, color: tint });
             }
-            for t in &triangles {
+            for t in triangles.iter() {
                 mesh.indices.extend(t.iter().map(|&v| v as u32));
             }
             painter.add(Shape::mesh(mesh));
@@ -3258,6 +3353,24 @@ fn save_scale(scale: f32) {
     }
 }
 
+fn rgb_key(c: [u8; 3]) -> u32 {
+    (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
+}
+
+/// Tiñe la imagen de `color` conservando luces y sombras; `amount` 0..1.
+fn recolor(rgba: &[u8], color: [u8; 3], amount: f32) -> Vec<u8> {
+    let mut out = rgba.to_vec();
+    for px in out.chunks_exact_mut(4) {
+        let lum = (0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32) / 255.0;
+        for k in 0..3 {
+            let c = color[k] as f32;
+            let target = if lum < 0.5 { c * lum * 2.0 } else { c + (255.0 - c) * (lum - 0.5) * 2.0 };
+            px[k] = (px[k] as f32 + (target - px[k] as f32) * amount).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    out
+}
+
 fn texture(ctx: &egui::Context, name: &str, rgba: &[u8], size: [usize; 2], max: usize, nearest: bool) -> Option<egui::TextureHandle> {
     let [w, h] = size;
     let color = if w > max || h > max {
@@ -3385,15 +3498,33 @@ impl eframe::App for App {
             egui::TopBottomPanel::bottom("prueba").show(ctx, |ui| self.test_panel(ui));
             ctx.request_repaint();
         }
+        if self.show_perf {
+            let usage = self.perf.update();
+            let dt = ctx.input(|i| i.unstable_dt) * 1000.0;
+            self.frame_ms += (dt - self.frame_ms) * 0.1;
+            let texture_mb: f32 = self.sources.iter().filter(|s| s.texture.is_some()).map(|s| (s.px[0] * s.px[1] * 4) as f32).sum::<f32>() / (1024.0 * 1024.0);
+            let layers = self.model.layers.iter().filter(|l| !l.is_group).count();
+            egui::TopBottomPanel::bottom("rendimiento").show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(format!("LiveVT2d  ·  CPU {:.1} %  ·  Memoria {:.0} MB", usage.cpu, usage.memory_mb));
+                    ui.separator();
+                    ui.label(format!("Un cuadro cada {:.1} ms (~{:.0} fps)", self.frame_ms, 1000.0 / self.frame_ms.max(1.0)));
+                    ui.separator();
+                    ui.label(format!("{layers} capas  ·  texturas ≈ {texture_mb:.0} MB"));
+                    ui.weak("(el rastreador es otro proceso y no se cuenta)");
+                });
+            });
+            ctx.request_repaint_after(std::time::Duration::from_millis(1000));
+        }
         egui::SidePanel::right("lateral").default_width(330.0).min_width(260.0).show(ctx, |ui| {
-            let files_height = (ui.available_height() * 0.35).max(120.0);
+            let files_height = if self.files_open { (ui.available_height() * 0.35).max(120.0) } else { 34.0 };
             if self.tab == Tab::Layers {
                 egui::TopBottomPanel::bottom("panel_archivos")
                     .exact_height(files_height)
                     .show_inside(ui, |ui| self.files_panel(ui));
             }
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Layers, "CAPAS");
+                ui.selectable_value(&mut self.tab, Tab::Layers, "Capas");
                 ui.selectable_value(&mut self.tab, Tab::Props, "Propiedades");
                 ui.selectable_value(&mut self.tab, Tab::Expressions, "Expresiones");
                 ui.selectable_value(&mut self.tab, Tab::Bones, "Huesos");

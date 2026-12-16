@@ -4,7 +4,6 @@ use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use livevt2d::math::{v2, V2};
 use livevt2d::rig::Preset;
 use livevt2d::model::{Layer, Mask, Role, Side, SHAPES};
-use livevt2d::sim;
 use livevt2d::zone;
 
 /// La mandíbula en este instante.
@@ -242,13 +241,13 @@ impl App {
             Mask::Layer(target) => {
                 for m in self.model.mask_layers(target) {
                     let Some(v) = self.vertices(m) else { continue };
-                    let n = sim::GRID;
-                    let w = n + 1;
+                    let (nx, ny) = self.grid_of(m);
+                    let w = nx + 1;
                     let mut ring: Vec<Pos2> = Vec::new();
-                    ring.extend((0..=n).map(|i| to_screen(v[i])));
-                    ring.extend((1..=n).map(|j| to_screen(v[j * w + n])));
-                    ring.extend((0..n).rev().map(|i| to_screen(v[n * w + i])));
-                    ring.extend((1..n).rev().map(|j| to_screen(v[j * w])));
+                    ring.extend((0..=nx).map(|i| to_screen(v[i])));
+                    ring.extend((1..=ny).map(|j| to_screen(v[j * w + nx])));
+                    ring.extend((0..nx).rev().map(|i| to_screen(v[ny * w + i])));
+                    ring.extend((1..ny).rev().map(|j| to_screen(v[j * w])));
                     dashed_loop(painter, &ring, stroke);
                 }
             }

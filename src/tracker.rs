@@ -59,6 +59,12 @@ pub(crate) struct Tracker {
     /// Ejecutables de [OpenSeeFace, MediaPipe].
     pub(crate) programs: [String; 2],
     pub(crate) camera: u32,
+    /// Resolución y cuadros por segundo que se piden a la cámara.
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) fps: u32,
+    /// Modelo de OpenSeeFace (-1 a 4); -9 = el de fábrica.
+    pub(crate) osf_model: i32,
     pub(crate) mirror: bool,
     /// 0 (inmediato) a 1 (muy suave).
     pub(crate) smoothing: f32,
@@ -106,6 +112,10 @@ impl Tracker {
             source: Source::Off,
             programs: Default::default(),
             camera: 0,
+            width: 640,
+            height: 480,
+            fps: 30,
+            osf_model: -9,
             mirror: true,
             smoothing: 0.4,
             strength: 1.0,
@@ -143,6 +153,10 @@ impl Tracker {
                 Some(("openseeface", v)) => t.programs[0] = v.into(),
                 Some(("mediapipe", v)) => t.programs[1] = v.into(),
                 Some(("camara", v)) => t.camera = v.parse().unwrap_or(0),
+                Some(("ancho", v)) => t.width = v.parse().unwrap_or(640),
+                Some(("alto", v)) => t.height = v.parse().unwrap_or(480),
+                Some(("fps", v)) => t.fps = v.parse().unwrap_or(30),
+                Some(("modelo_osf", v)) => t.osf_model = v.parse().unwrap_or(-9),
                 Some(("espejo", v)) => t.mirror = v == "1",
                 Some(("suavizado", v)) => t.smoothing = v.parse().unwrap_or(0.4),
                 Some(("intensidad", v)) => t.strength = v.parse().unwrap_or(1.0),
@@ -187,11 +201,15 @@ impl Tracker {
 
     pub(crate) fn settings(&self) -> String {
         format!(
-            "fuente={}\nopenseeface={}\nmediapipe={}\ncamara={}\nespejo={}\nsuavizado={}\nintensidad={}\nojos_juntos={}\nventana={}\nextra={}\nlicencia0={}\nlicencia1={}\nbusqueda={}\n",
+            "fuente={}\nopenseeface={}\nmediapipe={}\ncamara={}\nancho={}\nalto={}\nfps={}\nmodelo_osf={}\nespejo={}\nsuavizado={}\nintensidad={}\nojos_juntos={}\nventana={}\nextra={}\nlicencia0={}\nlicencia1={}\nbusqueda={}\n",
             self.source as u8,
             self.programs[0],
             self.programs[1],
             self.camera,
+            self.width,
+            self.height,
+            self.fps,
+            self.osf_model,
             self.mirror as u8,
             self.smoothing,
             self.strength,
@@ -248,7 +266,11 @@ impl Tracker {
         let (camera, port) = (self.camera.to_string(), self.source.port().to_string());
         match self.source {
             Source::OpenSeeFace => {
-                command.args(["-c", &camera, "-i", "127.0.0.1", "-p", &port, "--silent", "1", "-F", "30"]);
+                command.args(["-c", &camera, "-i", "127.0.0.1", "-p", &port, "--silent", "1"]);
+                command.args(["-W", &self.width.to_string(), "-H", &self.height.to_string(), "-F", &self.fps.to_string()]);
+                if self.osf_model != -9 {
+                    command.args(["--model", &self.osf_model.to_string()]);
+                }
                 if self.preview {
                     command.args(["-v", "1"]);
                 }
@@ -256,6 +278,13 @@ impl Tracker {
             }
             _ => {
                 command.args(["--camera", &camera, "--port", &port]);
+                // Solo si se cambió: un ayudante descargado antes de la 0.16 no conoce estas opciones.
+                if (self.width, self.height) != (640, 480) {
+                    command.args(["--width", &self.width.to_string(), "--height", &self.height.to_string()]);
+                }
+                if self.fps != 30 {
+                    command.args(["--fps", &self.fps.to_string()]);
+                }
                 if !self.preview {
                     command.arg("--no-window");
                 }
@@ -593,6 +622,7 @@ impl App {
                 }
             });
             self.camera_picker(ui);
+            self.camera_quality(ui, slot);
             self.download_controls(ui, slot);
             ui.horizontal(|ui| {
                 if self.tracker.child.is_none() {

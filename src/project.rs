@@ -48,7 +48,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t11\n");
+    let mut s = String::from("livevt2d\t12\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -77,6 +77,9 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
             points(&l.jaw_area),
             l.stretch.x.to_string(), l.stretch.y.to_string(),
             (l.chain_phys as u8).to_string(), l.chain_reach.to_string(), (l.is_mask as u8).to_string(),
+            l.grid[0].to_string(), l.grid[1].to_string(),
+            l.tint[0].to_string(), l.tint[1].to_string(), l.tint[2].to_string(),
+            l.colorize.to_string(), l.color[0].to_string(), l.color[1].to_string(), l.color[2].to_string(),
         ];
         s += &f.join("\t");
         s.push('\n');
@@ -175,6 +178,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t9") => 9,
         Some("livevt2d\t10") => 10,
         Some("livevt2d\t11") => 11,
+        Some("livevt2d\t12") => 12,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
@@ -194,7 +198,8 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                     7 => 14,
                     8 => 15,
                     9 | 10 => 17,
-                    _ => 20,
+                    11 => 20,
+                    _ => 29,
                 } =>
             {
                 let mut rest = parse_points(rest)?;
@@ -275,6 +280,13 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                         None => 0.0,
                     },
                     is_mask: extra.get(19) == Some(&"1"),
+                    grid: [byte(extra.get(20)), byte(extra.get(21))],
+                    tint: if extra.len() > 24 { [byte(extra.get(22)), byte(extra.get(23)), byte(extra.get(24))] } else { [255, 255, 255] },
+                    colorize: match extra.get(25) {
+                        Some(c) => num(c)?,
+                        None => 0.0,
+                    },
+                    color: if extra.len() > 28 { [byte(extra.get(26)), byte(extra.get(27)), byte(extra.get(28))] } else { [255, 120, 120] },
                     shapes: match extra.get(13) {
                         Some(t) => parse_shapes(t)?,
                         None => Vec::new(),
@@ -322,4 +334,8 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         }
     }
     Ok((model, sources))
+}
+
+fn byte(s: Option<&&str>) -> u8 {
+    s.and_then(|t| t.parse().ok()).unwrap_or(0)
 }

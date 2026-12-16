@@ -1,6 +1,7 @@
 pub mod keys;
 pub mod math;
 pub mod model;
+pub mod perf;
 pub mod project;
 pub mod rig;
 pub mod scan;
