@@ -48,7 +48,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t12\n");
+    let mut s = String::from("livevt2d\t13\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -96,12 +96,25 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
     for e in &model.expressions {
         s += &format!("expr\t{}\t{}\t{}\n", clean(&e.name), e.key, e.mods);
         poses(&mut s, &e.poses);
+        for (root, k) in &e.variants {
+            s += &format!("variant\t{root}\t{k}\n");
+        }
     }
     if !model.folded.0.is_empty() {
         s += &format!("fold\t{}\n", model.folded.0.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";"));
     }
     s += "turn\n";
     poses(&mut s, &model.turn.poses);
+    if !model.prepared.is_empty() {
+        s += &format!("prep\t{}\n", model.prepared.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";"));
+    }
+    for v in &model.variations {
+        s += &format!("var\t{}\t{}\n", v.root, clean(&v.expr.name));
+        poses(&mut s, &v.expr.poses);
+    }
+    for (root, k) in &model.var_active {
+        s += &format!("varsel\t{root}\t{k}\n");
+    }
     for b in &model.bones {
         let kind = BoneKind::ALL.iter().position(|&k| k == b.kind).unwrap_or(3);
         let ids = b.layers.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";");
@@ -179,11 +192,12 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t10") => 10,
         Some("livevt2d\t11") => 11,
         Some("livevt2d\t12") => 12,
+        Some("livevt2d\t13") => 13,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
     let mut sources = Vec::new();
-    let mut in_turn = false;
+    let mut mode = 0u8; // 0 expresión, 1 giro, 2 variación
     for line in lines {
         let f: Vec<&str> = line.split('\t').collect();
         match f.as_slice() {
@@ -300,7 +314,17 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                 key: num(key)?,
                 mods: num(mods)?,
                 poses: Vec::new(),
+                variants: Vec::new(),
             }),
+            ["variant", root, k] => model.expressions.last_mut().ok_or("variante sin expresión")?.variants.push((num(root)?, num(k)?)),
+            ["prep", ids] => model.prepared = ids.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<_, _>>()?,
+            ["var", root, name] => {
+                mode = 2;
+                let mut v = crate::model::Variation { root: num(root)?, ..Default::default() };
+                v.expr.name = name.to_string();
+                model.variations.push(v);
+            }
+            ["varsel", root, k] => model.var_active.push((num(root)?, num(k)?)),
             ["pose", id, x, y, rot, scale, visible, warp, stretch @ ..] if stretch.len() == 0 || stretch.len() == 2 => {
                 let pose = Pose {
                     pos: v2(num(x)?, num(y)?),
@@ -313,14 +337,14 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                     visible: maybe::<u8>(visible)?.map(|v| v == 1),
                     warp: parse_points(warp)?,
                 };
-                let expression = if in_turn {
-                    &mut model.turn
-                } else {
-                    model.expressions.last_mut().ok_or("pose sin expresión")?
+                let expression = match mode {
+                    1 => &mut model.turn,
+                    2 => &mut model.variations.last_mut().ok_or("pose sin variación")?.expr,
+                    _ => model.expressions.last_mut().ok_or("pose sin expresión")?,
                 };
                 expression.poses.push((num(id)?, pose));
             }
-            ["turn"] => in_turn = true,
+            ["turn"] => mode = 1,
             ["fold", ids] => model.folded.0 = ids.split(';').map(num).collect::<Result<_, _>>()?,
             ["bone", name, kind, jx, jy, tx, ty, ids] => model.bones.push(Bone {
                 name: name.to_string(),

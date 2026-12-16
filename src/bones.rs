@@ -149,10 +149,13 @@ impl App {
             ui.text_edit_singleline(&mut self.model.bones[n].name);
         });
         let kind = &mut self.model.bones[n].kind;
-        egui::ComboBox::from_label("Tipo").selected_text(kind.name()).show_ui(ui, |ui| {
-            for k in BoneKind::ALL {
-                ui.selectable_value(kind, k, k.name());
-            }
+        ui.horizontal(|ui| {
+            ui.label("Tipo");
+            egui::ComboBox::from_id_salt("tipo_de_hueso").selected_text(kind.name()).show_ui(ui, |ui| {
+                for k in BoneKind::ALL {
+                    ui.selectable_value(kind, k, k.name());
+                }
+            });
         });
         if self.model.bones[n].kind == BoneKind::Jaw {
             ui.label("La zona que baja se marca en la capa Cara, con su botón de pluma.");

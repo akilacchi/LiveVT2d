@@ -31,6 +31,7 @@ impl App {
         }
 
         let target = if self.testing { self.active } else { self.editing };
+        let mut expression_blend: Vec<(usize, f32)> = Vec::new();
         let step = ctx.input(|i| i.stable_dt.min(0.1)) / 0.12;
         self.blend.clear();
         let mut moving = false;
@@ -44,9 +45,13 @@ impl App {
             }
             moving |= *w != goal;
             if *w > 0.0 {
-                self.blend.push((n, *w));
+                expression_blend.push((n, *w));
             }
         }
+        // Primero las variaciones: así la visibilidad de una expresión manda sobre la suya.
+        let mut all = self.model.variation_blend(&expression_blend);
+        all.extend(expression_blend);
+        self.blend = all;
         if moving {
             ctx.request_repaint();
         }
@@ -146,6 +151,7 @@ impl App {
             ui.label("Nombre");
             ui.text_edit_singleline(&mut self.model.expressions[index].name);
         });
+        self.expression_variants(ui, index);
         ui.horizontal(|ui| {
             let waiting = self.capturing == Some(index);
             let text = if waiting { "Pulsa una tecla… (Esc)" } else { "Asignar tecla" };

@@ -457,7 +457,7 @@ fn expresiones_se_combinan_y_se_guardan() {
     let brow = m.add("ceja", false);
     let tear = m.add("lágrima", false);
     m.get_mut(tear).unwrap().visible = false;
-    m.expressions.push(Expression { name: "miedo".into(), key: b'1', mods: keys::CTRL, poses: Vec::new() });
+    m.expressions.push(Expression { name: "miedo".into(), key: b'1', mods: keys::CTRL, poses: Vec::new(), variants: Vec::new() });
     let p = m.expressions[0].pose_mut(brow);
     p.pos = v2(0.0, -20.0);
     p.warp = vec![v2(1.0, 2.0); 15];
@@ -834,7 +834,7 @@ fn simetria_al_deformar_y_estirado_guardado() {
     m.get_mut(id).unwrap().stretch = v2(1.5, 0.75);
     let mut pose = Pose::default();
     pose.stretch = v2(2.0, 1.0);
-    m.expressions.push(Expression { name: "ancha".into(), key: 0, mods: 0, poses: vec![(id, pose)] });
+    m.expressions.push(Expression { name: "ancha".into(), key: 0, mods: 0, poses: vec![(id, pose)], variants: Vec::new() });
     let text = project::save(&m, &[]);
     let loaded = project::load(&text).unwrap().0;
     assert_eq!(loaded.layers[0].stretch, v2(1.5, 0.75));
@@ -987,4 +987,51 @@ fn malla_tinte_y_medidas() {
     let mut sampler = perf::Sampler::default();
     let u = sampler.update();
     assert!(u.memory_mb >= 0.0);
+}
+
+#[test]
+fn variaciones_mezcla_y_proyecto() {
+    use livevt2d::model::VAR0;
+    let mut m = Model::default();
+    let eye = m.add("Ojo", true);
+    let a = m.add("Párpado", false);
+    m.prepare_variations(eye);
+    m.prepare_variations(eye);
+    assert_eq!(m.prepared, vec![eye]);
+    let half = m.add_variation(eye, "Entreabierto", None);
+    let shut = m.add_variation(eye, "Cerrado", None);
+    m.variations[half].expr.pose_mut(a).pos = v2(0.0, 4.0);
+    m.variations[shut].expr.pose_mut(a).pos = v2(0.0, 10.0);
+    m.variations[shut].expr.pose_mut(a).visible = Some(false);
+    // Sin variación activa no cambia nada.
+    assert!(m.variation_blend(&[]).is_empty());
+    m.set_active_variation(eye, Some(half));
+    let blend = m.variation_blend(&[]);
+    assert_eq!(blend, vec![(VAR0 + half, 1.0)]);
+    assert_eq!(m.pose_of(a, &blend).pos, v2(0.0, 4.0));
+    // Una expresión que elige otra variación la mezcla en proporción a su peso.
+    m.expressions.push(Expression { name: "dormir".into(), variants: vec![(eye, shut)], ..Expression::default() });
+    let mixed = m.variation_blend(&[(0, 0.5)]);
+    assert_eq!(mixed, vec![(VAR0 + half, 0.5), (VAR0 + shut, 0.5)]);
+    let pose = m.pose_of(a, &mixed);
+    assert!((pose.pos.y - 7.0).abs() < 1e-4);
+    let full = m.variation_blend(&[(0, 1.0)]);
+    assert_eq!(full, vec![(VAR0 + shut, 1.0)]);
+    assert!(!m.visible_in(a, &full));
+    // Guardar y cargar.
+    let (m2, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!(m2.prepared, vec![eye]);
+    assert_eq!(m2.variations.len(), 2);
+    assert_eq!(m2.variations[shut].expr.name, "Cerrado");
+    assert_eq!(m2.var_active, vec![(eye, half)]);
+    assert_eq!(m2.expressions[0].variants, vec![(eye, shut)]);
+    assert_eq!(m2.variations[half].expr.pose(a).unwrap().pos, v2(0.0, 4.0));
+    // Borrar una variación reajusta los índices.
+    let mut m3 = m2.clone();
+    m3.remove_variation(half);
+    assert_eq!(m3.variations.len(), 1);
+    assert!(m3.var_active.is_empty());
+    assert_eq!(m3.expressions[0].variants, vec![(eye, 0)]);
+    m3.unprepare_variations(eye);
+    assert!(m3.prepared.is_empty() && m3.variations.is_empty());
 }

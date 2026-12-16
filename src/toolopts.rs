@@ -405,12 +405,15 @@ impl App {
         let current = list.iter().position(|e| e.1 == id && e.2 == shape);
         let mut chosen = None;
         let text = current.map_or_else(|| "—".to_string(), |n| list[n].0.clone());
-        egui::ComboBox::from_label("Estado").selected_text(text).show_ui(ui, |ui| {
-            for (n, entry) in list.iter().enumerate() {
-                if ui.selectable_label(current == Some(n), &entry.0).clicked() {
-                    chosen = Some(n);
+        ui.horizontal(|ui| {
+            ui.label("Estado");
+            egui::ComboBox::from_id_salt("estado_de_capa").selected_text(text).show_ui(ui, |ui| {
+                for (n, entry) in list.iter().enumerate() {
+                    if ui.selectable_label(current == Some(n), &entry.0).clicked() {
+                        chosen = Some(n);
+                    }
                 }
-            }
+            });
         });
         if let Some(n) = chosen {
             let (_, target, shape) = list[n];

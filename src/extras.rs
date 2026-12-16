@@ -350,11 +350,14 @@ impl App {
                     .and_then(|i| names.iter().find(|n| n.0 == i))
                     .map(|n| n.1.clone())
                     .unwrap_or_else(|| "El de la capa".into());
-                egui::ComboBox::from_label("Dibujo").selected_text(text).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut shape.image, None, "El de la capa");
-                    for (i, n) in &names {
-                        ui.selectable_value(&mut shape.image, Some(*i), n.as_str());
-                    }
+                ui.horizontal(|ui| {
+                    ui.label("Dibujo");
+                    egui::ComboBox::from_id_salt("dibujo_de_forma").selected_text(text).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut shape.image, None, "El de la capa");
+                        for (i, n) in &names {
+                            ui.selectable_value(&mut shape.image, Some(*i), n.as_str());
+                        }
+                    });
                 });
                 let mut remove = false;
                 ui.horizontal(|ui| {

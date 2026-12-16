@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.16.1
+# LiveVT2d — versión 0.17.0
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,15 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.17.0
+- Pestaña **Variaciones**: clic derecho sobre una capa o grupo > «Preparar para variaciones».
+  En la pestaña eliges el elemento, creas variaciones con nombre (+ Nueva variación copia la que ves),
+  las editas con Seleccionar/Deformar o con las propiedades rápidas, y con el ojo de la lista ocultas
+  las capas que no sirvan en esa variación. «Base» muestra el elemento sin cambios.
+- Expresiones: cada elemento preparado tiene un menú para elegir qué variación usa esa expresión.
+- Propiedades: Nombre, Grupo, Unida a e imágenes en una rejilla alineada; «Estado», «Dibujo» y «Tipo»
+  con su etiqueta a la izquierda.
 
 ## Novedades de la 0.16.1 y 0.16.0
 - 0.16.1: si el ayudante MediaPipe instalado es antiguo y no admite resolución, se reinicia solo sin ella.

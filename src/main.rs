@@ -16,6 +16,7 @@ mod expressions;
 mod extras;
 mod input;
 mod turn;
+mod variations;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {

@@ -3,7 +3,7 @@ use crate::app::{App, Tab};
 use crate::input;
 use eframe::egui;
 use livevt2d::math::{v2, V2};
-use livevt2d::model::{Expression, Pose};
+use livevt2d::model::{Expression, Pose, VAR0};
 use livevt2d::rig::LIVE;
 
 /// Destino de edición que representa la vista 3/4.
@@ -88,7 +88,10 @@ impl App {
 
     /// Lo que están editando Seleccionar y Deformar en vez de la capa base.
     pub(crate) fn editing_target(&self) -> Option<usize> {
-        self.editing_expression().or((!self.testing && self.view == 1).then_some(TURN_EDIT))
+        self.editing_variation()
+            .map(|k| VAR0 + k)
+            .or(self.editing_expression())
+            .or((!self.testing && self.view == 1).then_some(TURN_EDIT))
     }
 
     /// Los cambios guardados de una capa en ese destino.
@@ -96,10 +99,16 @@ impl App {
         if target == TURN_EDIT {
             return self.model.turn_pose(id, self.face_width());
         }
+        if target >= VAR0 {
+            return self.model.variations.get(target - VAR0).and_then(|v| v.expr.pose(id).cloned()).unwrap_or_default();
+        }
         self.model.expressions[target].pose(id).cloned().unwrap_or_default()
     }
 
     pub(crate) fn target_pose_mut(&mut self, target: usize, id: u32) -> &mut Pose {
+        if target >= VAR0 && target != TURN_EDIT {
+            return self.model.variations[target - VAR0].expr.pose_mut(id);
+        }
         if target != TURN_EDIT {
             return self.model.expressions[target].pose_mut(id);
         }

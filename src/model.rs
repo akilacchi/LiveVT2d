@@ -448,6 +448,8 @@ pub struct Expression {
     pub key: u8,
     pub mods: u8,
     pub poses: Vec<(u32, Pose)>,
+    /// Variación que usa para cada capa o grupo preparado: (raíz, índice en `Model::variations`).
+    pub variants: Vec<(u32, usize)>,
 }
 
 impl Expression {
@@ -470,6 +472,18 @@ impl Expression {
 /// Expresiones activas: (índice, peso de 0 a 1).
 pub type Blend = [(usize, f32)];
 
+/// Las variaciones se mezclan con las expresiones usando índices a partir de aquí.
+pub const VAR0: usize = usize::MAX / 2;
+
+/// Una versión con nombre de una capa o grupo: posiciones, escala, visibilidad...
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Variation {
+    /// Capa o grupo preparado al que pertenece.
+    pub root: u32,
+    /// Su nombre y sus cambios (la tecla no se usa).
+    pub expr: Expression,
+}
+
 /// Grupos plegados en la lista de capas. No cuenta como cambio del modelo.
 #[derive(Clone, Debug, Default)]
 pub struct Folded(pub Vec<u32>);
@@ -488,6 +502,11 @@ pub struct Model {
     /// Ajustes de la vista 3/4 hechos por el usuario.
     pub turn: Expression,
     pub bones: Vec<Bone>,
+    /// Capas o grupos preparados para variaciones.
+    pub prepared: Vec<u32>,
+    pub variations: Vec<Variation>,
+    /// Variación mostrada de cada raíz: (raíz, índice).
+    pub var_active: Vec<(u32, usize)>,
     pub live: Transient,
     pub folded: Folded,
     pub next_id: u32,
@@ -550,6 +569,85 @@ impl Model {
         id
     }
 
+    // ---------- variaciones ----------
+
+    pub fn prepare_variations(&mut self, root: u32) {
+        if self.get(root).is_some() && !self.prepared.contains(&root) {
+            self.prepared.push(root);
+        }
+    }
+
+    /// Quita la preparación y todas las variaciones de esa raíz.
+    pub fn unprepare_variations(&mut self, root: u32) {
+        while let Some(k) = self.variations.iter().position(|v| v.root == root) {
+            self.remove_variation(k);
+        }
+        self.prepared.retain(|&r| r != root);
+        self.var_active.retain(|a| a.0 != root);
+    }
+
+    /// Índices de las variaciones de una raíz.
+    pub fn variations_of(&self, root: u32) -> Vec<usize> {
+        (0..self.variations.len()).filter(|&k| self.variations[k].root == root).collect()
+    }
+
+    pub fn active_variation(&self, root: u32) -> Option<usize> {
+        self.var_active.iter().find(|a| a.0 == root).map(|a| a.1)
+    }
+
+    pub fn set_active_variation(&mut self, root: u32, k: Option<usize>) {
+        self.var_active.retain(|a| a.0 != root);
+        if let Some(k) = k.filter(|&k| self.variations.get(k).is_some_and(|v| v.root == root)) {
+            self.var_active.push((root, k));
+        }
+    }
+
+    /// Crea una variación nueva, copia de `from` si se indica; devuelve su índice.
+    pub fn add_variation(&mut self, root: u32, name: &str, from: Option<usize>) -> usize {
+        let mut expr = from.and_then(|k| self.variations.get(k)).map(|v| v.expr.clone()).unwrap_or_default();
+        expr.name = name.to_string();
+        (expr.key, expr.mods) = (0, 0);
+        self.variations.push(Variation { root, expr });
+        self.variations.len() - 1
+    }
+
+    pub fn remove_variation(&mut self, k: usize) {
+        if k >= self.variations.len() {
+            return;
+        }
+        self.variations.remove(k);
+        let shift = |i: usize| if i > k { Some(i - 1) } else if i == k { None } else { Some(i) };
+        self.var_active = self.var_active.iter().filter_map(|&(r, i)| Some((r, shift(i)?))).collect();
+        for e in &mut self.expressions {
+            e.variants = e.variants.iter().filter_map(|&(r, i)| Some((r, shift(i)?))).collect();
+        }
+    }
+
+    /// Variaciones que se aplican ahora: la activa de cada raíz, salvo donde una
+    /// expresión activa elige otra (en proporción a su peso).
+    pub fn variation_blend(&self, expressions: &Blend) -> Vec<(usize, f32)> {
+        let mut out = Vec::new();
+        for &root in &self.prepared {
+            let mut keep = 1.0_f32;
+            let mut chosen = Vec::new();
+            for &(e, w) in expressions {
+                if e >= self.expressions.len() || w <= 0.0 {
+                    continue;
+                }
+                let pick = self.expressions[e].variants.iter().find(|v| v.0 == root).map(|v| v.1);
+                if let Some(k) = pick.filter(|&k| self.variations.get(k).is_some_and(|v| v.root == root)) {
+                    chosen.push((VAR0 + k, w));
+                    keep *= 1.0 - w.min(1.0);
+                }
+            }
+            if let Some(a) = self.active_variation(root).filter(|_| keep > 0.0) {
+                out.push((VAR0 + a, keep));
+            }
+            out.extend(chosen);
+        }
+        out
+    }
+
     fn driver(l: &Layer) -> Option<u32> {
         l.parent.or(l.group)
     }
@@ -558,7 +656,13 @@ impl Model {
     pub fn pose_of(&self, id: u32, blend: &Blend) -> Pose {
         let mut out = Pose::default();
         for &(e, w) in blend {
-            let source = if e == LIVE { Some(&self.live.0) } else { self.expressions.get(e) };
+            let source = if e == LIVE {
+                Some(&self.live.0)
+            } else if e >= VAR0 {
+                self.variations.get(e - VAR0).map(|v| &v.expr)
+            } else {
+                self.expressions.get(e)
+            };
             let Some(p) = source.and_then(|x| x.pose(id)) else { continue };
             out.pos = out.pos + p.pos * w;
             out.rot += p.rot * w;

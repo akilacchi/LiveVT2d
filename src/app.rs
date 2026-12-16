@@ -28,6 +28,7 @@ pub(crate) enum Tool {
 pub(crate) enum Tab {
     Layers,
     Props,
+    Variations,
     Expressions,
     Bones,
 }
@@ -148,6 +149,9 @@ pub struct App {
     pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
     pub(crate) chain_live: HashMap<u32, Vec<V2>>,
     pub(crate) files_open: bool,
+    /// Elemento y variación elegidos en la pestaña Variaciones.
+    pub(crate) var_root: Option<u32>,
+    pub(crate) var_edit: Option<usize>,
     /// Visor de rendimiento de la parte inferior.
     pub(crate) show_perf: bool,
     perf: livevt2d::perf::Sampler,
@@ -440,6 +444,8 @@ impl App {
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
             files_open: true,
+            var_root: None,
+            var_edit: None,
             show_perf: false,
             perf: Default::default(),
             frame_ms: 0.0,
@@ -1101,6 +1107,7 @@ impl App {
             self.rotate_menu(ui);
         }
         ui.menu_button("Parte del cuerpo", |ui| self.role_menu(ui));
+        if ui.button("Preparar para variaciones").clicked() { ui.close_menu(); self.prepare_selection_for_variations(); }
         self.split_menu(ui);
         if ui.button("Ocultar / mostrar  (H)").clicked() { ui.close_menu(); self.toggle_hidden(); }
         if ui.button("Renombrar  (F2)").clicked() { ui.close_menu(); self.start_rename(); }
@@ -1711,10 +1718,6 @@ impl App {
         let (mut parent, mut group) = (l.parent, l.group);
         let bounds = self.image_rect(id);
 
-        ui.horizontal(|ui| {
-            ui.label("Nombre");
-            ui.text_edit_singleline(&mut l.name);
-        });
         // Primero el grupo, que es lo más habitual; los grupos anidados salen como submenús.
         let nodes: Vec<Entry> = self
             .model
@@ -1723,9 +1726,14 @@ impl App {
             .filter(|o| !self.model.depends_on(o.id, id))
             .map(|o| (o.id, o.name.clone(), o.is_group, o.group))
             .collect();
-        ui.horizontal(|ui| {
+        // Una rejilla de dos columnas: las etiquetas a la izquierda y todos los menús alineados.
+        let field = (ui.available_width() - 100.0).max(120.0);
+        egui::Grid::new("datos_de_la_capa").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+            ui.label("Nombre");
+            ui.add(egui::TextEdit::singleline(&mut l.name).desired_width(field));
+            ui.end_row();
             ui.label("Grupo");
-            egui::ComboBox::from_id_salt("grupo_de_la_capa").selected_text(path_label(&nodes, group)).width(200.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("grupo_de_la_capa").selected_text(path_label(&nodes, group)).width(field).show_ui(ui, |ui| {
                 if ui.selectable_label(group.is_none(), "Ninguna").clicked() {
                     group = None;
                     ui.close_menu();
@@ -1733,10 +1741,9 @@ impl App {
                 ui.separator();
                 pick_node(ui, &nodes, None, &mut group, false);
             });
-        });
-        ui.horizontal(|ui| {
+            ui.end_row();
             ui.label("Unida a");
-            egui::ComboBox::from_id_salt("unida_a").selected_text(label_of(parent)).width(200.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("unida_a").selected_text(label_of(parent)).width(field).show_ui(ui, |ui| {
                 if ui.selectable_label(parent.is_none(), "Ninguna").clicked() {
                     parent = None;
                     ui.close_menu();
@@ -1744,18 +1751,21 @@ impl App {
                 ui.separator();
                 pick_node(ui, &nodes, None, &mut parent, true);
             });
-        });
-        if !l.is_group {
-            for (v, title) in ["Imagen de frente", "Imagen 3/4"].iter().enumerate() {
-                let text = l.images[v].and_then(|i| names.get(i).cloned()).unwrap_or_else(|| "Ninguna".into());
-                egui::ComboBox::from_label(*title).selected_text(text).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut l.images[v], None, "Ninguna");
-                    for (i, n) in names.iter().enumerate() {
-                        ui.selectable_value(&mut l.images[v], Some(i), n.as_str());
-                    }
-                });
+            ui.end_row();
+            if !l.is_group {
+                for (v, title) in ["Imagen de frente", "Imagen 3/4"].iter().enumerate() {
+                    ui.label(*title);
+                    let text = l.images[v].and_then(|i| names.get(i).cloned()).unwrap_or_else(|| "Ninguna".into());
+                    egui::ComboBox::from_id_salt(("imagen_de_la_capa", v)).selected_text(text).width(field).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut l.images[v], None, "Ninguna");
+                        for (i, n) in names.iter().enumerate() {
+                            ui.selectable_value(&mut l.images[v], Some(i), n.as_str());
+                        }
+                    });
+                    ui.end_row();
+                }
             }
-        }
+        });
         ui.separator();
         let (mut role, mut side) = (l.role, l.side);
         ui.label("Parte del cuerpo:");
@@ -2491,6 +2501,9 @@ impl App {
         }
         if self.shape_edit().is_some() {
             return Some(("Editando una forma de boca: deforma la rejilla o cambia el dibujo en Propiedades · Esc termina", true));
+        }
+        if self.editing_variation().is_some() {
+            return Some(("Editando una variación: mueve, rota, escala o deforma capas; el ojo de la lista oculta capas en ella", true));
         }
         if self.editing_expression().is_some() {
             return Some(("Editando una expresión: mueve, rota, escala o deforma capas · Esc termina", true));
@@ -3526,6 +3539,7 @@ impl eframe::App for App {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.tab, Tab::Layers, "Capas");
                 ui.selectable_value(&mut self.tab, Tab::Props, "Propiedades");
+                ui.selectable_value(&mut self.tab, Tab::Variations, "Variaciones");
                 ui.selectable_value(&mut self.tab, Tab::Expressions, "Expresiones");
                 ui.selectable_value(&mut self.tab, Tab::Bones, "Huesos");
             });
@@ -3538,6 +3552,9 @@ impl eframe::App for App {
                 }
                 Tab::Bones => {
                     egui::ScrollArea::vertical().id_salt("huesos").show(ui, |ui| self.bones_tab(ui));
+                }
+                Tab::Variations => {
+                    egui::ScrollArea::vertical().id_salt("variaciones").show(ui, |ui| self.variations_tab(ui));
                 }
                 Tab::Expressions => {
                     egui::ScrollArea::vertical().id_salt("expresiones").show(ui, |ui| self.expressions_tab(ui));

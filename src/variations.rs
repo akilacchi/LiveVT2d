@@ -1,0 +1,221 @@
+//! Pestaña de variaciones: versiones con nombre de una capa o grupo
+//! (un ojo a medio cerrar, una boca en «o»...) para usar en expresiones y rastreo.
+use crate::app::{App, Tab};
+use eframe::egui;
+use livevt2d::model::VAR0;
+
+impl App {
+    /// Variación que se está editando (solo con la pestaña abierta y fuera de la prueba).
+    pub(crate) fn editing_variation(&self) -> Option<usize> {
+        self.var_edit.filter(|&k| !self.testing && self.tab == Tab::Variations && k < self.model.variations.len())
+    }
+
+    /// Clic derecho > «Preparar para variaciones».
+    pub(crate) fn prepare_selection_for_variations(&mut self) {
+        let roots = self.selection_roots();
+        for &id in &roots {
+            self.model.prepare_variations(id);
+        }
+        if let Some(&first) = roots.first() {
+            self.var_root = Some(first);
+            self.var_edit = None;
+            self.tab = Tab::Variations;
+            self.status = "Preparada para variaciones: crea una con «+ Nueva variación».".into();
+        }
+    }
+
+    fn select_variation(&mut self, root: u32, k: Option<usize>) {
+        self.var_root = Some(root);
+        self.var_edit = k;
+        self.model.set_active_variation(root, k);
+        self.cancel_pen();
+    }
+
+    pub(crate) fn variations_tab(&mut self, ui: &mut egui::Ui) {
+        let alive: Vec<u32> = self.model.prepared.iter().copied().filter(|&r| self.model.get(r).is_some()).collect();
+        self.model.prepared = alive;
+        if self.model.prepared.is_empty() {
+            ui.label("Haz clic derecho sobre una capa o un grupo (en Capas o en el lienzo) y elige «Preparar para variaciones».");
+            return;
+        }
+        if !self.var_root.is_some_and(|r| self.model.prepared.contains(&r)) {
+            self.var_root = self.model.prepared.first().copied();
+        }
+        let Some(root) = self.var_root else { return };
+        let name_of = |m: &livevt2d::model::Model, id: u32| m.get(id).map(|l| l.name.clone()).unwrap_or_default();
+
+        ui.horizontal(|ui| {
+            ui.label("Elemento");
+            let text = name_of(&self.model, root);
+            let mut chosen = None;
+            egui::ComboBox::from_id_salt("var_raiz").selected_text(text).width(170.0).show_ui(ui, |ui| {
+                for &r in &self.model.prepared {
+                    if ui.selectable_label(r == root, name_of(&self.model, r)).clicked() {
+                        chosen = Some(r);
+                    }
+                }
+            });
+            if let Some(r) = chosen {
+                self.select_variation(r, self.model.active_variation(r));
+            }
+            if ui.button("Quitar").on_hover_text("Deja de preparar este elemento y borra sus variaciones").clicked() {
+                self.model.unprepare_variations(root);
+                self.var_edit = None;
+            }
+        });
+        ui.separator();
+
+        // Variaciones del elemento.
+        ui.strong("Variaciones");
+        let list = self.model.variations_of(root);
+        let active = self.model.active_variation(root);
+        if ui.selectable_label(active.is_none(), "Base (sin cambios)").clicked() {
+            self.select_variation(root, None);
+        }
+        for &k in &list {
+            let label = self.model.variations[k].expr.name.clone();
+            if ui.selectable_label(active == Some(k), label).clicked() {
+                self.select_variation(root, Some(k));
+            }
+        }
+        ui.horizontal(|ui| {
+            if ui.button("+ Nueva variación").on_hover_text("Copia la que estás viendo y la deja lista para editar").clicked() {
+                let name = format!("Variación {}", list.len() + 1);
+                let k = self.model.add_variation(root, &name, active);
+                self.select_variation(root, Some(k));
+            }
+            if let Some(k) = active {
+                if ui.button("Borrar").clicked() {
+                    self.model.remove_variation(k);
+                    self.var_edit = None;
+                }
+            }
+        });
+        let Some(k) = active.filter(|&k| k < self.model.variations.len()) else {
+            ui.label("Elige o crea una variación para editarla. Lo que muevas, escales, deformes o ocultes se guarda en ella.");
+            self.variation_layers(ui, root, None);
+            return;
+        };
+        ui.horizontal(|ui| {
+            ui.label("Nombre");
+            ui.text_edit_singleline(&mut self.model.variations[k].expr.name);
+        });
+        ui.label("Editando: usa Seleccionar y Deformar en el lienzo, o los valores de abajo.");
+        ui.separator();
+        self.variation_layers(ui, root, Some(k));
+        ui.separator();
+        self.variation_quick_props(ui, k);
+    }
+
+    /// Capas del elemento con su ojo: oculta las que no sirven en esta variación.
+    fn variation_layers(&mut self, ui: &mut egui::Ui, root: u32, editing: Option<usize>) {
+        ui.strong("Capas incluidas");
+        let rows: Vec<(u32, usize)> = self.model.tree().into_iter().filter(|&(id, _)| self.model.depends_on(id, root)).collect();
+        let base = rows.iter().find(|r| r.0 == root).map_or(0, |r| r.1);
+        egui::ScrollArea::vertical().id_salt("var_capas").max_height(170.0).show(ui, |ui| {
+            for (id, depth) in rows {
+                let Some(l) = self.model.get(id) else { continue };
+                let (name, own, is_group) = (l.name.clone(), l.visible, l.is_group);
+                let seen = self.model.visible_in(id, &self.blend);
+                ui.horizontal(|ui| {
+                    ui.add_space(depth.saturating_sub(base) as f32 * 14.0);
+                    let eye = if seen { "👁" } else { "—" };
+                    if ui.small_button(eye).on_hover_text("Mostrar u ocultar en esta variación").clicked() {
+                        match editing {
+                            Some(k) => {
+                                let pose = self.target_pose_mut(VAR0 + k, id);
+                                pose.visible = Some(!pose.visible.unwrap_or(own));
+                            }
+                            None => {
+                                if let Some(l) = self.model.get_mut(id) {
+                                    l.visible = !l.visible;
+                                }
+                            }
+                        }
+                    }
+                    let text = if is_group { format!("▸ {name}") } else { name };
+                    if ui.selectable_label(self.selection == vec![id], text).clicked() {
+                        self.selection = vec![id];
+                    }
+                });
+            }
+        });
+    }
+
+    /// Valores de la capa elegida, como una versión corta de Propiedades.
+    fn variation_quick_props(&mut self, ui: &mut egui::Ui, k: usize) {
+        ui.strong("Propiedades rápidas");
+        let Some(id) = self.selected().filter(|&id| self.model.depends_on(id, self.model.variations[k].root)) else {
+            ui.label("Elige una capa de la lista para ajustarla aquí.");
+            return;
+        };
+        let pose = self.target_pose_mut(VAR0 + k, id);
+        egui::Grid::new("var_props").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+            ui.label("Mover");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut pose.pos.x).speed(0.5).prefix("x "));
+                ui.add(egui::DragValue::new(&mut pose.pos.y).speed(0.5).prefix("y "));
+            });
+            ui.end_row();
+            ui.label("Girar (°)");
+            let mut degrees = pose.rot.to_degrees();
+            if ui.add(egui::DragValue::new(&mut degrees).speed(0.5)).changed() {
+                pose.rot = degrees.to_radians();
+            }
+            ui.end_row();
+            ui.label("Escala");
+            ui.add(egui::DragValue::new(&mut pose.scale).speed(0.01).range(0.05..=10.0));
+            ui.end_row();
+            ui.label("Estirar");
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut pose.stretch.x).speed(0.01).range(0.05..=10.0).prefix("↔ "));
+                ui.add(egui::DragValue::new(&mut pose.stretch.y).speed(0.01).range(0.05..=10.0).prefix("↕ "));
+            });
+            ui.end_row();
+        });
+        if ui.button("Quitar los cambios de esta capa").clicked() {
+            self.model.variations[k].expr.poses.retain(|p| p.0 != id);
+        }
+    }
+
+    /// En una expresión: qué variación usa cada elemento preparado.
+    pub(crate) fn expression_variants(&mut self, ui: &mut egui::Ui, index: usize) {
+        let prepared: Vec<u32> = self.model.prepared.iter().copied().filter(|&r| self.model.get(r).is_some()).collect();
+        if prepared.is_empty() {
+            return;
+        }
+        ui.separator();
+        ui.strong("Variaciones que usa");
+        egui::Grid::new("expr_variaciones").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+            for root in prepared {
+                let name = self.model.get(root).map(|l| l.name.clone()).unwrap_or_default();
+                let list = self.model.variations_of(root);
+                let current = self.model.expressions[index].variants.iter().find(|v| v.0 == root).map(|v| v.1);
+                let text = match current.and_then(|k| self.model.variations.get(k)) {
+                    Some(v) => v.expr.name.clone(),
+                    None => "La que esté activa".to_string(),
+                };
+                ui.label(name);
+                let mut pick: Option<Option<usize>> = None;
+                egui::ComboBox::from_id_salt(("expr_var", root)).selected_text(text).width(160.0).show_ui(ui, |ui| {
+                    if ui.selectable_label(current.is_none(), "La que esté activa").clicked() {
+                        pick = Some(None);
+                    }
+                    for k in list {
+                        if ui.selectable_label(current == Some(k), self.model.variations[k].expr.name.as_str()).clicked() {
+                            pick = Some(Some(k));
+                        }
+                    }
+                });
+                if let Some(p) = pick {
+                    let variants = &mut self.model.expressions[index].variants;
+                    variants.retain(|v| v.0 != root);
+                    if let Some(k) = p {
+                        variants.push((root, k));
+                    }
+                }
+                ui.end_row();
+            }
+        });
+    }
+}
