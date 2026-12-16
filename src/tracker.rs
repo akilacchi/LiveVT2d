@@ -7,6 +7,7 @@ use eframe::egui::{self, Color32};
 use livevt2d::math::{v2, V2, Xf};
 use livevt2d::model::{Role, Side};
 use livevt2d::rig::{BoneKind, Preset};
+use livevt2d::sim;
 use livevt2d::tracking::{self, Calibration, Controls, Outline, Sample};
 use std::net::UdpSocket;
 use std::path::PathBuf;
@@ -433,6 +434,29 @@ impl App {
         }
     }
 
+    /// Lo que se ha movido, por sus físicas o su cadena, el punto de la capa de pelo
+    /// donde está unido un accesorio: el accesorio acompaña ese vaivén.
+    pub(crate) fn host_sway(&self, id: u32) -> Option<V2> {
+        let host = self.model.host_of(id)?;
+        let (l, h) = (self.model.get(id)?, self.model.get(host)?);
+        let hw = self.world(host);
+        let q = hw.inverse(self.world(id).apply(l.pivot));
+        let mut moved = q;
+        if let (Some(ph), Some(live)) = (&h.physics, self.live.get(&host)) {
+            if live.len() == ph.points.len() {
+                moved = sim::hang(moved, &ph.ropes(), live);
+            }
+        }
+        if let Some(live) = self.chain_live.get(&host) {
+            if live.len() == h.rest.len() && live.len() >= 2 {
+                let reach = if h.chain_reach > 0.0 { h.chain_reach } else { f32::MAX };
+                moved = moved + (sim::skin(moved, &h.rest, live) - moved) * sim::chain_influence(moved, &h.rest, reach);
+            }
+        }
+        let delta = hw.apply(moved) - hw.apply(q);
+        (delta.len() > 1e-4).then_some(delta)
+    }
+
     /// Cabeceo: las partes suben o bajan según su profundidad.
     pub(crate) fn apply_nod(&self, id: u32, verts: &mut [V2]) {
         let Some(c) = self.live_face else { return };
@@ -470,8 +494,9 @@ impl App {
                 BoneKind::Free => 0.8,
                 _ => continue,
             };
-            if value != 0.0 && self.model.bone_moves(bone, id) {
-                let angle = value * limit;
+            let weight = self.model.bone_weight(bone, id);
+            if value != 0.0 && weight > 0.0 {
+                let angle = value * limit * weight;
                 let turn = Xf { t: bone.joint - bone.joint.rot(angle), rot: angle, ..Xf::ID };
                 world = turn.then_inner(&world);
             }

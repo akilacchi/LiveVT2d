@@ -39,6 +39,8 @@ pub(crate) enum Drag {
     /// Tirador (0..8) que se está arrastrando.
     Scale(usize),
     Rotate { center: V2, angle: f32, start: f32 },
+    /// Giro de un grupo o de varias capas alrededor de un punto común.
+    RotateMany { center: V2, angle: f32 },
     Point(usize),
     PhysAnchor(usize),
     PhysTip(usize),
@@ -142,8 +144,11 @@ pub struct App {
     pub(crate) pan: Vec2,
     pub(crate) drag: Drag,
     pub(crate) ropes: HashMap<u32, Vec<sim::Rope>>,
+    /// Cadenas con física: movimiento y pose actual (coordenadas de la imagen).
+    pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
+    pub(crate) chain_live: HashMap<u32, Vec<V2>>,
     /// Cuerdas simuladas de cada capa con físicas.
-    live: HashMap<u32, Vec<[V2; 3]>>,
+    pub(crate) live: HashMap<u32, Vec<[V2; 3]>>,
     /// Modo de prueba de animación.
     pub(crate) testing: bool,
     mic: Option<audio::Mic>,
@@ -189,13 +194,19 @@ pub struct App {
 }
 
 /// Secciones de partes del cuerpo: (título, partes con lado, partes únicas).
-const PARTS: [(&str, &[Role], &[Role]); 6] = [
+const PARTS: [(&str, &[Role], &[Role]); 8] = [
     ("Ojos", &[], &Role::EYE),
     ("Cejas", &[Role::Brow], &[]),
     ("Boca", &[], &[Role::MouthClosed, Role::MouthOpen, Role::TeethTop, Role::TeethBottom, Role::Tongue]),
     ("Cara", &[Role::Ear], &[Role::Face, Role::FaceStill, Role::Nose]),
-    ("Pelo", &[], &[Role::HairFront, Role::HairBack]),
+    (
+        "Pelo",
+        &[Role::HairSideBangs, Role::HairPonytail],
+        &[Role::HairFront, Role::HairBack, Role::HairBangs, Role::HairShine, Role::HairAhoge, Role::HairAsym],
+    ),
+    ("Pelo corto (secciones)", &[Role::HairSides], &[Role::HairTop, Role::HairBack]),
     ("Cuerpo", &[Role::Arm, Role::Hand], &[Role::Neck, Role::Torso, Role::Chest]),
+    ("Accesorios", &[Role::AccEar], &[Role::AccHead, Role::AccFace, Role::AccNeck, Role::AccBody]),
 ];
 
 const FOLD_WIDTH: f32 = 14.0;
@@ -225,6 +236,56 @@ fn eye_button(ui: &mut egui::Ui, id: u32, visible: bool, c: Pos2) -> egui::Respo
         painter.line_segment([c + Vec2::new(-7.0, 0.0), c + Vec2::new(7.0, 0.0)], Stroke::new(1.5, Color32::from_gray(110)));
     }
     response
+}
+
+/// Capa o grupo de la lista de uniones: (id, nombre, es grupo, grupo que lo contiene).
+pub(crate) type Entry = (u32, String, bool, Option<u32>);
+
+/// Texto de un grupo con todos los que lo contienen: «Cabeza › Cara › Ojos».
+pub(crate) fn path_label(nodes: &[Entry], id: Option<u32>) -> String {
+    let mut names = Vec::new();
+    let mut cur = id;
+    while let Some(i) = cur {
+        let Some(n) = nodes.iter().find(|n| n.0 == i) else { break };
+        names.push(n.1.clone());
+        cur = n.3;
+        if names.len() > nodes.len() {
+            break;
+        }
+    }
+    if names.is_empty() {
+        return "Ninguna".into();
+    }
+    names.reverse();
+    names.join(" › ")
+}
+
+/// Elige una capa o un grupo en un menú anidado: cada grupo con contenido es un
+/// submenú. Con `layers` en falso solo se ofrecen los grupos.
+pub(crate) fn pick_node(ui: &mut egui::Ui, nodes: &[Entry], inside: Option<u32>, value: &mut Option<u32>, layers: bool) {
+    for n in nodes.iter().filter(|n| n.3 == inside) {
+        if !n.2 {
+            if layers && ui.selectable_label(*value == Some(n.0), n.1.as_str()).clicked() {
+                *value = Some(n.0);
+                ui.close_menu();
+            }
+            continue;
+        }
+        let has_content = nodes.iter().any(|c| c.3 == Some(n.0) && (layers || c.2));
+        if has_content {
+            ui.menu_button(n.1.as_str(), |ui| {
+                if ui.selectable_label(*value == Some(n.0), format!("{} (este grupo)", n.1)).clicked() {
+                    *value = Some(n.0);
+                    ui.close_menu();
+                }
+                ui.separator();
+                pick_node(ui, nodes, Some(n.0), value, layers);
+            });
+        } else if ui.selectable_label(*value == Some(n.0), n.1.as_str()).clicked() {
+            *value = Some(n.0);
+            ui.close_menu();
+        }
+    }
 }
 
 /// Secciones plegables con las partes del cuerpo; devuelve la que se elija.
@@ -369,6 +430,8 @@ impl App {
             pan: Vec2::ZERO,
             drag: Drag::None,
             ropes: HashMap::new(),
+            chain_ropes: HashMap::new(),
+            chain_live: HashMap::new(),
             live: HashMap::new(),
             toast: None,
             testing: false,
@@ -1436,7 +1499,11 @@ impl App {
                 self.row_drop(ui, &rects);
             }
         });
+        ui.add_space(10.0);
+        ui.separator();
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
             ui.menu_button("  +  ", |ui| {
                 self.layer_menu(ui);
                 if ui.button("Importar archivo…").clicked() {
@@ -1444,7 +1511,13 @@ impl App {
                     self.import_dialog();
                 }
             });
-            let gear = ui.button("      ").on_hover_text("Propiedades de la capa");
+            let gear = ui
+                .menu_button("      ", |ui| {
+                    ui.set_min_width(210.0);
+                    self.gear_options(ui);
+                })
+                .response
+                .on_hover_text("Opciones rápidas de cada pestaña");
             let c = gear.rect.center();
             let corners = [(6.0, 0.0), (3.0, 5.2), (-3.0, 5.2), (-6.0, 0.0), (-3.0, -5.2), (3.0, -5.2)];
             ui.painter().add(Shape::convex_polygon(
@@ -1453,13 +1526,43 @@ impl App {
                 Stroke::NONE,
             ));
             ui.painter().circle_filled(c, 2.0, Color32::BLACK);
-            if gear.clicked() {
-                self.tab = Tab::Props;
-            }
             if ui.button("Duplicar").on_hover_text("Ctrl+D").clicked() {
                 self.duplicate(false);
             }
         });
+        ui.add_space(6.0);
+    }
+
+    /// Algunas opciones útiles de cada pestaña, a mano desde la tuerca.
+    fn gear_options(&mut self, ui: &mut egui::Ui) {
+        ui.strong("Capas");
+        if ui.button("Plegar todos los grupos").clicked() {
+            self.model.fold_all(true);
+        }
+        if ui.button("Desplegar todos los grupos").clicked() {
+            self.model.fold_all(false);
+        }
+        if ui.button("Mostrar / ocultar selección").clicked() {
+            self.toggle_hidden();
+        }
+        ui.separator();
+        ui.strong("Propiedades");
+        if ui.button("Ir a las propiedades de la capa").clicked() {
+            self.tab = Tab::Props;
+        }
+        ui.menu_button("Rotar selección", |ui| self.rotate_menu(ui));
+        ui.separator();
+        ui.strong("Expresiones");
+        if ui.button("Abrir la pestaña de expresiones").clicked() {
+            self.tab = Tab::Expressions;
+        }
+        ui.separator();
+        ui.strong("Huesos");
+        if ui.button("Abrir la pestaña de huesos").clicked() {
+            self.tab = Tab::Bones;
+        }
+        ui.separator();
+        ui.checkbox(&mut self.testing, "Modo prueba de animación");
     }
 
     fn rename_field(&mut self, ui: &mut egui::Ui) {
@@ -1595,17 +1698,35 @@ impl App {
             ui.label("Nombre");
             ui.text_edit_singleline(&mut l.name);
         });
-        egui::ComboBox::from_label("Unida a").selected_text(label_of(parent)).show_ui(ui, |ui| {
-            ui.selectable_value(&mut parent, None, "Ninguna");
-            for o in &others {
-                ui.selectable_value(&mut parent, Some(o.0), o.1.as_str());
-            }
+        // Primero el grupo, que es lo más habitual; los grupos anidados salen como submenús.
+        let nodes: Vec<Entry> = self
+            .model
+            .layers
+            .iter()
+            .filter(|o| !self.model.depends_on(o.id, id))
+            .map(|o| (o.id, o.name.clone(), o.is_group, o.group))
+            .collect();
+        ui.horizontal(|ui| {
+            ui.label("Grupo");
+            egui::ComboBox::from_id_salt("grupo_de_la_capa").selected_text(path_label(&nodes, group)).width(200.0).show_ui(ui, |ui| {
+                if ui.selectable_label(group.is_none(), "Ninguna").clicked() {
+                    group = None;
+                    ui.close_menu();
+                }
+                ui.separator();
+                pick_node(ui, &nodes, None, &mut group, false);
+            });
         });
-        egui::ComboBox::from_label("Grupo").selected_text(label_of(group)).show_ui(ui, |ui| {
-            ui.selectable_value(&mut group, None, "Ninguna");
-            for o in others.iter().filter(|o| o.2) {
-                ui.selectable_value(&mut group, Some(o.0), o.1.as_str());
-            }
+        ui.horizontal(|ui| {
+            ui.label("Unida a");
+            egui::ComboBox::from_id_salt("unida_a").selected_text(label_of(parent)).width(200.0).show_ui(ui, |ui| {
+                if ui.selectable_label(parent.is_none(), "Ninguna").clicked() {
+                    parent = None;
+                    ui.close_menu();
+                }
+                ui.separator();
+                pick_node(ui, &nodes, None, &mut parent, true);
+            });
         });
         if !l.is_group {
             for (v, title) in ["Imagen de frente", "Imagen 3/4"].iter().enumerate() {
@@ -1723,8 +1844,20 @@ impl App {
                     if ui.button("Quitar").clicked() {
                         l.rest.clear();
                         l.pose.clear();
+                        l.chain_phys = false;
+                        l.chain_reach = 0.0;
                     }
                 });
+                ui.checkbox(&mut l.chain_phys, "Los eslabones caen con física (el primero queda fijo)")
+                    .on_hover_text("Cada eslabón cuelga del anterior como un muñeco de trapo. Usa el peso y la inercia de las físicas de la capa, o valores normales si no las tiene.");
+                let mut limited = l.chain_reach > 0.0;
+                if ui.checkbox(&mut limited, "Solo mueve lo que está cerca de la cadena").changed() {
+                    l.chain_reach = if limited { 80.0 } else { 0.0 };
+                }
+                if limited {
+                    ui.add(egui::Slider::new(&mut l.chain_reach, 5.0..=600.0).text("Alcance (px)"));
+                    ui.label("Lo que queda lejos de los eslabones se mantiene fijo.");
+                }
             }
         }
 
@@ -1858,17 +1991,22 @@ impl App {
     }
 
     /// Vértices de la malla en el modelo: cadena, luego físicas, luego posición.
-    fn vertices(&self, id: u32) -> Option<Vec<V2>> {
+    pub(crate) fn vertices(&self, id: u32) -> Option<Vec<V2>> {
         let (min, size) = self.image_rect(id)?;
         let l = self.model.get(id)?;
         let world = self.world(id);
         let current = self.selected() == Some(id);
         // La pluma trabaja sobre la imagen sin deformar.
         let flat = current && self.tool == Tool::Pen;
-        let pose = if flat { &l.rest } else { &l.pose };
+        let editing_chain = current && self.tool == Tool::Chain && !self.testing;
+        let pose = match self.chain_live.get(&id) {
+            Some(live) if !flat && !editing_chain && live.len() == l.rest.len() => live,
+            _ if flat => &l.rest,
+            _ => &l.pose,
+        };
         let mut warp = self.model.warp_with(id, &self.blend, self.face.viseme());
         self.add_smile(id, size, &mut warp);
-        let mut verts = sim::mesh(min, size, &warp, &l.rest, pose);
+        let mut verts = sim::mesh_reach(min, size, &warp, &l.rest, pose, l.chain_reach);
         // Con estas herramientas se edita la imagen quieta.
         let editing = current && matches!(self.tool, Tool::Physics | Tool::Deform);
         if let (Some(ph), Some(live), false) = (&l.physics, self.live.get(&id), flat || editing) {
@@ -1887,6 +2025,11 @@ impl App {
             self.apply_jaw(id, &verts, &mut out);
             self.apply_nod(id, &mut out);
             self.apply_bones(id, &mut out);
+            if let Some(d) = self.host_sway(id) {
+                for v in out.iter_mut() {
+                    *v = *v + d;
+                }
+            }
         }
         self.mirror_view(&mut out);
         self.pixel.align(&mut out);
@@ -1915,7 +2058,7 @@ impl App {
         }
         // Una imagen de pecho suelta respira entera.
         if let Some(l) = self.model.get(id) {
-            if self.model.effective(id).0 == Role::Chest && l.clip.is_empty() {
+            if self.model.effective(id).0 == Role::Chest && !self.model.is_chest_zone(id) {
                 apply(min + size * 0.5, size * 0.5, l.range);
             }
         }
@@ -1927,12 +2070,25 @@ impl App {
         let model = &self.model;
         self.ropes.retain(|id, _| model.get(*id).is_some());
         self.live.retain(|id, _| model.get(*id).is_some());
+        self.chain_ropes.retain(|id, _| model.get(*id).is_some_and(|l| l.chain_phys));
+        self.chain_live.retain(|id, _| model.get(*id).is_some_and(|l| l.chain_phys));
         while self.clock >= sim::DT {
             self.clock -= sim::DT;
             self.time += sim::DT;
             for n in 0..self.model.layers.len() {
                 let id = self.model.layers[n].id;
                 let world = self.boned_world(id);
+                let l = &self.model.layers[n];
+                if l.chain_phys && l.pose.len() >= 2 && !(self.selected() == Some(id) && self.tool == Tool::Chain && !self.testing) {
+                    let ph = l.physics.clone().unwrap_or_default();
+                    let pose = l.pose.clone();
+                    let rope = self.chain_ropes.entry(id).or_default();
+                    let live = rope.step(world, &pose, &ph);
+                    self.chain_live.insert(id, live);
+                } else {
+                    self.chain_ropes.remove(&id);
+                    self.chain_live.remove(&id);
+                }
                 let l = &self.model.layers[n];
                 match &l.physics {
                     Some(ph) => {
@@ -2396,6 +2552,7 @@ impl App {
         }
 
         self.draw_mask_guides(painter, id, &at);
+        self.draw_mask_outline(painter, id, to_screen);
         if self.drawing_mask == Some(id) {
             return;
         }
@@ -2825,7 +2982,7 @@ impl App {
     }
 
     /// Rectángulo en la mesa que ocupan esas capas y lo que cuelga de ellas.
-    fn bounds_of(&self, ids: &[u32]) -> Option<(V2, V2)> {
+    pub(crate) fn bounds_of(&self, ids: &[u32]) -> Option<(V2, V2)> {
         let points = self
             .model
             .layers
@@ -2969,6 +3126,7 @@ impl App {
                 }
             }
             Drag::Scale(n) => self.drag_scale(id, n, p),
+            Drag::RotateMany { center, angle } => self.drag_rotate_many(center, angle, p),
             Drag::Rotate { center, angle, start } => {
                 // Si el soporte está reflejado, el giro va al revés.
                 let driver = self.model.get(id).and_then(|l| l.parent.or(l.group));

@@ -1,9 +1,10 @@
 //! Zona de la pupila, mandíbula, formas de boca y máscaras.
 use crate::app::{App, Drag, Tool};
-use eframe::egui::{self, Color32, Pos2, Stroke};
+use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use livevt2d::math::{v2, V2};
 use livevt2d::rig::Preset;
 use livevt2d::model::{Layer, Mask, Role, Side, SHAPES};
+use livevt2d::sim;
 use livevt2d::zone;
 
 /// La mandíbula en este instante.
@@ -229,6 +230,39 @@ impl App {
         }
     }
 
+    /// Contorno de la máscara que tiene la capa elegida, con una línea intermitente
+    /// verde lima (ningún otro trazo usa ese color).
+    pub(crate) fn draw_mask_outline(&self, painter: &egui::Painter, id: u32, to_screen: &dyn Fn(V2) -> Pos2) {
+        if self.drawing_mask == Some(id) {
+            return;
+        }
+        let Some(mask) = self.model.get(id).and_then(|l| l.mask.clone()) else { return };
+        let stroke = Stroke::new(2.0, MASK_OUTLINE);
+        match mask {
+            Mask::Layer(target) => {
+                for m in self.model.mask_layers(target) {
+                    let Some(v) = self.vertices(m) else { continue };
+                    let n = sim::GRID;
+                    let w = n + 1;
+                    let mut ring: Vec<Pos2> = Vec::new();
+                    ring.extend((0..=n).map(|i| to_screen(v[i])));
+                    ring.extend((1..=n).map(|j| to_screen(v[j * w + n])));
+                    ring.extend((0..n).rev().map(|i| to_screen(v[n * w + i])));
+                    ring.extend((1..n).rev().map(|j| to_screen(v[j * w])));
+                    dashed_loop(painter, &ring, stroke);
+                }
+            }
+            Mask::Draw(polys) => {
+                let world = self.world(id);
+                for poly in polys {
+                    let ring: Vec<Pos2> = poly.iter().map(|&p| to_screen(world.apply(p))).collect();
+                    dashed_loop(painter, &ring, stroke);
+                }
+            }
+            Mask::File(_) => {}
+        }
+    }
+
     /// Controles de la capa elegida; `l` es la copia que se guarda al terminar.
     pub(crate) fn extra_props(&mut self, ui: &mut egui::Ui, id: u32, l: &mut Layer, role: Role) {
         let names: Vec<(usize, String)> = self
@@ -341,32 +375,53 @@ impl App {
         }
 
         ui.separator();
-        let layers: Vec<(u32, String)> = self
-            .model
-            .layers
-            .iter()
-            .filter(|o| o.id != id)
-            .map(|o| (o.id, if o.is_group { format!("[grupo] {}", o.name) } else { o.name.clone() }))
-            .collect();
+        let nodes: Vec<crate::app::Entry> =
+            self.model.layers.iter().filter(|o| o.id != id).map(|o| (o.id, o.name.clone(), o.is_group, o.group)).collect();
+        let listed: Vec<(u32, String)> =
+            self.model.layers.iter().filter(|o| o.id != id && o.is_mask).map(|o| (o.id, o.name.clone())).collect();
+        ui.checkbox(&mut l.is_mask, "Usar como máscara (la añade a la lista de máscaras)");
         let text = match &l.mask {
             None => "Ninguna".into(),
             Some(Mask::Draw(_)) => "Dibujada a mano".into(),
-            Some(Mask::Layer(t)) => layers.iter().find(|o| o.0 == *t).map(|o| o.1.clone()).unwrap_or_default(),
+            Some(Mask::Layer(t)) => crate::app::path_label(&nodes, Some(*t)),
             Some(Mask::File(i)) => names.iter().find(|n| n.0 == *i).map(|n| format!("Archivo: {}", n.1)).unwrap_or_default(),
         };
         let mut choice = l.mask.clone();
-        egui::ComboBox::from_label("Máscara").selected_text(text).show_ui(ui, |ui| {
-            ui.selectable_value(&mut choice, None, "Ninguna");
-            let drawn = matches!(choice, Some(Mask::Draw(_)));
-            if ui.selectable_label(drawn, "Dibujar a mano").clicked() && !drawn {
-                choice = Some(Mask::Draw(Vec::new()));
-            }
-            for o in &layers {
-                ui.selectable_value(&mut choice, Some(Mask::Layer(o.0)), o.1.as_str());
-            }
-            for (i, n) in &names {
-                ui.selectable_value(&mut choice, Some(Mask::File(*i)), format!("Archivo: {n}"));
-            }
+        ui.horizontal(|ui| {
+            ui.label("Máscara");
+            egui::ComboBox::from_id_salt("mascara_de_la_capa").selected_text(text).width(200.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, None, "Ninguna");
+                let drawn = matches!(choice, Some(Mask::Draw(_)));
+                if ui.selectable_label(drawn, "Dibujar a mano").clicked() && !drawn {
+                    choice = Some(Mask::Draw(Vec::new()));
+                }
+                ui.separator();
+                ui.label("Lista de máscaras:");
+                if listed.is_empty() {
+                    ui.weak("(marca una capa con «Usar como máscara»)");
+                }
+                for o in &listed {
+                    ui.selectable_value(&mut choice, Some(Mask::Layer(o.0)), o.1.as_str());
+                }
+                ui.separator();
+                ui.menu_button("Cualquier otra capa o grupo", |ui| {
+                    let mut other = None;
+                    pick_other(ui, &nodes, &mut other);
+                    if let Some(t) = other {
+                        choice = Some(Mask::Layer(t));
+                    }
+                });
+                if !names.is_empty() {
+                    ui.menu_button("Archivo importado", |ui| {
+                        for (i, n) in &names {
+                            if ui.selectable_label(choice == Some(Mask::File(*i)), n.as_str()).clicked() {
+                                choice = Some(Mask::File(*i));
+                                ui.close_menu();
+                            }
+                        }
+                    });
+                }
+            });
         });
         if choice != l.mask {
             self.drawing_mask = matches!(choice, Some(Mask::Draw(_))).then_some(id);
@@ -438,4 +493,45 @@ impl App {
             ui.selectable_value(&mut self.forced_shape, Some(k), SHAPES[k as usize].0);
         }
     }
+}
+
+/// Color del contorno de la máscara activa.
+pub(crate) const MASK_OUTLINE: Color32 = Color32::from_rgb(200, 255, 70);
+
+/// Trazo intermitente a lo largo de una línea cerrada.
+fn dashed_loop(painter: &egui::Painter, ring: &[Pos2], stroke: Stroke) {
+    if ring.len() < 2 {
+        return;
+    }
+    const DASH: f32 = 8.0;
+    const GAP: f32 = 5.0;
+    let mut phase = 0.0_f32;
+    for n in 0..ring.len() {
+        let (a, b) = (ring[n], ring[(n + 1) % ring.len()]);
+        let d = b - a;
+        let length = d.x.hypot(d.y);
+        if length < 1e-3 {
+            continue;
+        }
+        let dir = Vec2::new(d.x / length, d.y / length);
+        let mut at = 0.0_f32;
+        while at < length {
+            let cycle = phase % (DASH + GAP);
+            if cycle < DASH {
+                let end = (at + (DASH - cycle)).min(length);
+                painter.line_segment([a + dir * at, a + dir * end], stroke);
+                phase += end - at;
+                at = end;
+            } else {
+                let skip = (DASH + GAP) - cycle;
+                let end = (at + skip).min(length);
+                phase += end - at;
+                at = end;
+            }
+        }
+    }
+}
+
+fn pick_other(ui: &mut egui::Ui, nodes: &[crate::app::Entry], value: &mut Option<u32>) {
+    crate::app::pick_node(ui, nodes, None, value, true);
 }

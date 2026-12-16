@@ -48,7 +48,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t10\n");
+    let mut s = String::from("livevt2d\t11\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -76,6 +76,7 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
             l.shapes.iter().map(|s| format!("{}:{}:{}", s.kind, opt(s.image), points(&s.warp))).collect::<Vec<_>>().join("|"),
             points(&l.jaw_area),
             l.stretch.x.to_string(), l.stretch.y.to_string(),
+            (l.chain_phys as u8).to_string(), l.chain_reach.to_string(), (l.is_mask as u8).to_string(),
         ];
         s += &f.join("\t");
         s.push('\n');
@@ -173,6 +174,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t8") => 8,
         Some("livevt2d\t9") => 9,
         Some("livevt2d\t10") => 10,
+        Some("livevt2d\t11") => 11,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
@@ -191,7 +193,8 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                     6 => 9,
                     7 => 14,
                     8 => 15,
-                    _ => 17,
+                    9 | 10 => 17,
+                    _ => 20,
                 } =>
             {
                 let mut rest = parse_points(rest)?;
@@ -266,6 +269,12 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                         Some(t) => parse_points(t)?,
                         None => Vec::new(),
                     },
+                    chain_phys: extra.get(17) == Some(&"1"),
+                    chain_reach: match extra.get(18) {
+                        Some(r) => num(r)?,
+                        None => 0.0,
+                    },
+                    is_mask: extra.get(19) == Some(&"1"),
                     shapes: match extra.get(13) {
                         Some(t) => parse_shapes(t)?,
                         None => Vec::new(),

@@ -36,6 +36,20 @@ pub enum Role {
     Tongue,
     /// Cara que no abre la mandíbula.
     FaceStill,
+    // Pelo y accesorios (0.15): se añaden siempre al final.
+    HairBangs,
+    HairSideBangs,
+    HairShine,
+    HairPonytail,
+    HairAhoge,
+    HairTop,
+    HairSides,
+    HairAsym,
+    AccHead,
+    AccFace,
+    AccEar,
+    AccNeck,
+    AccBody,
 }
 
 /// Formas de boca y cuánto baja la mandíbula con cada una.
@@ -87,7 +101,7 @@ impl Side {
 
 impl Role {
     /// El orden fija los números del archivo de proyecto: añadir solo al final.
-    pub const ALL: [Role; 23] = [
+    pub const ALL: [Role; 36] = [
         Role::None,
         Role::EyeOpen,
         Role::EyeClosed,
@@ -111,6 +125,19 @@ impl Role {
         Role::TeethBottom,
         Role::Tongue,
         Role::FaceStill,
+        Role::HairBangs,
+        Role::HairSideBangs,
+        Role::HairShine,
+        Role::HairPonytail,
+        Role::HairAhoge,
+        Role::HairTop,
+        Role::HairSides,
+        Role::HairAsym,
+        Role::AccHead,
+        Role::AccFace,
+        Role::AccEar,
+        Role::AccNeck,
+        Role::AccBody,
     ];
     /// Partes de un ojo, en el orden en que se muestran.
     pub const EYE: [Role; 5] = [Role::EyeOpen, Role::EyeHalf1, Role::EyeHalf2, Role::EyeClosed, Role::Pupil];
@@ -140,12 +167,57 @@ impl Role {
             Role::TeethTop => "Dientes superiores",
             Role::TeethBottom => "Dientes inferiores",
             Role::Tongue => "Lengua",
+            Role::HairBangs => "Flequillo",
+            Role::HairSideBangs => "Flequillo lateral",
+            Role::HairShine => "Brillo del pelo",
+            Role::HairPonytail => "Coleta",
+            Role::HairAhoge => "Ahoge",
+            Role::HairTop => "Pelo superior",
+            Role::HairSides => "Pelo lateral",
+            Role::HairAsym => "Mechón asimétrico",
+            Role::AccHead => "Accesorio de cabeza",
+            Role::AccFace => "Accesorio de cara",
+            Role::AccEar => "Pendiente / auricular",
+            Role::AccNeck => "Accesorio de cuello",
+            Role::AccBody => "Accesorio de cuerpo",
         }
+    }
+
+    /// Cualquier parte del pelo.
+    pub fn is_hair(self) -> bool {
+        matches!(
+            self,
+            Role::HairFront
+                | Role::HairBack
+                | Role::HairBangs
+                | Role::HairSideBangs
+                | Role::HairShine
+                | Role::HairPonytail
+                | Role::HairAhoge
+                | Role::HairTop
+                | Role::HairSides
+                | Role::HairAsym
+        )
+    }
+
+    /// Un accesorio se mueve con la capa de pelo (o de cuerpo) a la que va unido.
+    pub fn is_accessory(self) -> bool {
+        matches!(self, Role::AccHead | Role::AccFace | Role::AccEar | Role::AccNeck | Role::AccBody)
     }
 
     /// ¿Hay una de cada lado?
     pub fn is_sided(self) -> bool {
-        self.is_eye() || matches!(self, Role::Brow | Role::Ear | Role::Arm | Role::Hand)
+        self.is_eye() || matches!(
+                self,
+                Role::Brow
+                    | Role::Ear
+                    | Role::Arm
+                    | Role::Hand
+                    | Role::HairSideBangs
+                    | Role::HairPonytail
+                    | Role::HairSides
+                    | Role::AccEar
+            )
     }
 
     pub fn is_eye(self) -> bool {
@@ -264,6 +336,12 @@ pub struct Layer {
     pub mask: Option<Mask>,
     pub mask_invert: bool,
     pub shapes: Vec<MouthShape>,
+    /// La cadena cae con gravedad (muñeco de trapo) en lugar de quedarse rígida.
+    pub chain_phys: bool,
+    /// Hasta dónde llega la influencia de la cadena, en píxeles de la imagen; 0 = toda la capa.
+    pub chain_reach: f32,
+    /// Aparece en la lista de máscaras para aplicarla a otras capas.
+    pub is_mask: bool,
 }
 
 impl Physics {
@@ -454,6 +532,9 @@ impl Model {
             mask: None,
             mask_invert: false,
             shapes: Vec::new(),
+            chain_phys: false,
+            chain_reach: 0.0,
+            is_mask: false,
         });
         id
     }
@@ -907,7 +988,7 @@ impl Model {
             return false;
         }
         // Una zona de pecho no se dibuja: solo deforma la original.
-        if self.get(id).is_some_and(|l| l.role == Role::Chest && !l.clip.is_empty()) {
+        if self.is_chest_zone(id) {
             return false;
         }
         let exists = |r: Role| self.layers.iter().any(|l| l.role == r);
@@ -963,6 +1044,14 @@ impl Model {
         self.eyes_of(pupil, Role::EyeOpen)
     }
 
+    /// Zona de pecho que deforma a otra capa (que sigue existiendo): no se dibuja.
+    /// Una capa de pecho suelta, aunque tenga contorno, se dibuja y respira entera.
+    pub fn is_chest_zone(&self, id: u32) -> bool {
+        self.get(id).is_some_and(|l| {
+            l.role == Role::Chest && l.clip.len() > 2 && l.zone_of.is_some_and(|o| o != id && self.get(o).is_some())
+        })
+    }
+
     /// Zonas de pecho que deforman la capa `id`.
     pub fn chests(&self, id: u32) -> Vec<&Layer> {
         self.layers
@@ -988,6 +1077,22 @@ impl Model {
     }
 
     /// Marca una capa como parte del cuerpo y la junta con sus parejas.
+    /// Capa a la que sigue un accesorio: aquella a la que está unido o, si no,
+    /// una capa de pelo de su mismo grupo.
+    pub fn host_of(&self, id: u32) -> Option<u32> {
+        let l = self.get(id)?;
+        if let Some(p) = l.parent {
+            return Some(p);
+        }
+        if !l.role.is_accessory() {
+            return None;
+        }
+        self.layers
+            .iter()
+            .find(|h| h.id != id && !h.is_group && h.group == l.group && l.group.is_some() && h.role.is_hair())
+            .map(|h| h.id)
+    }
+
     pub fn assign_role(&mut self, id: u32, role: Role, side: Side) {
         let side = if role.is_sided() { side } else { Side::Both };
         let Some(l) = self.get_mut(id) else { return };
@@ -996,7 +1101,15 @@ impl Model {
         if matches!(role, Role::TeethBottom | Role::Tongue) {
             l.jaw_follow = true;
         }
+        // Un accesorio suelto se une a la capa de pelo de su grupo para seguirla.
+        if role.is_accessory() && l.parent.is_none() {
+            let group = l.group;
+            if let Some(host) = self.host_of(id) {
+                self.attach(id, Some(host), group);
+            }
+        }
         let Some(family) = role.family() else { return };
+        let Some(l) = self.get(id) else { return };
         let group = l.group;
         let kin = |o: &Layer| o.id != id && o.role.family() == Some(family) && o.side == side;
         let joined = group.is_some_and(|g| self.layers.iter().any(|o| o.group == Some(g) && kin(o)));

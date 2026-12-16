@@ -27,8 +27,35 @@ fn depth(role: Role) -> Option<f32> {
         Role::Face | Role::FaceStill => 0.0,
         Role::Ear => -0.04,
         Role::HairBack => -0.04,
+        Role::HairBangs | Role::HairSideBangs | Role::HairShine | Role::HairTop => 0.05,
+        Role::HairAhoge => 0.04,
+        Role::HairSides => 0.0,
+        Role::HairPonytail => -0.04,
+        Role::HairAsym => 0.03,
+        Role::AccFace => 0.07,
+        Role::AccHead => 0.04,
+        Role::AccEar => -0.04,
         _ => return None,
     })
+}
+
+/// Cuánto sigue al giro de la cabeza una parte que no es de la cara: el cuello
+/// la mayor parte y el torso una parte de lo que hace el cuello.
+fn follow(role: Role) -> f32 {
+    match role {
+        Role::Neck => 0.35,
+        Role::Torso | Role::Chest => 0.12,
+        _ => 0.0,
+    }
+}
+
+/// Desplazamiento lateral y de cabeceo de las partes del cuerpo, mucho menor que el de la cara.
+fn body_depth(role: Role) -> Option<f32> {
+    match role {
+        Role::Neck => Some(0.03),
+        Role::Torso | Role::Chest => Some(0.012),
+        _ => None,
+    }
 }
 
 /// Refleja los cambios de una pose en horizontal.
@@ -53,7 +80,8 @@ impl Model {
         let mut cur = self.get(id);
         let mut guard = 0;
         while let Some(l) = cur {
-            if let Some(d) = depth(self.effective(l.id).0) {
+            let role = self.effective(l.id).0;
+            if let Some(d) = depth(role).or_else(|| body_depth(role)) {
                 return d * width;
             }
             cur = l.parent.or(l.group).and_then(|p| self.get(p));
@@ -157,6 +185,18 @@ impl Bone {
 }
 
 impl Model {
+    /// Fracción del movimiento del hueso que recibe la capa: 1 si lo sigue del todo,
+    /// menos si solo lo acompaña (cuello y torso con la cabeza), 0 si no se mueve.
+    pub fn bone_weight(&self, bone: &Bone, id: u32) -> f32 {
+        if self.bone_moves(bone, id) {
+            1.0
+        } else if bone.kind == BoneKind::Head {
+            follow(self.effective(id).0)
+        } else {
+            0.0
+        }
+    }
+
     pub fn bone_moves(&self, bone: &Bone, id: u32) -> bool {
         // La cabeza arrastra todas las partes de la cara, aunque se marcaran después.
         bone.layers.iter().any(|&b| self.depends_on(id, b))

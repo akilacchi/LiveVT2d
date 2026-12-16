@@ -288,6 +288,7 @@ impl App {
         }
         ui.separator();
         let accept = d.accept;
+        // Aunque no se pueda leer aquí, se puede aceptar tras leerla en la página.
         let ready = d.text.is_some();
         let mut choice = None;
         ui.horizontal(|ui| {

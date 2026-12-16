@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.14.1
+# LiveVT2d — versión 0.15.0
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,19 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.15.0
+- Pelo: flequillo, flequillo lateral, brillo, coleta, ahoge, y pelo corto por secciones
+  (superior, lateral, trasera) y mechón asimétrico (con sus propias físicas).
+- Accesorios (cabeza, cara, pendiente, cuello, cuerpo): al marcarlos se unen a la capa de pelo
+  de su grupo y acompañan su vaivén.
+- Herramienta Cadena: "los eslabones caen con física" y "alcance" (lo lejano queda fijo).
+- Girar un grupo o varias capas con los tiradores de las esquinas (Mayús = pasos de 22,5°).
+- Con el rastreo, el cuello sigue a la cabeza y el torso al cuello.
+- Propiedades: "Grupo" con submenús anidados, "Unida a" anidado, y "Usar como máscara"
+  que añade la capa a una lista; el contorno de la máscara se ve con línea verde lima intermitente.
+- La tuerca abre opciones rápidas de cada pestaña.
+- Corregido: una capa de pecho suelta ya no desaparece; la licencia prueba varias direcciones.
 
 ## Uso
 - Importar: arrastra PNG, JPG o PSD a la ventana, o Archivo > Importar.

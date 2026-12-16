@@ -21,6 +21,8 @@ pub(crate) struct Gizmo {
     pub(crate) origin: V2,
     pub(crate) shift: bool,
     pub(crate) ctrl: bool,
+    /// Capas que giran juntas: (id, posición, giro) al empezar.
+    many: Vec<(u32, V2, f32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -67,8 +69,109 @@ impl App {
         }))
     }
 
+    /// Un grupo o varias capas elegidas giran juntas con tiradores en las esquinas.
+    fn multi_box(&self) -> Option<(V2, V2)> {
+        let roots = self.selection_roots();
+        let group = roots.len() == 1 && self.model.get(roots[0]).is_some_and(|l| l.is_group);
+        if roots.len() > 1 || group {
+            self.bounds_of(&roots)
+        } else {
+            None
+        }
+    }
+
+    fn multi_corners(&self, to_screen: &dyn Fn(V2) -> Pos2) -> Option<[(Pos2, Vec2); 4]> {
+        let (lo, hi) = self.multi_box()?;
+        let c = to_screen((lo + hi) * 0.5);
+        Some([lo, v2(hi.x, lo.y), hi, v2(lo.x, hi.y)].map(|p| {
+            let p = to_screen(p);
+            let d = p - c;
+            let length = d.x.hypot(d.y).max(1e-3);
+            let out = Vec2::new(d.x / length, d.y / length);
+            (p + out * 11.0, out)
+        }))
+    }
+
+    fn press_multi(&mut self, screen: Pos2, p: V2, to_screen: &dyn Fn(V2) -> Pos2) -> bool {
+        let (Some(corners), Some((lo, hi))) = (self.multi_corners(to_screen), self.multi_box()) else { return false };
+        if !corners.iter().any(|c| c.0.distance(screen) < 12.0) {
+            return false;
+        }
+        let editing = self.editing_target();
+        self.gizmo.many = self
+            .selection_roots()
+            .into_iter()
+            .filter_map(|id| {
+                let l = self.model.get(id)?;
+                Some(match editing {
+                    Some(e) => {
+                        let pose = self.target_pose(e, id);
+                        (id, pose.pos, pose.rot)
+                    }
+                    None => (id, l.pos, l.rot),
+                })
+            })
+            .collect();
+        let center = (lo + hi) * 0.5;
+        self.drag = Drag::RotateMany { center, angle: (p - center).angle() };
+        true
+    }
+
+    pub(crate) fn drag_rotate_many(&mut self, center: V2, angle: f32, p: V2) {
+        let mut by = (p - center).angle() - angle;
+        if self.gizmo.shift {
+            let step = std::f32::consts::TAU / 16.0;
+            by = (by / step).round() * step;
+        }
+        let (sin, cos) = by.sin_cos();
+        let editing = self.editing_target();
+        for (id, pos, rot) in self.gizmo.many.clone() {
+            let driver = self.model.get(id).and_then(|l| l.parent.or(l.group));
+            let base = driver.map_or_else(|| self.root_xf(), |d| self.world(d));
+            let turn = driver.map_or(1.0, |x| self.world(x).handedness());
+            let d = base.apply(pos) - center;
+            let moved = base.inverse(center + v2(d.x * cos - d.y * sin, d.x * sin + d.y * cos));
+            match editing {
+                Some(e) => {
+                    let pose = self.target_pose_mut(e, id);
+                    pose.pos = moved;
+                    pose.rot = rot + by * turn;
+                }
+                None => {
+                    if let Some(l) = self.model.get_mut(id) {
+                        l.pos = moved;
+                        l.rot = rot + by * turn;
+                    }
+                }
+            }
+        }
+    }
+
+    fn draw_multi(&self, painter: &egui::Painter, to_screen: &dyn Fn(V2) -> Pos2) -> bool {
+        let (Some(corners), Some((lo, hi))) = (self.multi_corners(to_screen), self.multi_box()) else { return false };
+        let box_points = [lo, v2(hi.x, lo.y), hi, v2(lo.x, hi.y)].map(to_screen);
+        for (width, color) in [(3.0, Color32::BLACK), (1.0, Color32::WHITE)] {
+            for n in 0..4 {
+                painter.line_segment([box_points[n], box_points[(n + 1) % 4]], Stroke::new(width, color));
+            }
+        }
+        for (at, out) in corners {
+            curved_arrow(painter, at, out);
+        }
+        let c = to_screen((lo + hi) * 0.5);
+        for (width, color) in [(4.0, Color32::BLACK), (2.0, Color32::WHITE)] {
+            for d in [Vec2::new(7.0, 0.0), Vec2::new(0.0, 7.0)] {
+                painter.line_segment([c - d, c + d], Stroke::new(width, color));
+            }
+        }
+        true
+    }
+
     /// Empieza a escalar o girar si se pulsó un tirador de la capa elegida.
     pub(crate) fn press_gizmo(&mut self, screen: Pos2, p: V2, to_screen: &dyn Fn(V2) -> Pos2) -> bool {
+        if self.multi_box().is_some() {
+            return self.press_multi(screen, p, to_screen);
+        }
         let (1, Some(id)) = (self.selection.len(), self.selected()) else { return false };
         let Some(handles) = self.gizmo_handles(id, to_screen) else { return false };
         let rotating = self.gizmo.rotating == Some(id);
@@ -138,6 +241,9 @@ impl App {
     }
 
     pub(crate) fn draw_gizmo(&self, painter: &egui::Painter, id: u32, to_screen: &dyn Fn(V2) -> Pos2) {
+        if self.draw_multi(painter, to_screen) {
+            return;
+        }
         let (Some((min, size)), Some(handles)) = (self.drawn_rect(id), self.gizmo_handles(id, to_screen)) else {
             return;
         };

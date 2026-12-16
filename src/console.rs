@@ -127,7 +127,7 @@ pub(crate) struct Package {
     pub(crate) exe: &'static str,
     /// Nombre corto de la licencia y dónde leerla completa.
     pub(crate) license: &'static str,
-    pub(crate) license_raw: &'static str,
+    pub(crate) license_raw: &'static [&'static str],
     pub(crate) page: &'static str,
     /// Lo que se muestra además del texto de la licencia.
     pub(crate) notice: &'static str,
@@ -140,7 +140,10 @@ pub(crate) const PACKAGES: [Package; 2] = [
         folder: "OpenSeeFace",
         exe: "facetracker.exe",
         license: "BSD de 2 cláusulas",
-        license_raw: "https://raw.githubusercontent.com/emilianavt/OpenSeeFace/master/LICENSE",
+        license_raw: &[
+            "https://raw.githubusercontent.com/emilianavt/OpenSeeFace/master/LICENSE",
+            "https://raw.githubusercontent.com/emilianavt/OpenSeeFace/HEAD/LICENSE",
+        ],
         page: "https://github.com/emilianavt/OpenSeeFace",
         notice: "Programa de Emiliana (OpenSeeFace). Incluye además componentes de terceros con sus propias licencias; \
                  vienen en la carpeta «Licenses» del paquete y en https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses.",
@@ -151,7 +154,13 @@ pub(crate) const PACKAGES: [Package; 2] = [
         folder: "MediaPipe",
         exe: "LiveVT2d-mediapipe.exe",
         license: "MIT (el ayudante) y licencias de terceros",
-        license_raw: "https://raw.githubusercontent.com/akilacchi/LiveVT2d/main/LICENSE",
+        license_raw: &[
+            "https://raw.githubusercontent.com/akilacchi/LiveVT2d/HEAD/LICENSE",
+            "https://raw.githubusercontent.com/akilacchi/LiveVT2d/HEAD/LICENSE.md",
+            "https://raw.githubusercontent.com/akilacchi/LiveVT2d/HEAD/LICENSE.txt",
+            "https://raw.githubusercontent.com/akilacchi/LiveVT2d/HEAD/LICENCE",
+            "https://raw.githubusercontent.com/akilacchi/LiveVT2d/HEAD/COPYING",
+        ],
         page: "https://github.com/akilacchi/LiveVT2d",
         notice: "El paquete incluye componentes de terceros con sus propias licencias, entre ellos MediaPipe y su modelo \
                  de cara, OpenCV (Apache 2.0), NumPy (BSD) y pygrabber (MIT). Los avisos completos vienen en el archivo \
@@ -219,10 +228,21 @@ pub(crate) fn fetch_license(console: &Console, slot: usize) -> LicenseText {
             if let Some(dir) = file.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            run(&log, Command::new("curl").args(["-fsSL", "-o", &file.to_string_lossy(), PACKAGES[slot].license_raw]))?;
-            let text = std::fs::read_to_string(&file).map_err(|e| e.to_string());
+            let mut last = String::from("sin dirección");
+            let mut found = None;
+            for url in PACKAGES[slot].license_raw {
+                match run(&log, Command::new("curl").args(["-fsSL", "-o", &file.to_string_lossy(), url])) {
+                    Ok(_) => {
+                        found = std::fs::read_to_string(&file).ok();
+                        if found.is_some() {
+                            break;
+                        }
+                    }
+                    Err(e) => last = e,
+                }
+            }
             let _ = std::fs::remove_file(&file);
-            text
+            found.ok_or(last)
         })();
         if let Ok(mut r) = done.lock() {
             *r = Some(outcome);
@@ -265,7 +285,11 @@ fn download(console: &Console, package: &Package, root: &Path) -> Result<(PathBu
     let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::write(base.join("version.txt"), &tag);
     // La licencia se guarda junto al programa.
-    let _ = run(console, Command::new("curl").args(["-fsSL", "-o", &text(&base.join("LICENCIA.txt")), package.license_raw]));
+    for url in package.license_raw {
+        if run(console, Command::new("curl").args(["-fsSL", "-o", &text(&base.join("LICENCIA.txt")), url])).is_ok() {
+            break;
+        }
+    }
     let exe = find_file(&target, package.exe).ok_or("No se encuentra el programa instalado.")?;
     console.push(format!("Listo: {}", exe.display()));
     Ok((exe, tag))

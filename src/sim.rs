@@ -71,6 +71,30 @@ pub fn mesh(min: V2, size: V2, warp: &[V2], rest: &[V2], pose: &[V2]) -> Vec<V2>
     out
 }
 
+/// Como `mesh`, pero la cadena solo arrastra lo que tiene cerca: a más de `reach`
+/// de ella la imagen se queda quieta. Con `reach` 0 afecta a toda la imagen.
+pub fn mesh_reach(min: V2, size: V2, warp: &[V2], rest: &[V2], pose: &[V2], reach: f32) -> Vec<V2> {
+    if reach <= 0.0 || rest.len() < 2 {
+        return mesh(min, size, warp, rest, pose);
+    }
+    let mut out = Vec::with_capacity((GRID + 1) * (GRID + 1));
+    for j in 0..=GRID {
+        for i in 0..=GRID {
+            let f = v2(i as f32 / GRID as f32, j as f32 / GRID as f32);
+            let p = min + v2(size.x * f.x, size.y * f.y) + crate::zone::warp(warp, f);
+            out.push(p + (skin(p, rest, pose) - p) * chain_influence(p, rest, reach));
+        }
+    }
+    out
+}
+
+/// 1 sobre la cadena y 0 a `reach` o más de ella, con una transición suave.
+pub fn chain_influence(p: V2, rest: &[V2], reach: f32) -> f32 {
+    let d = rest.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min);
+    let t = (1.0 - d / reach.max(1e-3)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 pub fn triangles() -> Vec<[usize; 3]> {
     let mut out = Vec::with_capacity(GRID * GRID * 2);
     for j in 0..GRID {

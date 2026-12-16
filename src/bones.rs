@@ -45,9 +45,10 @@ impl App {
             return;
         }
         for (bone, &value) in self.model.bones.iter().zip(&self.bone_values).rev() {
-            if value != 0.0 && self.model.bone_moves(bone, id) {
+            let weight = self.model.bone_weight(bone, id);
+            if value != 0.0 && weight > 0.0 {
                 for v in verts.iter_mut() {
-                    *v = bone.apply(value, *v);
+                    *v = bone.apply(value * weight, *v);
                 }
             }
         }

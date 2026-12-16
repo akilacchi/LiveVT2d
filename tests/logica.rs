@@ -906,3 +906,52 @@ fn buscar_rastreadores_y_leer_camaras() {
     assert_eq!(list, vec![(0, "Integrated Webcam".to_string()), (1, "OBS Virtual Camera".to_string())]);
     assert!(parse_cameras("").is_empty());
 }
+
+#[test]
+fn pelo_accesorios_cuello_y_campos_nuevos() {
+    let mut m = Model::default();
+    let g = m.add("Pelo", true);
+    let hair = m.add("Flequillo", false);
+    let acc = m.add("Lazo", false);
+    let neck = m.add("Cuello", false);
+    let torso = m.add("Torso", false);
+    for id in [hair, acc] {
+        m.get_mut(id).unwrap().group = Some(g);
+    }
+    m.assign_role(hair, Role::HairBangs, Side::Both);
+    m.assign_role(acc, Role::AccHead, Side::Both);
+    m.assign_role(neck, Role::Neck, Side::Both);
+    m.assign_role(torso, Role::Torso, Side::Both);
+    assert!(Role::HairBangs.is_hair() && Role::AccHead.is_accessory());
+    assert_eq!(m.get(acc).unwrap().parent, Some(hair));
+    assert_eq!(m.host_of(acc), Some(hair));
+    // Todos los roles tienen nombre y no se repiten.
+    let mut names: Vec<_> = Role::ALL.iter().map(|r| r.name()).collect();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), Role::ALL.len());
+    // El flequillo sigue del todo a la cabeza; el cuello más que el torso.
+    let head = Bone { name: "c".into(), kind: BoneKind::Head, joint: v2(0.0, 0.0), tip: v2(0.0, -10.0), layers: vec![] };
+    let (wn, wt, wh) = (m.bone_weight(&head, neck), m.bone_weight(&head, torso), m.bone_weight(&head, hair));
+    assert!(wn > wt && wt > 0.0 && wh == 1.0);
+    // Campos nuevos en el proyecto.
+    {
+        let l = m.get_mut(hair).unwrap();
+        l.chain_phys = true;
+        l.chain_reach = 42.0;
+        l.is_mask = true;
+    }
+    let (m2, _) = project::load(&project::save(&m, &[])).unwrap();
+    let l = m2.get(hair).unwrap();
+    assert!(l.chain_phys && l.is_mask && l.chain_reach == 42.0);
+    assert_eq!(l.role, Role::HairBangs);
+}
+
+#[test]
+fn pecho_suelto_con_contorno_se_dibuja() {
+    let mut m = Model::default();
+    let a = m.add("Pecho", false);
+    m.assign_role(a, Role::Chest, Side::Both);
+    m.get_mut(a).unwrap().clip = vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(10.0, 10.0)];
+    assert!(!m.is_chest_zone(a));
+}

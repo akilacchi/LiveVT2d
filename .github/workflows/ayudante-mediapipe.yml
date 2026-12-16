@@ -21,7 +21,8 @@ jobs:
         working-directory: ayudante/dist/LiveVT2d-mediapipe
       - name: Añadir licencia y avisos
         run: |
-          Copy-Item LICENSE ayudante/dist/LiveVT2d-mediapipe/LICENSE.txt
+          $lic = Get-ChildItem -Path . -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)' } | Select-Object -First 1
+          if ($lic) { Copy-Item $lic.FullName ayudante/dist/LiveVT2d-mediapipe/LICENSE.txt }
           Copy-Item ayudante/AVISOS.txt ayudante/dist/LiveVT2d-mediapipe/AVISOS.txt
       - name: Comprimir (el .exe queda en la raíz del zip)
         run: Compress-Archive -Path ayudante/dist/LiveVT2d-mediapipe/* -DestinationPath LiveVT2d-mediapipe.zip
