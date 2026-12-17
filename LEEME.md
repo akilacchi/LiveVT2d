@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.19.0
+# LiveVT2d — versión 0.20.0
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,18 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.20.0
+- Giro a 3/4: las capas con dibujo propio de 3/4 ya no se desplazan además del cambio de dibujo (era el salto grande).
+- El collar (y cualquier cosa unida al cuello, o accesorio de cuello/cuerpo) sigue el movimiento de la cabeza como el cuello.
+- Dientes y lengua solo se ven con la boca abierta (si hay un dibujo de boca abierta).
+- Pasos del ojo: abierto hasta 20 % de cierre, cerrado desde 80 %; los pasos intermedios se reparten entre ambos
+  (con 4 cuadros: 20–50 % el primero, 50–80 % el segundo).
+- Calibración avanzada por ojo (abierto = reposo, cerrado) y botón de acceso desde la pestaña Expresiones.
+  Usa el archivo `calibracion_avanzada.txt` (la calibración de la 0.19 se vuelve a hacer).
+- Físicas: botones 1/2/3/5/7 para repartir anclajes por el borde superior de la capa; el flequillo y el pelo del modelo
+  de ejemplo ya usan varios.
+- Capas: los grupos llevan una carpeta en vez de «[grupo]» y las capas de un grupo una marca «└» a su lado.
 
 ## Novedades de la 0.19.0
 - Variaciones en tres pasos: 1) editar, 2) elegir para qué sirve (**expresión facial** o **parte del cuerpo por fases**),

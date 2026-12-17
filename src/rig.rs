@@ -45,6 +45,8 @@ fn follow(role: Role) -> f32 {
     match role {
         Role::Neck => 0.35,
         Role::Torso | Role::Chest => 0.12,
+        Role::AccNeck => 0.35,
+        Role::AccBody => 0.12,
         _ => 0.0,
     }
 }
@@ -52,8 +54,8 @@ fn follow(role: Role) -> f32 {
 /// Desplazamiento lateral y de cabeceo de las partes del cuerpo, mucho menor que el de la cara.
 fn body_depth(role: Role) -> Option<f32> {
     match role {
-        Role::Neck => Some(0.03),
-        Role::Torso | Role::Chest => Some(0.012),
+        Role::Neck | Role::AccNeck => Some(0.03),
+        Role::Torso | Role::Chest | Role::AccBody => Some(0.012),
         _ => None,
     }
 }
@@ -100,6 +102,10 @@ impl Model {
         }
         let mut pose = Pose::default();
         let Some(l) = self.get(id) else { return pose };
+        // Con dibujo propio de 3/4, el dibujo ya trae las partes en su sitio.
+        if l.images[1].is_some() {
+            return pose;
+        }
         let driver = l.parent.or(l.group);
         let own = self.turn_shift(id, width) - driver.map_or(0.0, |d| self.turn_shift(d, width));
         if own != 0.0 {
@@ -191,7 +197,21 @@ impl Model {
         if self.bone_moves(bone, id) {
             1.0
         } else if bone.kind == BoneKind::Head {
-            follow(self.effective(id).0)
+            // Lo que va unido a una parte del cuerpo (un collar al cuello) la acompaña.
+            let mut cur = self.get(id);
+            let mut guard = 0;
+            while let Some(l) = cur {
+                let w = follow(self.effective(l.id).0);
+                if w > 0.0 {
+                    return w;
+                }
+                cur = l.parent.and_then(|p| self.get(p));
+                guard += 1;
+                if guard > self.layers.len() {
+                    break;
+                }
+            }
+            0.0
         } else {
             0.0
         }

@@ -135,6 +135,8 @@ pub struct App {
     pub(crate) pixel: PixelArt,
     pub(crate) tracker: Tracker,
     pub(crate) show_tracking: bool,
+    /// Abre desplegada la calibración avanzada la próxima vez que se dibuje.
+    pub(crate) open_calibration: bool,
     pub(crate) show_console: bool,
     pub(crate) updater: crate::updater::Updater,
     pub(crate) update_started: bool,
@@ -233,6 +235,17 @@ fn fold_button(ui: &mut egui::Ui, folded: bool) -> egui::Response {
     let points = points.iter().map(|&(x, y)| c + Vec2::new(x, y)).collect();
     ui.painter().add(Shape::convex_polygon(points, Color32::LIGHT_GRAY, Stroke::NONE));
     response
+}
+
+/// Carpeta pequeña que marca un grupo.
+fn folder_icon(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(17.0, 18.0), Sense::hover());
+    let c = r.center();
+    let tab = [(-7.0, -5.0), (-2.0, -5.0), (0.0, -3.0), (-7.0, -3.0)];
+    let body = [(-7.0, -3.0), (7.0, -3.0), (7.0, 5.0), (-7.0, 5.0)];
+    let at = |pts: &[(f32, f32)]| pts.iter().map(|&(x, y)| c + Vec2::new(x, y)).collect::<Vec<_>>();
+    ui.painter().add(Shape::convex_polygon(at(&tab), Color32::from_rgb(214, 168, 70), Stroke::NONE));
+    ui.painter().add(Shape::convex_polygon(at(&body), Color32::from_rgb(238, 196, 96), Stroke::new(1.0, Color32::from_rgb(150, 110, 40))));
 }
 
 /// Ojo abierto si se ve; una raya si está oculta.
@@ -435,6 +448,7 @@ impl App {
             pixel: PixelArt::load(),
             tracker: Tracker::load(),
             show_tracking: false,
+            open_calibration: false,
             show_console: false,
             updater: crate::updater::Updater::new(),
             update_started: false,
@@ -1552,7 +1566,8 @@ impl App {
             let mut previous: Option<u32> = None;
             let mut rects: Vec<(u32, Rect)> = Vec::new();
             let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
-            for (id, depth) in rows {
+            for (n, (id, depth)) in rows.iter().copied().enumerate() {
+                let next_depth = rows.get(n + 1).map(|r| r.1);
                 let Some(l) = self.model.get(id) else { continue };
                 let (name, mut visible, is_group, parent) = (l.name.clone(), l.visible, l.is_group, l.parent);
                 let parent_name = parent.and_then(|p| self.model.get(p)).map(|p| p.name.clone());
@@ -1579,7 +1594,10 @@ impl App {
                         self.rename_field(ui);
                         return;
                     }
-                    let mut label = if is_group { format!("[grupo] {name}") } else { name.clone() };
+                    if is_group {
+                        folder_icon(ui);
+                    }
+                    let mut label = name.clone();
                     // Vínculo con una capa que no está justo encima: se nombra.
                     if let Some(p) = &parent_name {
                         if parent != previous {
@@ -1609,6 +1627,17 @@ impl App {
                     }
                     item.context_menu(|ui| self.selection_menu(ui));
                 });
+                if depth > 0 {
+                    // «└»: marca lo que está dentro de un grupo; sigue hacia abajo si hay más hermanos.
+                    let r = row.response.rect;
+                    let x = r.left() + (depth as f32 - 1.0) * 18.0 + FOLD_WIDTH * 0.5;
+                    let mid = r.center().y;
+                    let top = r.top() - ui.spacing().item_spacing.y;
+                    let bottom = if next_depth.is_some_and(|d| d >= depth) { r.bottom() + ui.spacing().item_spacing.y } else { mid };
+                    let stroke = Stroke::new(1.0, Color32::from_gray(125));
+                    ui.painter().line_segment([Pos2::new(x, top), Pos2::new(x, bottom)], stroke);
+                    ui.painter().line_segment([Pos2::new(x, mid), Pos2::new(x + 10.0, mid)], stroke);
+                }
                 if parent.is_some() && parent == previous {
                     let r = row.response.rect;
                     let c = Pos2::new(r.left() + depth as f32 * 18.0 + FOLD_WIDTH + 17.0, r.top() - 1.0);
@@ -1993,7 +2022,16 @@ impl App {
                 ui.add(egui::Slider::new(&mut p.inertia, 0.0..=1.0).text("Inercia"));
                 ui.add(egui::Slider::new(&mut p.speed, 0.2..=3.0).text("Velocidad"));
                 ui.label(format!("Puntos de los que cuelga: {}", p.points.len()));
-                ui.label("Se añaden y mueven con la herramienta Físicas.");
+                ui.label("Se añaden y mueven con la herramienta Físicas, o se reparten solos por el borde de arriba:");
+                if let Some((min, size)) = bounds {
+                    ui.horizontal(|ui| {
+                        for n in [1, 2, 3, 5, 7] {
+                            if ui.button(n.to_string()).on_hover_text("Repartir ese número de anclajes por el borde superior").clicked() {
+                                p.spread(n, min, min + size);
+                            }
+                        }
+                    });
+                }
             }
             if !l.rest.is_empty() {
                 ui.separator();

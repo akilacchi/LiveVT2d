@@ -363,6 +363,19 @@ impl Physics {
         self.points.push((anchor, v2(anchor.x, y)));
     }
 
+    /// `n` puntos de anclaje repartidos por el borde superior de la capa (cada uno
+    /// con su cuerda hacia abajo): la pieza cuelga de varios sitios a la vez.
+    pub fn spread(&mut self, n: usize, min: V2, max: V2) {
+        let n = n.clamp(1, 12);
+        self.points.clear();
+        let y = min.y + (max.y - min.y) * 0.03;
+        for i in 0..n {
+            let t = if n == 1 { 0.5 } else { 0.08 + 0.84 * i as f32 / (n - 1) as f32 };
+            let x = min.x + (max.x - min.x) * t;
+            self.points.push((v2(x, y), v2(x, max.y)));
+        }
+    }
+
     pub fn hanging(anchor: V2, min: V2, max: V2) -> Physics {
         let mut p = Physics::default();
         p.add_point(anchor, min, max);
@@ -1144,7 +1157,16 @@ impl Model {
     pub fn eye_frame(&self, side: Side, closure: f32) -> Option<Role> {
         let frames = self.eye_frames(side);
         let last = frames.len().checked_sub(1)?;
-        frames.get((closure.clamp(0.0, 1.0) * last as f32).round() as usize).copied()
+        let c = closure.clamp(0.0, 1.0);
+        // Abierto hasta 0.2 y cerrado desde 0.8; los pasos intermedios se reparten lo que queda.
+        let at = match last {
+            0 => 0,
+            1 => (c >= 0.5) as usize,
+            _ if c < 0.2 => 0,
+            _ if c >= 0.8 => last,
+            _ => 1 + (((c - 0.2) / 0.6) * (last - 1) as f32).floor().min((last - 2) as f32) as usize,
+        };
+        frames.get(at).copied()
     }
 
     /// Cierre con el que se ve un cuadro concreto (para previsualizarlo).
@@ -1190,6 +1212,8 @@ impl Model {
             // Un fotograma solo se oculta si existe el que lo sustituye.
             Role::MouthClosed => !(face.mouth_open && exists(Role::MouthOpen)),
             Role::MouthOpen => face.mouth_open || !exists(Role::MouthClosed),
+            // Dientes y lengua solo se ven con la boca abierta, si hay un dibujo de boca abierta.
+            Role::TeethTop | Role::TeethBottom | Role::Tongue => face.mouth_open || !exists(Role::MouthOpen),
             _ => true,
         }
     }

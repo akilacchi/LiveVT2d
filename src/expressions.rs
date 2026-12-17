@@ -122,6 +122,14 @@ impl App {
                 n => format!("Expresiones creadas: {n}. Asígnales una tecla."),
             };
         }
+        if ui
+            .button("Calibración avanzada…")
+            .on_hover_text("Graba tus ojos abiertos y cerrados, la boca, las cejas y el giro para que el rastreo llegue a todas tus expresiones")
+            .clicked()
+        {
+            self.show_tracking = true;
+            self.open_calibration = true;
+        }
         if self.model.expressions.is_empty() {
             ui.label("Crea una, deforma o mueve las capas y asígnale una tecla.");
             return;

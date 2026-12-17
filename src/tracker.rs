@@ -179,7 +179,7 @@ impl Tracker {
                 _ => {}
             }
         }
-        t.extremes = settings_file("calibracion.txt")
+        t.extremes = settings_file("calibracion_avanzada.txt")
             .and_then(|p| std::fs::read_to_string(p).ok())
             .map(|x| Extremes::from_text(&x))
             .unwrap_or_default();
@@ -214,7 +214,7 @@ impl Tracker {
     }
 
     pub(crate) fn save_extremes(&self) {
-        let Some(path) = settings_file("calibracion.txt") else { return };
+        let Some(path) = settings_file("calibracion_avanzada.txt") else { return };
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -638,8 +638,12 @@ impl App {
     /// Graba poses concretas (ojos cerrados, boca abierta...) para que el rastreo
     /// sepa hasta dónde llegas en cada movimiento.
     fn advanced_calibration(&mut self, ui: &mut egui::Ui) {
-        egui::CollapsingHeader::new("Calibración avanzada").show(ui, |ui| {
-            ui.label("Primero calibra con la cara relajada. Luego elige una pose, pulsa «Grabar» y mantenla un par de segundos: el rastreo usará ese punto como el movimiento completo.");
+        let mut header = egui::CollapsingHeader::new("Calibración avanzada");
+        if std::mem::take(&mut self.open_calibration) {
+            header = header.open(Some(true));
+        }
+        header.show(ui, |ui| {
+            ui.label("Primero calibra con la cara relajada. Luego elige una pose, pulsa «Grabar» y mantenla un par de segundos: el rastreo usará ese punto como el movimiento completo. Cada ojo va por separado: «abierto» es su reposo y «cerrado» su cierre total; los pasos intermedios del ojo se reparten entre ambos (abierto hasta 20 %, cerrado desde 80 %).");
             if let Some(s) = self.tracker.last_sample {
                 ui.label(format!("Ahora: ojos {:.2} / {:.2}   boca {:.2}   sonrisa {:+.2}", s.eye_r, s.eye_l, s.mouth_open, s.smile));
             }

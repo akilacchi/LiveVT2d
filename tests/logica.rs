@@ -1103,17 +1103,24 @@ fn calibracion_avanzada_ojos_y_boca() {
     // Sin calibrar, un ojo que solo baja a 0.5 nunca llega a cerrarse del todo.
     let low = Sample { eye_r: 0.5, eye_l: 0.5, ..neutral };
     assert!(tracking::controls(&low, &neutral, false).eyes[0] < 1.0);
-    // Grabando «cerrados» en 0.5 y «entrecerrados» en 0.65 sí.
+    // Cada ojo por separado: el derecho llega a 0.5 cerrado, el izquierdo a 0.3.
     let mut ex = Extremes::default();
-    ex.poses[0] = Some(low);
-    ex.poses[1] = Some(Sample { eye_r: 0.65, eye_l: 0.65, ..neutral });
+    ex.poses[1] = Some(Sample { eye_r: 0.5, ..neutral });
+    ex.poses[3] = Some(Sample { eye_l: 0.3, ..neutral });
     let k = Scales::build(&neutral, &ex);
-    assert_eq!(tracking::controls_with(&low, &neutral, &k, false).eyes, [1.0, 1.0]);
-    let half = tracking::controls_with(&Sample { eye_r: 0.65, eye_l: 0.65, ..neutral }, &neutral, &k, false);
-    assert!((half.eyes[0] - 0.5).abs() < 1e-4);
+    let closed = Sample { eye_r: 0.5, eye_l: 0.3, ..neutral };
+    assert_eq!(tracking::controls_with(&closed, &neutral, &k, false).eyes, [1.0, 1.0]);
+    // A mitad de camino cada ojo marca la mitad de su propio recorrido.
+    let mid = Sample { eye_r: 0.65, eye_l: 0.55, ..neutral };
+    let c = tracking::controls_with(&mid, &neutral, &k, false);
+    assert!((c.eyes[0] - 0.5).abs() < 1e-4 && (c.eyes[1] - 0.5).abs() < 1e-4);
     assert_eq!(tracking::controls_with(&neutral, &neutral, &k, false).eyes, [0.0, 0.0]);
+    // Un ojo abierto grabado cambia el reposo de ese ojo.
+    ex.poses[0] = Some(Sample { eye_r: 0.9, ..neutral });
+    let k = Scales::build(&neutral, &ex);
+    assert_eq!(tracking::controls_with(&Sample { eye_r: 0.9, ..neutral }, &neutral, &k, false).eyes[0], 0.0);
     // Boca: abrirla hasta 0.3 es abrirla del todo.
-    ex.poses[2] = Some(Sample { mouth_open: 0.3, ..neutral });
+    ex.poses[4] = Some(Sample { mouth_open: 0.3, ..neutral });
     let k = Scales::build(&neutral, &ex);
     let open = tracking::controls_with(&Sample { mouth_open: 0.3, ..neutral }, &neutral, &k, false);
     assert!((open.mouth - 1.0).abs() < 1e-4);
@@ -1129,4 +1136,36 @@ fn calibracion_avanzada_ojos_y_boca() {
         }
     }
     assert!((done.unwrap().eye_r - 0.5).abs() < 1e-4);
+}
+
+#[test]
+fn pasos_del_ojo_y_cosas_del_cuerpo() {
+    use livevt2d::model::{Face, Physics, Role, Side};
+    let mut m = Model::default();
+    for r in [Role::EyeOpen, Role::EyeHalf1, Role::EyeHalf2, Role::EyeClosed] {
+        let id = m.add("ojo", false);
+        m.assign_role(id, r, Side::Left);
+    }
+    let f = |c: f32| m.eye_frame(Side::Left, c).unwrap();
+    assert_eq!(f(0.1), Role::EyeOpen);
+    assert_eq!(f(0.3), Role::EyeHalf1);
+    assert_eq!(f(0.6), Role::EyeHalf2);
+    assert_eq!(f(0.85), Role::EyeClosed);
+    // Dientes y lengua se esconden con la boca cerrada.
+    let closed = m.add("boca", false);
+    m.assign_role(closed, Role::MouthClosed, Side::Both);
+    let open = m.add("boca abierta", false);
+    m.assign_role(open, Role::MouthOpen, Side::Both);
+    let teeth = m.add("dientes", false);
+    m.assign_role(teeth, Role::TeethTop, Side::Both);
+    let mut face = Face::default();
+    assert!(!m.is_shown(teeth, face));
+    face.mouth_open = true;
+    assert!(m.is_shown(teeth, face));
+    // Varios anclajes repartidos por el borde superior.
+    let mut p = Physics::hanging(v2(50.0, 0.0), v2(0.0, 0.0), v2(100.0, 40.0));
+    p.spread(5, v2(0.0, 0.0), v2(100.0, 40.0));
+    assert_eq!(p.points.len(), 5);
+    assert!(p.points[0].0.x < p.points[4].0.x && p.points[2].0.x == 50.0);
+    assert!(p.points.iter().all(|(a, e)| e.y > a.y));
 }

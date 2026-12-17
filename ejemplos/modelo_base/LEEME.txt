@@ -4,17 +4,18 @@ Abrir: LiveVT2d > Archivo > Abrir > modelo_base.livevt
 (la carpeta "imagenes" debe quedar junto al archivo).
 
 Cada parte tiene dos dibujos: "frente" (Dibujo 1) y "tres cuartos" (Dibujo 2, la cabeza girada hacia
-la derecha de la pantalla). El rastreo cambia entre ambos al girar la cabeza.
+la derecha de la pantalla). El rastreo cambia entre ambos al girar la cabeza. Como el dibujo 3/4 ya trae
+las partes en su sitio, el programa no las desplaza otra vez al girar.
 
 Qué trae
-- Pelo trasero (con físicas suaves) y cola de caballo (cuelga con gravedad).
-- Cuerpo: brazos, cuello, torso, pecho (respira), collar.
+- Pelo trasero (5 anclajes) y cola de caballo (cuelga con gravedad).
+- Cuerpo: brazos, cuello, torso, pecho (respira), collar (unido al cuello: sigue el movimiento de la cabeza).
 - Cara: orejas, cara (la mandíbula baja con la boca), nariz, cejas, pendientes (siguen a la oreja).
-- Ojos izquierdo y derecho: abierto, entrecerrado, cerrado y pupila (recortada por el ojo abierto).
-- Boca: cerrada, abierta, dientes superiores y lengua (la lengua baja con la mandíbula).
-- Pelo delantero: flequillo, mechones, brillo, ahoge y lazo (siguen al pelo).
+- Ojos izquierdo y derecho: abierto, entrecerrado, cerrado y pupila (recortada por el cuadro de ojo visible).
+- Boca: cerrada, abierta, dientes superiores y lengua (solo se ven con la boca abierta).
+- Pelo delantero: flequillo (5 anclajes repartidos), mechones (2), brillo, ahoge y lazo.
 - Gafas (ocultas): se muestran con la expresión «Gafas».
 - Expresiones con tecla: 1 Sorpresa, 2 Enojado, 3 Triste, 4 Gafas (solo mueven cejas / muestran gafas).
 
-Para probar el ojo entrecerrado y la calibración avanzada: Rastreo > Calibración avanzada.
+Calibración: Rastreo > Calibración avanzada (también desde la pestaña Expresiones).
 Si una ceja gira al revés en «Enojado» o «Triste», cambia el signo del giro en esa expresión.
