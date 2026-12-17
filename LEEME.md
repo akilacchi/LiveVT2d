@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.20.0
+# LiveVT2d — versión 0.20.1
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,12 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.20.1
+- Al reflejar la escena hacia 1/4 las cuerdas de física se trasladan con sus anclajes (antes se agitaban de golpe).
+- Capas: las líneas de los grupos son continuas aunque haya grupos dentro de otros.
+- Físicas: botones «Desde la base (crece hacia arriba)» para ahoge, antenas, plumas (anclaje en la raíz, punta libre).
+- Modelo base: coletas simétricas, lazo centrado y ahoge anclado en la raíz.
 
 ## Novedades de la 0.20.0
 - Giro a 3/4: las capas con dibujo propio de 3/4 ya no se desplazan además del cambio de dibujo (era el salto grande).

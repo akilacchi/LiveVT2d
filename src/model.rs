@@ -364,15 +364,21 @@ impl Physics {
     }
 
     /// `n` puntos de anclaje repartidos por el borde superior de la capa (cada uno
-    /// con su cuerda hacia abajo): la pieza cuelga de varios sitios a la vez.
-    pub fn spread(&mut self, n: usize, min: V2, max: V2) {
+    /// con su cuerda hacia abajo), o por el inferior si `from_bottom`: la pieza
+    /// cuelga (o crece) de varios sitios a la vez.
+    pub fn spread(&mut self, n: usize, min: V2, max: V2, from_bottom: bool) {
         let n = n.clamp(1, 12);
         self.points.clear();
-        let y = min.y + (max.y - min.y) * 0.03;
+        // Desde la base, la cuerda sube: el anclaje abajo y la punta libre arriba.
+        let (root, tip) = if from_bottom {
+            (max.y - (max.y - min.y) * 0.03, min.y)
+        } else {
+            (min.y + (max.y - min.y) * 0.03, max.y)
+        };
         for i in 0..n {
             let t = if n == 1 { 0.5 } else { 0.08 + 0.84 * i as f32 / (n - 1) as f32 };
             let x = min.x + (max.x - min.x) * t;
-            self.points.push((v2(x, y), v2(x, max.y)));
+            self.points.push((v2(x, root), v2(x, tip)));
         }
     }
 

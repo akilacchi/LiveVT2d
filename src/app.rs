@@ -148,6 +148,8 @@ pub struct App {
     pub(crate) zoom: f32,
     pub(crate) pan: Vec2,
     pub(crate) drag: Drag,
+    /// Si la simulación vio la escena reflejada (para no dar un tirón al reflejar).
+    pub(crate) sim_mirrored: bool,
     pub(crate) ropes: HashMap<u32, Vec<sim::Rope>>,
     /// Cadenas con física: movimiento y pose actual (coordenadas de la imagen).
     pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
@@ -459,6 +461,7 @@ impl App {
             zoom: 0.5,
             pan: Vec2::ZERO,
             drag: Drag::None,
+            sim_mirrored: false,
             ropes: HashMap::new(),
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
@@ -1567,7 +1570,6 @@ impl App {
             let mut rects: Vec<(u32, Rect)> = Vec::new();
             let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
             for (n, (id, depth)) in rows.iter().copied().enumerate() {
-                let next_depth = rows.get(n + 1).map(|r| r.1);
                 let Some(l) = self.model.get(id) else { continue };
                 let (name, mut visible, is_group, parent) = (l.name.clone(), l.visible, l.is_group, l.parent);
                 let parent_name = parent.and_then(|p| self.model.get(p)).map(|p| p.name.clone());
@@ -1628,15 +1630,30 @@ impl App {
                     item.context_menu(|ui| self.selection_menu(ui));
                 });
                 if depth > 0 {
-                    // «└»: marca lo que está dentro de un grupo; sigue hacia abajo si hay más hermanos.
+                    // Una línea por cada nivel: sigue mientras el grupo de ese nivel tenga más capas debajo.
                     let r = row.response.rect;
-                    let x = r.left() + (depth as f32 - 1.0) * 18.0 + FOLD_WIDTH * 0.5;
-                    let mid = r.center().y;
-                    let top = r.top() - ui.spacing().item_spacing.y;
-                    let bottom = if next_depth.is_some_and(|d| d >= depth) { r.bottom() + ui.spacing().item_spacing.y } else { mid };
+                    let gap = ui.spacing().item_spacing.y;
                     let stroke = Stroke::new(1.0, Color32::from_gray(125));
-                    ui.painter().line_segment([Pos2::new(x, top), Pos2::new(x, bottom)], stroke);
-                    ui.painter().line_segment([Pos2::new(x, mid), Pos2::new(x + 10.0, mid)], stroke);
+                    let later = |k: usize| {
+                        for r in &rows[n + 1..] {
+                            if r.1 < k {
+                                return false;
+                            }
+                            if r.1 == k {
+                                return true;
+                            }
+                        }
+                        false
+                    };
+                    for k in 1..=depth {
+                        let x = r.left() + (k as f32 - 1.0) * 18.0 + FOLD_WIDTH * 0.5;
+                        let own = k == depth;
+                        let bottom = if later(k) { r.bottom() + gap } else if own { r.center().y } else { continue };
+                        ui.painter().line_segment([Pos2::new(x, r.top() - gap), Pos2::new(x, bottom)], stroke);
+                        if own {
+                            ui.painter().line_segment([Pos2::new(x, r.center().y), Pos2::new(x + 10.0, r.center().y)], stroke);
+                        }
+                    }
                 }
                 if parent.is_some() && parent == previous {
                     let r = row.response.rect;
@@ -2027,7 +2044,15 @@ impl App {
                     ui.horizontal(|ui| {
                         for n in [1, 2, 3, 5, 7] {
                             if ui.button(n.to_string()).on_hover_text("Repartir ese número de anclajes por el borde superior").clicked() {
-                                p.spread(n, min, min + size);
+                                p.spread(n, min, min + size, false);
+                            }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Desde la base (crece hacia arriba):");
+                        for n in [1, 2, 3] {
+                            if ui.button(n.to_string()).on_hover_text("Anclajes abajo y la punta libre arriba: ahoge, antenas, plumas").clicked() {
+                                p.spread(n, min, min + size, true);
                             }
                         }
                     });
@@ -2287,6 +2312,9 @@ impl App {
         self.live.retain(|id, _| model.get(*id).is_some());
         self.chain_ropes.retain(|id, _| model.get(*id).is_some_and(|l| l.chain_phys));
         self.chain_live.retain(|id, _| model.get(*id).is_some_and(|l| l.chain_phys));
+        // Al reflejar la escena cambian los anclajes de golpe: las cuerdas se trasladan con ellos.
+        let flipped = self.sim_mirrored != self.mirrored;
+        self.sim_mirrored = self.mirrored;
         while self.clock >= sim::DT {
             self.clock -= sim::DT;
             self.time += sim::DT;
@@ -2298,6 +2326,9 @@ impl App {
                     let ph = l.physics.clone().unwrap_or_default();
                     let pose = l.pose.clone();
                     let rope = self.chain_ropes.entry(id).or_default();
+                    if flipped {
+                        rope.rebase(world, &pose);
+                    }
                     let live = rope.step(world, &pose, &ph);
                     self.chain_live.insert(id, live);
                 } else {
@@ -2313,7 +2344,12 @@ impl App {
                         let live = ropes
                             .iter_mut()
                             .zip(&rest)
-                            .filter_map(|(rope, points)| <[V2; 3]>::try_from(rope.step(world, points, ph)).ok())
+                            .filter_map(|(rope, points)| {
+                                if flipped {
+                                    rope.rebase(world, points);
+                                }
+                                <[V2; 3]>::try_from(rope.step(world, points, ph)).ok()
+                            })
                             .collect();
                         self.live.insert(id, live);
                     }

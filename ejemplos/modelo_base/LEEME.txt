@@ -4,18 +4,19 @@ Abrir: LiveVT2d > Archivo > Abrir > modelo_base.livevt
 (la carpeta "imagenes" debe quedar junto al archivo).
 
 Cada parte tiene dos dibujos: "frente" (Dibujo 1) y "tres cuartos" (Dibujo 2, la cabeza girada hacia
-la derecha de la pantalla). El rastreo cambia entre ambos al girar la cabeza. Como el dibujo 3/4 ya trae
-las partes en su sitio, el programa no las desplaza otra vez al girar.
+la derecha de la pantalla). El rastreo cambia entre ambos al girar la cabeza. Hacia la izquierda (1/4) el
+programa refleja la escena entera; por eso el modelo es simétrico a propósito: una pieza que esté solo en un
+lado (una coleta, un lazo) saltaría al otro. Para eso haría falta un dibujo propio de 1/4.
 
 Qué trae
-- Pelo trasero (5 anclajes) y cola de caballo (cuelga con gravedad).
-- Cuerpo: brazos, cuello, torso, pecho (respira), collar (unido al cuello: sigue el movimiento de la cabeza).
+- Pelo trasero (5 anclajes) y dos coletas simétricas (cuelgan con gravedad).
+- Cuerpo: brazos, cuello, torso, pecho (respira), collar (unido al cuello).
 - Cara: orejas, cara (la mandíbula baja con la boca), nariz, cejas, pendientes (siguen a la oreja).
 - Ojos izquierdo y derecho: abierto, entrecerrado, cerrado y pupila (recortada por el cuadro de ojo visible).
 - Boca: cerrada, abierta, dientes superiores y lengua (solo se ven con la boca abierta).
-- Pelo delantero: flequillo (5 anclajes repartidos), mechones (2), brillo, ahoge y lazo.
+- Pelo delantero: flequillo (5 anclajes), mechones (2), brillo, ahoge (anclado en la raíz) y lazo centrado.
 - Gafas (ocultas): se muestran con la expresión «Gafas».
-- Expresiones con tecla: 1 Sorpresa, 2 Enojado, 3 Triste, 4 Gafas (solo mueven cejas / muestran gafas).
+- Expresiones con tecla: 1 Sorpresa, 2 Enojado, 3 Triste, 4 Gafas.
 
 Calibración: Rastreo > Calibración avanzada (también desde la pestaña Expresiones).
 Si una ceja gira al revés en «Enojado» o «Triste», cambia el signo del giro en esa expresión.

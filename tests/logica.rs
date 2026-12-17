@@ -1164,8 +1164,11 @@ fn pasos_del_ojo_y_cosas_del_cuerpo() {
     assert!(m.is_shown(teeth, face));
     // Varios anclajes repartidos por el borde superior.
     let mut p = Physics::hanging(v2(50.0, 0.0), v2(0.0, 0.0), v2(100.0, 40.0));
-    p.spread(5, v2(0.0, 0.0), v2(100.0, 40.0));
+    p.spread(5, v2(0.0, 0.0), v2(100.0, 40.0), false);
     assert_eq!(p.points.len(), 5);
     assert!(p.points[0].0.x < p.points[4].0.x && p.points[2].0.x == 50.0);
     assert!(p.points.iter().all(|(a, e)| e.y > a.y));
+    // Desde la base la cuerda sube: la punta libre queda arriba.
+    p.spread(2, v2(0.0, 0.0), v2(100.0, 40.0), true);
+    assert!(p.points.iter().all(|(a, e)| e.y < a.y));
 }

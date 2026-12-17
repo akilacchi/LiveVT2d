@@ -165,6 +165,16 @@ pub struct Rope {
 pub const DT: f32 = 1.0 / 120.0;
 
 impl Rope {
+    /// Traslada la cuerda con su anclaje cuando este salta de golpe (p. ej. al
+    /// reflejar la escena), para que no se agite como si hubiera recibido un golpe.
+    pub fn rebase(&mut self, world: Xf, pose: &[V2]) {
+        let (Some(&first), Some(&old)) = (pose.first(), self.pos.first()) else { return };
+        let shift = world.apply(first) - old;
+        for p in self.pos.iter_mut().chain(self.prev.iter_mut()) {
+            *p = *p + shift;
+        }
+    }
+
     /// Avanza un paso y devuelve la pose resultante en coordenadas de la imagen.
     pub fn step(&mut self, world: Xf, pose: &[V2], ph: &Physics) -> Vec<V2> {
         let target: Vec<V2> = pose.iter().map(|&p| world.apply(p)).collect();
