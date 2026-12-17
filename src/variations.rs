@@ -2,7 +2,7 @@
 //! (un ojo a medio cerrar, una boca en «o»...) para usar en expresiones y rastreo.
 use crate::app::{App, Tab};
 use eframe::egui;
-use livevt2d::model::VAR0;
+use livevt2d::model::{VarUse, VAR0};
 
 impl App {
     /// Variación que se está editando (solo con la pestaña abierta y fuera de la prueba).
@@ -96,13 +96,54 @@ impl App {
             self.variation_layers(ui, root, None);
             return;
         };
+        ui.add_space(4.0);
+        ui.strong("Paso 1 · Edita la variación");
         ui.horizontal(|ui| {
             ui.label("Nombre");
             ui.text_edit_singleline(&mut self.model.variations[k].expr.name);
         });
+        ui.label("Usa Seleccionar y Deformar en el lienzo, o los valores de abajo. Lo que cambies se guarda en esta variación.");
+        self.variation_layers(ui, root, Some(k));
+        ui.separator();
+        self.variation_quick_props(ui, k);
+        ui.separator();
+
+        ui.strong("Paso 2 · ¿Para qué sirve?");
+        let function = self.model.variations[k].function;
+        let mut chosen = function;
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut chosen, VarUse::Face, "Expresión facial")
+                .on_hover_text("Crea una expresión con este nombre que usa esta variación (su tecla se elige en Expresiones).");
+            ui.selectable_value(&mut chosen, VarUse::Phase, "Parte del cuerpo por fases")
+                .on_hover_text("Un paso más de algo que cambia por etapas: ojo abierto, entrecerrado, cerrado; boca, etc.");
+        });
+        if chosen != function {
+            let made = self.model.set_variation_use(k, chosen);
+            if let Some(e) = made {
+                self.status = format!("Expresión «{}» creada: elige su tecla en la pestaña Expresiones.", self.model.expressions[e].name);
+            }
+        }
+        match self.model.variations[k].function {
+            VarUse::None => {
+                ui.weak("Elige una función para poder mostrarla como capa.");
+            }
+            VarUse::Face => {
+                ui.label("Se usa como una expresión facial: la verás en la pestaña Expresiones.");
+            }
+            VarUse::Phase => {
+                if let Some((n, total)) = self.model.phase_of(k) {
+                    ui.label(format!("Fase {n} de {total} (la base es la fase 1; el orden es el de la lista)."));
+                }
+            }
+        }
+        ui.separator();
+
+        ui.strong("Paso 3 · Mostrar como capa");
         let is_group = self.model.get(root).is_some_and(|l| l.is_group);
         let label = if is_group { "Mostrar variación como nuevo grupo" } else { "Mostrar variación como nueva capa" };
-        if ui.button(label).on_hover_text("Crea una copia con los cambios aplicados y la deja en la lista de capas").clicked() {
+        let ready = self.model.variations[k].function != VarUse::None;
+        let hint = if ready { "Crea una copia con los cambios aplicados y la deja en la lista de capas" } else { "Primero elige para qué sirve (paso 2)" };
+        if ui.add_enabled(ready, egui::Button::new(label)).on_hover_text(hint).clicked() {
             match self.model.variation_as_layers(k) {
                 Some(new) => {
                     let name = self.model.get(new).map(|l| l.name.clone()).unwrap_or_default();
@@ -111,11 +152,6 @@ impl App {
                 None => self.status = "No se pudo crear la copia de la variación.".into(),
             }
         }
-        ui.label("Editando: usa Seleccionar y Deformar en el lienzo, o los valores de abajo.");
-        ui.separator();
-        self.variation_layers(ui, root, Some(k));
-        ui.separator();
-        self.variation_quick_props(ui, k);
     }
 
     /// Capas del elemento con su ojo: oculta las que no sirven en esta variación.

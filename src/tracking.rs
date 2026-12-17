@@ -173,31 +173,231 @@ pub fn vowel(open: f32, wide: f32) -> Option<u8> {
     }
 }
 
+/// Poses que se pueden grabar en la calibración avanzada: (nombre, ayuda).
+pub const CAL_POSES: [(&str, &str); 10] = [
+    ("Ojos cerrados", "Cierra los dos ojos del todo, con suavidad."),
+    ("Ojos entrecerrados", "Ojos a medias, como el paso intermedio de tu modelo."),
+    ("Boca muy abierta", "Abre la boca todo lo que quieras que llegue el modelo."),
+    ("Boca en O", "Labios hacia delante, como para decir «o» o «u»."),
+    ("Boca ancha", "Boca ancha y poco abierta, como para decir «i»."),
+    ("Sonrisa grande", "La sonrisa más grande que vayas a usar."),
+    ("Cejas arriba", "Sube las cejas todo lo que puedas."),
+    ("Cejas abajo", "Frunce las cejas."),
+    ("Girar a un lado", "Gira la cabeza hasta donde vayas a girar (sin perder la cara)."),
+    ("Girar al otro lado", "Igual, hacia el lado contrario."),
+];
+
+/// Medidas grabadas de cada pose de `CAL_POSES`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extremes {
+    pub poses: [Option<Sample>; CAL_POSES.len()],
+}
+
+impl Extremes {
+    pub fn any(&self) -> bool {
+        self.poses.iter().any(|p| p.is_some())
+    }
+
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        for (n, p) in self.poses.iter().enumerate() {
+            if let Some(s) = p {
+                out += &format!("{n}={}\n", s.values().map(|v| v.to_string()).join(" "));
+            }
+        }
+        out
+    }
+
+    pub fn from_text(text: &str) -> Extremes {
+        let mut out = Extremes::default();
+        for line in text.lines() {
+            let Some((n, rest)) = line.split_once('=') else { continue };
+            let Ok(n) = n.trim().parse::<usize>() else { continue };
+            let values: Vec<f32> = rest.split_whitespace().filter_map(|w| w.parse().ok().filter(|x: &f32| x.is_finite())).collect();
+            if n < CAL_POSES.len() && values.len() == 12 {
+                let mut v = [0.0; 12];
+                v.copy_from_slice(&values);
+                out.poses[n] = Some(Sample::from_values(v));
+            }
+        }
+        out
+    }
+}
+
+/// Graba una pose: espera unos cuadros a que te coloques y promedia los siguientes.
+#[derive(Clone, Debug)]
+pub struct Recorder {
+    pub pose: usize,
+    seen: u32,
+    sum: [f32; 12],
+}
+
+pub const RECORD_WAIT: u32 = 12;
+pub const RECORD_FRAMES: u32 = 24;
+
+impl Recorder {
+    pub fn new(pose: usize) -> Recorder {
+        Recorder { pose, seen: 0, sum: [0.0; 12] }
+    }
+
+    /// Avance de 0 a 1.
+    pub fn progress(&self) -> f32 {
+        self.seen as f32 / (RECORD_WAIT + RECORD_FRAMES) as f32
+    }
+
+    pub fn add(&mut self, s: Sample) -> Option<Sample> {
+        self.seen += 1;
+        if self.seen > RECORD_WAIT {
+            for (a, v) in self.sum.iter_mut().zip(s.values()) {
+                *a += v;
+            }
+        }
+        (self.seen >= RECORD_WAIT + RECORD_FRAMES).then(|| Sample::from_values(self.sum.map(|v| v / RECORD_FRAMES as f32)))
+    }
+}
+
+/// Cuánto vale cada movimiento completo; por omisión, las medidas de siempre.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scales {
+    /// Valor de ojo (derecho, izquierdo de la persona) con los ojos cerrados y a medias.
+    pub eye_closed: Option<[f32; 2]>,
+    pub eye_half: Option<[f32; 2]>,
+    pub mouth: f32,
+    pub wide_narrow: f32,
+    pub wide_wide: f32,
+    pub smile: f32,
+    pub brow_up: f32,
+    pub brow_down: f32,
+    pub turn_pos: f32,
+    pub turn_neg: f32,
+}
+
+impl Default for Scales {
+    fn default() -> Self {
+        Scales {
+            eye_closed: None,
+            eye_half: None,
+            mouth: 0.35,
+            wide_narrow: 0.15,
+            wide_wide: 0.15,
+            smile: 0.08,
+            brow_up: 0.07,
+            brow_down: 0.07,
+            turn_pos: 0.4,
+            turn_neg: 0.4,
+        }
+    }
+}
+
+impl Scales {
+    pub fn build(neutral: &Sample, ex: &Extremes) -> Scales {
+        let mut k = Scales::default();
+        let pose = |n: usize| ex.poses[n];
+        let big = |x: f32, min: f32| (x > min).then_some(x);
+        if let Some(c) = pose(0) {
+            if (neutral.eye_r - c.eye_r > 0.02) && (neutral.eye_l - c.eye_l > 0.02) {
+                k.eye_closed = Some([c.eye_r, c.eye_l]);
+                if let Some(h) = pose(1) {
+                    let between = |n: f32, h: f32, c: f32| n > h + 0.01 && h > c + 0.01;
+                    if between(neutral.eye_r, h.eye_r, c.eye_r) && between(neutral.eye_l, h.eye_l, c.eye_l) {
+                        k.eye_half = Some([h.eye_r, h.eye_l]);
+                    }
+                }
+            }
+        }
+        if let Some(v) = pose(2).and_then(|p| big(p.mouth_open - neutral.mouth_open - 0.03, 0.05)) {
+            k.mouth = v;
+        }
+        if let Some(v) = pose(3).and_then(|p| big(neutral.mouth_wide - p.mouth_wide, 0.02)) {
+            k.wide_narrow = v;
+        }
+        if let Some(v) = pose(4).and_then(|p| big(p.mouth_wide - neutral.mouth_wide, 0.02)) {
+            k.wide_wide = v;
+        }
+        if let Some(v) = pose(5).and_then(|p| big(p.smile - neutral.smile, 0.02)) {
+            k.smile = v;
+        }
+        if let Some(p) = pose(6) {
+            if let Some(v) = big(((p.brow_r - neutral.brow_r) + (p.brow_l - neutral.brow_l)) * 0.5, 0.01) {
+                k.brow_up = v;
+            }
+        }
+        if let Some(p) = pose(7) {
+            if let Some(v) = big(((neutral.brow_r - p.brow_r) + (neutral.brow_l - p.brow_l)) * 0.5, 0.01) {
+                k.brow_down = v;
+            }
+        }
+        for n in [8, 9] {
+            if let Some(p) = pose(n) {
+                let d = p.yaw - neutral.yaw;
+                if d > 0.05 {
+                    k.turn_pos = d;
+                } else if d < -0.05 {
+                    k.turn_neg = -d;
+                }
+            }
+        }
+        k
+    }
+}
+
+/// Cierre de un ojo, de 0 (abierto) a 1 (cerrado).
+fn eye_closure(now: f32, rest: f32, closed: Option<f32>, half: Option<f32>) -> f32 {
+    let Some(closed) = closed else {
+        let c = ((rest - now) / (rest * 0.6).max(0.2)).clamp(0.0, 1.0);
+        return if c > 0.85 { 1.0 } else if c < 0.15 { 0.0 } else { c };
+    };
+    let c = match half {
+        Some(h) if now >= h => 0.5 * (rest - now) / (rest - h),
+        Some(h) => 0.5 + 0.5 * (h - now) / (h - closed),
+        None => (rest - now) / (rest - closed),
+    }
+    .clamp(0.0, 1.0);
+    if c > 0.92 { 1.0 } else if c < 0.08 { 0.0 } else { c }
+}
+
 /// Con `mirror` el modelo se comporta como un reflejo de la persona.
 pub fn controls(s: &Sample, neutral: &Sample, mirror: bool) -> Controls {
+    controls_with(s, neutral, &Scales::default(), mirror)
+}
+
+pub fn controls_with(s: &Sample, neutral: &Sample, k: &Scales, mirror: bool) -> Controls {
     let side = if mirror { -1.0 } else { 1.0 };
     let unit = |x: f32| x.clamp(-1.0, 1.0);
-    let closure = |now: f32, rest: f32| {
-        let c = ((rest - now) / (rest * 0.6).max(0.2)).clamp(0.0, 1.0);
-        if c > 0.85 { 1.0 } else if c < 0.15 { 0.0 } else { c }
-    };
+    let closure = |now: f32, rest: f32, closed: Option<f32>, half: Option<f32>| eye_closure(now, rest, closed, half);
     // En el reflejo, el lado izquierdo de la pantalla es el izquierdo de la persona.
     let pair = |right: f32, left: f32| if mirror { [left, right] } else { [right, left] };
-    let mouth = ((s.mouth_open - neutral.mouth_open - 0.03) / 0.35).clamp(0.0, 1.0);
+    let mouth = ((s.mouth_open - neutral.mouth_open - 0.03) / k.mouth).clamp(0.0, 1.0);
     let mut gaze = v2(side * (s.gaze.x - neutral.gaze.x), s.gaze.y - neutral.gaze.y) * (1.0 / 0.3);
     if gaze.len() > 1.0 {
         gaze = gaze * (1.0 / gaze.len());
     }
+    let yaw = s.yaw - neutral.yaw;
+    let turn = if yaw >= 0.0 { yaw / k.turn_pos } else { yaw / k.turn_neg };
+    let wide = s.mouth_wide - neutral.mouth_wide;
+    let wide = if wide >= 0.0 { wide / k.wide_wide } else { wide / k.wide_narrow };
+    let brow = |now: f32, rest: f32| {
+        let d = now - rest;
+        unit(if d >= 0.0 { d / k.brow_up } else { d / k.brow_down })
+    };
+    let [cr, cl] = match k.eye_closed {
+        Some([r, l]) => [Some(r), Some(l)],
+        None => [None, None],
+    };
+    let [hr, hl] = match k.eye_half {
+        Some([r, l]) => [Some(r), Some(l)],
+        None => [None, None],
+    };
     Controls {
-        turn: unit(side * (s.yaw - neutral.yaw) / 0.4),
+        turn: unit(side * turn),
         nod: unit((s.pitch - neutral.pitch) / 0.2),
         roll: side * (s.roll - neutral.roll).clamp(-0.6, 0.6),
-        eyes: pair(closure(s.eye_r, neutral.eye_r), closure(s.eye_l, neutral.eye_l)),
+        eyes: pair(closure(s.eye_r, neutral.eye_r, cr, hr), closure(s.eye_l, neutral.eye_l, cl, hl)),
         gaze,
         mouth,
-        shape: vowel(mouth, (s.mouth_wide - neutral.mouth_wide) / 0.15),
-        brows: pair(unit((s.brow_r - neutral.brow_r) / 0.07), unit((s.brow_l - neutral.brow_l) / 0.07)),
-        smile: unit((s.smile - neutral.smile) / 0.08),
+        shape: vowel(mouth, wide),
+        brows: pair(brow(s.brow_r, neutral.brow_r), brow(s.brow_l, neutral.brow_l)),
+        smile: unit((s.smile - neutral.smile) / k.smile),
     }
 }
 

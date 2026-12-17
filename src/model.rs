@@ -475,11 +475,42 @@ pub type Blend = [(usize, f32)];
 /// Las variaciones se mezclan con las expresiones usando índices a partir de aquí.
 pub const VAR0: usize = usize::MAX / 2;
 
+/// Para qué se usa una variación.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum VarUse {
+    #[default]
+    None,
+    /// Una expresión facial (se crea una expresión con su nombre).
+    Face,
+    /// Un paso de una parte del cuerpo que cambia por fases (ojo abierto, entrecerrado, cerrado).
+    Phase,
+}
+
+impl VarUse {
+    pub fn code(self) -> u8 {
+        match self {
+            VarUse::None => 0,
+            VarUse::Face => 1,
+            VarUse::Phase => 2,
+        }
+    }
+
+    pub fn from_code(n: u8) -> VarUse {
+        match n {
+            1 => VarUse::Face,
+            2 => VarUse::Phase,
+            _ => VarUse::None,
+        }
+    }
+}
+
 /// Una versión con nombre de una capa o grupo: posiciones, escala, visibilidad...
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Variation {
     /// Capa o grupo preparado al que pertenece.
     pub root: u32,
+    /// Para qué sirve; sin elegir no se puede mostrar como capa nueva.
+    pub function: VarUse,
     /// Su nombre y sus cambios (la tecla no se usa).
     pub expr: Expression,
 }
@@ -607,8 +638,40 @@ impl Model {
         let mut expr = from.and_then(|k| self.variations.get(k)).map(|v| v.expr.clone()).unwrap_or_default();
         expr.name = name.to_string();
         (expr.key, expr.mods) = (0, 0);
-        self.variations.push(Variation { root, expr });
+        self.variations.push(Variation { root, function: VarUse::None, expr });
         self.variations.len() - 1
+    }
+
+    /// Elige para qué sirve la variación. Como expresión facial crea (o reutiliza)
+    /// una expresión con su nombre que la elige; devuelve su índice.
+    pub fn set_variation_use(&mut self, k: usize, function: VarUse) -> Option<usize> {
+        let (root, name) = {
+            let v = self.variations.get_mut(k)?;
+            v.function = function;
+            (v.root, v.expr.name.clone())
+        };
+        if function != VarUse::Face {
+            return None;
+        }
+        let at = match self.expressions.iter().position(|e| e.name == name) {
+            Some(i) => i,
+            None => {
+                self.expressions.push(Expression { name, ..Expression::default() });
+                self.expressions.len() - 1
+            }
+        };
+        let e = &mut self.expressions[at];
+        e.variants.retain(|v| v.0 != root);
+        e.variants.push((root, k));
+        Some(at)
+    }
+
+    /// Posición de la variación entre las fases de su elemento (la base es la fase 1).
+    pub fn phase_of(&self, k: usize) -> Option<(usize, usize)> {
+        let v = self.variations.get(k).filter(|v| v.function == VarUse::Phase)?;
+        let phases: Vec<usize> =
+            (0..self.variations.len()).filter(|&i| self.variations[i].root == v.root && self.variations[i].function == VarUse::Phase).collect();
+        Some((phases.iter().position(|&i| i == k)? + 2, phases.len() + 1))
     }
 
     pub fn remove_variation(&mut self, k: usize) {

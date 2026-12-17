@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.18.0
+# LiveVT2d — versión 0.19.0
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,17 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.19.0
+- Variaciones en tres pasos: 1) editar, 2) elegir para qué sirve (**expresión facial** o **parte del cuerpo por fases**),
+  3) «Mostrar como nueva capa/grupo», que queda desactivado hasta elegir la función. Como expresión facial se crea
+  sola una expresión con ese nombre que usa la variación.
+- Rastreo > **Calibración avanzada**: graba tus poses (ojos cerrados, entrecerrados, boca muy abierta, boca en O, boca ancha,
+  sonrisa, cejas arriba/abajo, giro a cada lado) y el rastreo usa esos valores como el movimiento completo. Se guardan en
+  `calibracion.txt`. Ya no hace falta que tu ojo llegue a un valor fijo para contar como cerrado.
+- Carpeta `ejemplos/modelo_base`: modelo de prueba con partes separadas, expresiones, accesorios y dibujos de frente y
+  3/4. Los proyectos ahora encuentran sus imágenes también junto al archivo `.livevt` (rutas relativas).
+- Se añade `.gitignore` (carpeta `target`).
 
 ## Novedades de la 0.18.0
 - Clic derecho: «Usar como máscara» (la añade a la lista de máscaras) y «Dibujar máscara con la pluma»

@@ -48,7 +48,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t13\n");
+    let mut s = String::from("livevt2d\t14\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -109,7 +109,7 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
         s += &format!("prep\t{}\n", model.prepared.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";"));
     }
     for v in &model.variations {
-        s += &format!("var\t{}\t{}\n", v.root, clean(&v.expr.name));
+        s += &format!("var\t{}\t{}\t{}\n", v.root, clean(&v.expr.name), v.function.code());
         poses(&mut s, &v.expr.poses);
     }
     for (root, k) in &model.var_active {
@@ -193,6 +193,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t11") => 11,
         Some("livevt2d\t12") => 12,
         Some("livevt2d\t13") => 13,
+        Some("livevt2d\t14") => 14,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
@@ -318,10 +319,11 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
             }),
             ["variant", root, k] => model.expressions.last_mut().ok_or("variante sin expresión")?.variants.push((num(root)?, num(k)?)),
             ["prep", ids] => model.prepared = ids.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<_, _>>()?,
-            ["var", root, name] => {
+            ["var", root, name @ ..] if matches!(name.len(), 1 | 2) => {
                 mode = 2;
                 let mut v = crate::model::Variation { root: num(root)?, ..Default::default() };
-                v.expr.name = name.to_string();
+                v.expr.name = name[0].to_string();
+                v.function = crate::model::VarUse::from_code(name.get(1).and_then(|c| c.parse().ok()).unwrap_or(0));
                 model.variations.push(v);
             }
             ["varsel", root, k] => model.var_active.push((num(root)?, num(k)?)),

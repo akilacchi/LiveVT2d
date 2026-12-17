@@ -740,7 +740,11 @@ impl App {
         let mut sources = Vec::new();
         for r in refs {
             let found = match r.psd_layer {
-                None => read_image(&r.path).ok(),
+                None => read_image(&r.path).ok().or_else(|| {
+                    // Rutas relativas: se buscan junto al archivo del proyecto.
+                    let near = path.parent()?.join(&r.path);
+                    read_image(&near.to_string_lossy()).ok()
+                }),
                 Some(n) => {
                     if !cache.contains_key(&r.path) {
                         if let Ok(doc) = read_psd(&r.path) {

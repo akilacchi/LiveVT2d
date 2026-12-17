@@ -1069,3 +1069,64 @@ fn variacion_como_capas_y_mascara_dibujada() {
     assert!(l.is_mask && !l.visible && !l.cut);
     assert_eq!(l.name, "Máscara 1");
 }
+
+#[test]
+fn variacion_funcion_y_proyecto() {
+    use livevt2d::model::VarUse;
+    let mut m = Model::default();
+    let eye = m.add("Ojo", true);
+    m.prepare_variations(eye);
+    let k = m.add_variation(eye, "Sorpresa", None);
+    assert_eq!(m.variations[k].function, VarUse::None);
+    let e = m.set_variation_use(k, VarUse::Face).unwrap();
+    assert_eq!(m.expressions[e].name, "Sorpresa");
+    assert_eq!(m.expressions[e].variants, vec![(eye, k)]);
+    // Repetir no duplica la expresión.
+    assert_eq!(m.set_variation_use(k, VarUse::Face), Some(e));
+    assert_eq!(m.expressions.len(), 1);
+    let h = m.add_variation(eye, "Entreabierto", None);
+    let c = m.add_variation(eye, "Cerrado", None);
+    assert_eq!(m.set_variation_use(h, VarUse::Phase), None);
+    m.set_variation_use(c, VarUse::Phase);
+    assert_eq!(m.phase_of(h), Some((2, 3)));
+    assert_eq!(m.phase_of(c), Some((3, 3)));
+    assert_eq!(m.phase_of(k), None);
+    let (m2, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!(m2.variations[c].function, VarUse::Phase);
+    assert_eq!(m2.variations[k].function, VarUse::Face);
+}
+
+#[test]
+fn calibracion_avanzada_ojos_y_boca() {
+    use livevt2d::tracking::{self, Extremes, Recorder, Sample, Scales};
+    let neutral = Sample { eye_r: 0.8, eye_l: 0.8, mouth_open: 0.05, ..Sample::default() };
+    // Sin calibrar, un ojo que solo baja a 0.5 nunca llega a cerrarse del todo.
+    let low = Sample { eye_r: 0.5, eye_l: 0.5, ..neutral };
+    assert!(tracking::controls(&low, &neutral, false).eyes[0] < 1.0);
+    // Grabando «cerrados» en 0.5 y «entrecerrados» en 0.65 sí.
+    let mut ex = Extremes::default();
+    ex.poses[0] = Some(low);
+    ex.poses[1] = Some(Sample { eye_r: 0.65, eye_l: 0.65, ..neutral });
+    let k = Scales::build(&neutral, &ex);
+    assert_eq!(tracking::controls_with(&low, &neutral, &k, false).eyes, [1.0, 1.0]);
+    let half = tracking::controls_with(&Sample { eye_r: 0.65, eye_l: 0.65, ..neutral }, &neutral, &k, false);
+    assert!((half.eyes[0] - 0.5).abs() < 1e-4);
+    assert_eq!(tracking::controls_with(&neutral, &neutral, &k, false).eyes, [0.0, 0.0]);
+    // Boca: abrirla hasta 0.3 es abrirla del todo.
+    ex.poses[2] = Some(Sample { mouth_open: 0.3, ..neutral });
+    let k = Scales::build(&neutral, &ex);
+    let open = tracking::controls_with(&Sample { mouth_open: 0.3, ..neutral }, &neutral, &k, false);
+    assert!((open.mouth - 1.0).abs() < 1e-4);
+    // Guardar y leer.
+    assert_eq!(Extremes::from_text(&ex.to_text()), ex);
+    // El grabador espera, promedia y termina.
+    let mut r = Recorder::new(0);
+    let mut done = None;
+    for _ in 0..200 {
+        if let Some(s) = r.add(low) {
+            done = Some(s);
+            break;
+        }
+    }
+    assert!((done.unwrap().eye_r - 0.5).abs() < 1e-4);
+}

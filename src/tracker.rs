@@ -8,7 +8,7 @@ use livevt2d::math::{v2, V2, Xf};
 use livevt2d::model::{Role, Side};
 use livevt2d::rig::{BoneKind, Preset};
 use livevt2d::sim;
-use livevt2d::tracking::{self, Calibration, Controls, Outline, Sample};
+use livevt2d::tracking::{self, Calibration, Controls, Extremes, Outline, Recorder, Sample};
 use std::net::UdpSocket;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -83,6 +83,10 @@ pub(crate) struct Tracker {
     pub(crate) console: Console,
     pub(crate) download: Option<Download>,
     pub(crate) calibration: Calibration,
+    /// Calibración avanzada: poses grabadas, la que se está grabando y la última medida.
+    pub(crate) extremes: Extremes,
+    pub(crate) recorder: Option<Recorder>,
+    pub(crate) last_sample: Option<Sample>,
     pub(crate) target: Controls,
     pub(crate) now: Controls,
     /// Vocal candidata y desde cuándo, para no cambiar de forma en cada cuadro.
@@ -132,6 +136,9 @@ impl Tracker {
             console: Console::default(),
             download: None,
             calibration: Calibration::default(),
+            extremes: Extremes::default(),
+            recorder: None,
+            last_sample: None,
             target: Controls::default(),
             now: Controls::default(),
             pending: (None, 0.0),
@@ -172,6 +179,10 @@ impl Tracker {
                 _ => {}
             }
         }
+        t.extremes = settings_file("calibracion.txt")
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|x| Extremes::from_text(&x))
+            .unwrap_or_default();
         t.autodetect();
         t.select(source);
         t
@@ -200,6 +211,14 @@ impl Tracker {
             let _ = std::fs::create_dir_all(dir);
         }
         let _ = std::fs::write(path, self.settings());
+    }
+
+    pub(crate) fn save_extremes(&self) {
+        let Some(path) = settings_file("calibracion.txt") else { return };
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, self.extremes.to_text());
     }
 
     pub(crate) fn settings(&self) -> String {
@@ -412,8 +431,18 @@ impl App {
             }
             t.received = time;
             t.calibration.add(sample);
+            t.last_sample = Some(sample);
+            if let Some(rec) = t.recorder.as_mut() {
+                if let Some(done) = rec.add(sample) {
+                    let pose = rec.pose;
+                    t.extremes.poses[pose] = Some(done);
+                    t.recorder = None;
+                    t.save_extremes();
+                }
+            }
             if let Some(neutral) = t.calibration.neutral {
-                let mut c = tracking::amplify(tracking::controls(&sample, &neutral, t.mirror), t.strength);
+                let scales = tracking::Scales::build(&neutral, &t.extremes);
+                let mut c = tracking::amplify(tracking::controls_with(&sample, &neutral, &scales, t.mirror), t.strength);
                 if t.join_eyes {
                     c.eyes = tracking::join_eyes(c.eyes);
                 }
@@ -606,6 +635,54 @@ impl App {
         }
     }
 
+    /// Graba poses concretas (ojos cerrados, boca abierta...) para que el rastreo
+    /// sepa hasta dónde llegas en cada movimiento.
+    fn advanced_calibration(&mut self, ui: &mut egui::Ui) {
+        egui::CollapsingHeader::new("Calibración avanzada").show(ui, |ui| {
+            ui.label("Primero calibra con la cara relajada. Luego elige una pose, pulsa «Grabar» y mantenla un par de segundos: el rastreo usará ese punto como el movimiento completo.");
+            if let Some(s) = self.tracker.last_sample {
+                ui.label(format!("Ahora: ojos {:.2} / {:.2}   boca {:.2}   sonrisa {:+.2}", s.eye_r, s.eye_l, s.mouth_open, s.smile));
+            }
+            if let Some(n) = self.tracker.calibration.neutral {
+                ui.label(format!("En reposo: ojos {:.2} / {:.2}", n.eye_r, n.eye_l));
+            } else {
+                ui.label("Falta la calibración en reposo (mira al frente, cara relajada).");
+            }
+            let mut changed = false;
+            for (n, (name, help)) in tracking::CAL_POSES.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let done = self.tracker.extremes.poses[n].is_some();
+                    ui.label(if done { format!("✔ {name}") } else { format!("— {name}") }).on_hover_text(*help);
+                    match &self.tracker.recorder {
+                        Some(r) if r.pose == n => {
+                            ui.add(egui::ProgressBar::new(r.progress()).desired_width(90.0));
+                            if ui.button("Cancelar").clicked() {
+                                self.tracker.recorder = None;
+                            }
+                        }
+                        _ => {
+                            let ready = self.tracker.calibration.neutral.is_some() && self.tracker.recorder.is_none();
+                            if ui.add_enabled(ready, egui::Button::new("Grabar")).on_hover_text(*help).clicked() {
+                                self.tracker.recorder = Some(Recorder::new(n));
+                            }
+                            if done && ui.button("Borrar").clicked() {
+                                self.tracker.extremes.poses[n] = None;
+                                changed = true;
+                            }
+                        }
+                    }
+                });
+            }
+            if self.tracker.extremes.any() && ui.button("Borrar toda la calibración avanzada").clicked() {
+                self.tracker.extremes = Extremes::default();
+                changed = true;
+            }
+            if changed {
+                self.tracker.save_extremes();
+            }
+        });
+    }
+
     pub(crate) fn tracking_window(&mut self, ui: &mut egui::Ui) {
         let before = self.tracker.settings();
         let mirror = self.tracker.mirror;
@@ -648,6 +725,7 @@ impl App {
                     self.tracker.calibration.restart();
                 }
             });
+            self.advanced_calibration(ui);
             ui.checkbox(&mut self.tracker.mirror, "Como un espejo");
             ui.checkbox(&mut self.tracker.join_eyes, "Parpadear con los dos ojos a la vez (salvo guiño claro)");
             ui.checkbox(&mut self.tracker.preview, "Abrir además la ventana de la cámara (al iniciar)");
