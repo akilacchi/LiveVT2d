@@ -46,16 +46,42 @@ fn follow(p: V2, rope: &[V2; 3]) -> f32 {
 }
 
 /// Deforma `p` con las físicas. `shaped` es el punto tras la cadena.
+/// Con varias cuerdas, cada punto mezcla suavemente las más cercanas (si saltara de
+/// una a otra de golpe, la imagen se rasgaría entre dos cuerdas que se mueven distinto).
 pub fn hang(shaped: V2, rest: &[[V2; 3]], live: &[[V2; 3]]) -> V2 {
+    // Ancho de la mezcla: algo menos que la separación entre anclajes.
+    let mut spacing = f32::MAX;
+    for (i, a) in rest.iter().enumerate() {
+        for b in &rest[i + 1..] {
+            spacing = spacing.min((a[0] - b[0]).len());
+        }
+    }
+    let soft = if spacing.is_finite() && spacing < f32::MAX { (spacing * 0.7).max(30.0) } else { 1.0 };
     let mut sum = v2(0.0, 0.0);
     let mut total = 0.0;
+    let mut reach: f32 = 0.0;
     for (r, l) in rest.iter().zip(live) {
         let d = seg_dist(shaped, r[0], r[1]).min(seg_dist(shaped, r[1], r[2]));
-        let w = 1.0 / (d * d * d * d + 1.0);
+        let w = if rest.len() > 1 {
+            let q = 1.0 + (d / soft) * (d / soft);
+            1.0 / (q * q)
+        } else {
+            1.0 / (d * d * d * d + 1.0)
+        };
         sum = sum + (skin(shaped, r, l) - shaped) * (follow(shaped, r) * w);
         total += w;
+        reach = reach.max((r[2] - r[0]).len());
     }
-    if total > 0.0 { shaped + sum * (1.0 / total) } else { shaped }
+    if total <= 0.0 {
+        return shaped;
+    }
+    let mut shift = sum * (1.0 / total);
+    // Un tope por seguridad: nada se mueve más que ~1,3 veces lo que mide la cuerda.
+    let cap = reach * 1.3;
+    if cap > 0.0 && shift.len() > cap {
+        shift = shift * (cap / shift.len());
+    }
+    shaped + shift
 }
 
 /// Divisiones de la malla en horizontal y vertical.

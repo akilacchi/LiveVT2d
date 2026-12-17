@@ -1172,3 +1172,25 @@ fn pasos_del_ojo_y_cosas_del_cuerpo() {
     p.spread(2, v2(0.0, 0.0), v2(100.0, 40.0), true);
     assert!(p.points.iter().all(|(a, e)| e.y < a.y));
 }
+
+#[test]
+fn varias_cuerdas_no_rasgan_la_imagen() {
+    use livevt2d::sim::hang;
+    // Dos cuerdas verticales; la de la izquierda gira mucho y la otra no se mueve.
+    let rest = [[v2(0.0, 0.0), v2(0.0, 50.0), v2(0.0, 100.0)], [v2(100.0, 0.0), v2(100.0, 50.0), v2(100.0, 100.0)]];
+    let turned = |r: &[livevt2d::math::V2; 3], a: f32| [r[0], r[0] + v2(0.0, 50.0).rot(a), r[0] + v2(0.0, 100.0).rot(a)];
+    let live = [turned(&rest[0], 0.9), rest[1]];
+    let mut worst: f32 = 0.0;
+    for i in 0..100 {
+        let a = hang(v2(i as f32, 80.0), &rest, &live);
+        let b = hang(v2(i as f32 + 1.0, 80.0), &rest, &live);
+        worst = worst.max((a - b).len());
+    }
+    // Vecinos a 1 unidad no se separan más de unas pocas unidades.
+    assert!(worst < 6.0, "salto entre cuerdas: {worst}");
+    // Y nada sale disparado.
+    for i in 0..40 {
+        let p = v2(-200.0 + i as f32 * 12.0, 90.0);
+        assert!((hang(p, &rest, &live) - p).len() <= 100.0 * 1.3 + 1e-3);
+    }
+}

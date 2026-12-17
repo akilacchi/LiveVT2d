@@ -240,7 +240,7 @@ fn fold_button(ui: &mut egui::Ui, folded: bool) -> egui::Response {
 }
 
 /// Carpeta pequeña que marca un grupo.
-fn folder_icon(ui: &mut egui::Ui) {
+pub(crate) fn folder_icon(ui: &mut egui::Ui) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(17.0, 18.0), Sense::hover());
     let c = r.center();
     let tab = [(-7.0, -5.0), (-2.0, -5.0), (0.0, -3.0), (-7.0, -3.0)];
@@ -2100,8 +2100,7 @@ impl App {
 
     fn files_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let arrow = if self.files_open { "▾" } else { "▸" };
-            if ui.small_button(arrow).on_hover_text("Plegar o desplegar").clicked() {
+            if fold_button(ui, !self.files_open).on_hover_text("Plegar o desplegar").clicked() {
                 self.files_open = !self.files_open;
             }
             ui.strong("Archivos");

@@ -180,8 +180,10 @@ impl App {
                             }
                         }
                     }
-                    let text = if is_group { format!("▸ {name}") } else { name };
-                    if ui.selectable_label(self.selection == vec![id], text).clicked() {
+                    if is_group {
+                        crate::app::folder_icon(ui);
+                    }
+                    if ui.selectable_label(self.selection == vec![id], name).clicked() {
                         self.selection = vec![id];
                     }
                 });

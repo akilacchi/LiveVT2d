@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.20.1
+# LiveVT2d — versión 0.20.2
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,12 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.20.2
+- Físicas con varios anclajes: cada punto mezcla suavemente las cuerdas cercanas y ya no salta de una a otra (la malla se
+  rasgaba en picos al girar o inclinar mucho la cabeza); además hay un tope al desplazamiento.
+- Modelo base: el pelo del flequillo, mechones y pelo trasero es más rígido (conserva su forma).
+- Pestaña Capas: el botón para plegar Archivos usa la misma flecha que los grupos (antes un cuadrado).
 
 ## Novedades de la 0.20.1
 - Al reflejar la escena hacia 1/4 las cuerdas de física se trasladan con sus anclajes (antes se agitaban de golpe).
