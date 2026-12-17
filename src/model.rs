@@ -1358,6 +1358,67 @@ impl Model {
         roots
     }
 
+    /// Copia la capa o el grupo de una variación con sus cambios ya aplicados,
+    /// como capas nuevas. La capa (o el grupo) se llama como la variación y las
+    /// capas de un grupo añaden `_nombre`. Devuelve la raíz nueva.
+    pub fn variation_as_layers(&mut self, k: usize) -> Option<u32> {
+        let var = self.variations.get(k)?.clone();
+        let name = var.expr.name.trim().to_string();
+        let name = if name.is_empty() { format!("Variación {}", k + 1) } else { name };
+        self.get(var.root)?;
+        let old: Vec<u32> = self.layers.iter().filter(|l| self.depends_on(l.id, var.root)).map(|l| l.id).collect();
+        let root = *self.duplicate(&[var.root], false).first()?;
+        let new: Vec<u32> = self.layers.iter().filter(|l| self.depends_on(l.id, root)).map(|l| l.id).collect();
+        for (&o, &n) in old.iter().zip(&new) {
+            let pose = var.expr.pose(o).cloned();
+            let orig_name = self.get(o).map(|l| l.name.clone()).unwrap_or_default();
+            let Some(l) = self.get_mut(n) else { continue };
+            if let Some(p) = pose {
+                l.pos = l.pos + p.pos;
+                l.rot += p.rot;
+                l.scale *= p.scale;
+                l.stretch = v2(l.stretch.x * p.stretch.x, l.stretch.y * p.stretch.y);
+                if let Some(v) = p.visible {
+                    l.visible = v;
+                }
+                if !p.warp.is_empty() {
+                    l.warp.resize(p.warp.len().max(l.warp.len()), V2::default());
+                    for (w, d) in l.warp.iter_mut().zip(&p.warp) {
+                        *w = *w + *d;
+                    }
+                }
+            }
+            l.name = if n == root { name.clone() } else { format!("{orig_name}_{name}") };
+        }
+        Some(root)
+    }
+
+    /// Una máscara dibujada con la pluma sobre una capa: queda como capa
+    /// oculta, marcada como máscara, junto a la original.
+    pub fn add_mask_zone(&mut self, orig: u32, poly: Vec<V2>) -> Option<u32> {
+        let center = {
+            let mut lo = *poly.first()?;
+            let mut hi = lo;
+            for p in &poly {
+                lo = v2(lo.x.min(p.x), lo.y.min(p.y));
+                hi = v2(hi.x.max(p.x), hi.y.max(p.y));
+            }
+            (lo + hi) * 0.5
+        };
+        let id = self.add_zone(orig, poly, center)?;
+        let n = self.layers.iter().filter(|l| l.is_mask).count() + 1;
+        let beside = self.get(orig).map(|l| (l.parent, l.group));
+        if let Some((parent, group)) = beside {
+            self.attach(id, parent, group);
+        }
+        let l = self.get_mut(id)?;
+        l.is_mask = true;
+        l.visible = false;
+        l.cut = false;
+        l.name = format!("Máscara {n}");
+        Some(id)
+    }
+
     /// Cambia todos los índices de imagen; `None` la quita.
     pub fn remap_images(&mut self, f: impl Fn(usize) -> Option<usize>) {
         for l in &mut self.layers {

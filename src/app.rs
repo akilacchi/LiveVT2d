@@ -111,6 +111,8 @@ pub struct App {
     pen_layer: Option<u32>,
     /// Contorno cerrado que espera su punto de anclaje.
     pen_poly: Option<Vec<V2>>,
+    /// La pluma dibuja una máscara nueva en vez de una zona.
+    pen_mask: bool,
     pub(crate) parts: HashMap<u64, Part>,
     layer_part: HashMap<u32, u64>,
     pub(crate) tool: Tool,
@@ -302,7 +304,7 @@ pub(crate) fn pick_node(ui: &mut egui::Ui, nodes: &[Entry], inside: Option<u32>,
 }
 
 /// Secciones plegables con las partes del cuerpo; devuelve la que se elija.
-fn parts_picker(ui: &mut egui::Ui, current: (Role, Side)) -> Option<(Role, Side)> {
+pub(crate) fn parts_picker(ui: &mut egui::Ui, current: (Role, Side)) -> Option<(Role, Side)> {
     let (role, side) = current;
     let mut picked = None;
     for (title, sided, single) in PARTS {
@@ -413,6 +415,7 @@ impl App {
             pen: Vec::new(),
             pen_layer: None,
             pen_poly: None,
+            pen_mask: false,
             parts: HashMap::new(),
             layer_part: HashMap::new(),
             tool: Tool::Select,
@@ -961,6 +964,15 @@ impl App {
                 self.status = "Mandíbula marcada: baja lo de dentro, menos el borde superior.".into();
                 return;
             }
+            if self.pen_mask {
+                if let Some(orig) = self.pen_layer {
+                    if self.model.add_mask_zone(orig, poly).is_some() {
+                        self.status = "Máscara creada: ya está en la lista de máscaras. Puedes dibujar otra (Esc = salir).".into();
+                    }
+                }
+                self.pen.clear();
+                return;
+            }
             self.pen_poly = Some(poly);
         }
     }
@@ -1175,6 +1187,26 @@ impl App {
             self.rotate_menu(ui);
         }
         ui.menu_button("Parte del cuerpo", |ui| self.role_menu(ui));
+        {
+            let ids = self.selection.clone();
+            let all = ids.iter().all(|&i| self.model.get(i).is_some_and(|l| l.is_mask));
+            if ui.button(if all { "Dejar de usar como máscara" } else { "Usar como máscara" }).clicked() {
+                ui.close_menu();
+                for &i in &ids {
+                    if let Some(l) = self.model.get_mut(i) {
+                        l.is_mask = !all;
+                    }
+                }
+                self.status = if all { "Ya no se usa como máscara.".into() } else { "Añadida a la lista de máscaras.".into() };
+            }
+            if ui.button("Dibujar máscara con la pluma").clicked() {
+                ui.close_menu();
+                self.cancel_pen();
+                self.pen_mask = true;
+                self.tool = Tool::Pen;
+                self.status = "Dibuja el contorno de la máscara sobre una capa con imagen; cierra el trazo en el primer punto.".into();
+            }
+        }
         if ui.button("Preparar para variaciones").clicked() { ui.close_menu(); self.prepare_selection_for_variations(); }
         self.split_menu(ui);
         if ui.button("Ocultar / mostrar  (H)").clicked() { ui.close_menu(); self.toggle_hidden(); }
@@ -1231,7 +1263,7 @@ impl App {
         }
     }
 
-    fn set_roles(&mut self, role: Role, side: Side) {
+    pub(crate) fn set_roles(&mut self, role: Role, side: Side) {
         match self.selection.clone().as_slice() {
             &[id] => self.set_role(id, role, side),
             ids => {
@@ -3571,6 +3603,9 @@ impl eframe::App for App {
         self.poll_tracking(ctx);
         self.update_expressions(ctx);
         self.update_turn(ctx);
+        if self.tool != Tool::Pen {
+            self.pen_mask = false;
+        }
         if self.tool != Tool::Pen || self.jaw_pen != self.selected() {
             self.jaw_pen = None;
         }

@@ -1035,3 +1035,37 @@ fn variaciones_mezcla_y_proyecto() {
     m3.unprepare_variations(eye);
     assert!(m3.prepared.is_empty() && m3.variations.is_empty());
 }
+
+#[test]
+fn variacion_como_capas_y_mascara_dibujada() {
+    let mut m = Model::default();
+    let g = m.add("Ojo", true);
+    let a = m.add("Párpado", false);
+    m.attach(a, None, Some(g));
+    m.prepare_variations(g);
+    let k = m.add_variation(g, "Cerrado", None);
+    m.variations[k].expr.pose_mut(a).pos = v2(0.0, 10.0);
+    m.variations[k].expr.pose_mut(a).visible = Some(false);
+    let before = m.layers.len();
+    let root = m.variation_as_layers(k).unwrap();
+    assert_eq!(m.layers.len(), before + 2);
+    assert_eq!(m.get(root).unwrap().name, "Cerrado");
+    let inner: Vec<_> = m.layers.iter().filter(|l| l.group == Some(root)).collect();
+    assert_eq!(inner.len(), 1);
+    assert_eq!(inner[0].name, "Párpado_Cerrado");
+    assert!(!inner[0].visible);
+    assert_eq!(inner[0].pos.y, m.get(a).unwrap().pos.y + 10.0);
+    // El original no cambia.
+    assert_eq!(m.get(a).unwrap().name, "Párpado");
+    // Una capa suelta toma el nombre de la variación.
+    let solo = m.add("Boca", false);
+    m.prepare_variations(solo);
+    let k2 = m.add_variation(solo, "Vocal O", None);
+    let copy = m.variation_as_layers(k2).unwrap();
+    assert_eq!(m.get(copy).unwrap().name, "Vocal O");
+    // Máscara dibujada.
+    let mask = m.add_mask_zone(solo, vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(5.0, 8.0)]).unwrap();
+    let l = m.get(mask).unwrap();
+    assert!(l.is_mask && !l.visible && !l.cut);
+    assert_eq!(l.name, "Máscara 1");
+}

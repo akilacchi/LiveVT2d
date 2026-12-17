@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.17.1
+# LiveVT2d — versión 0.18.0
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,13 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.18.0
+- Clic derecho: «Usar como máscara» (la añade a la lista de máscaras) y «Dibujar máscara con la pluma»
+  (dibuja el contorno sobre una capa; la máscara nueva aparece en la lista de máscaras y en Capas, oculta).
+- Variaciones: «Mostrar variación como nueva capa / nuevo grupo» crea una copia con los cambios aplicados.
+  La capa (o el grupo) se llama como la variación y las capas de un grupo terminan en `_nombre`.
+- Variaciones > propiedades rápidas: selector de parte del cuerpo.
 
 ## Novedades de la 0.17.1
 - Arreglado: el panel derecho crecía solo hasta cubrir la pantalla al abrir Propiedades.

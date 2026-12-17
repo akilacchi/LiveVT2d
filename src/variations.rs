@@ -100,6 +100,17 @@ impl App {
             ui.label("Nombre");
             ui.text_edit_singleline(&mut self.model.variations[k].expr.name);
         });
+        let is_group = self.model.get(root).is_some_and(|l| l.is_group);
+        let label = if is_group { "Mostrar variación como nuevo grupo" } else { "Mostrar variación como nueva capa" };
+        if ui.button(label).on_hover_text("Crea una copia con los cambios aplicados y la deja en la lista de capas").clicked() {
+            match self.model.variation_as_layers(k) {
+                Some(new) => {
+                    let name = self.model.get(new).map(|l| l.name.clone()).unwrap_or_default();
+                    self.status = format!("«{name}» añadida a la lista de capas.");
+                }
+                None => self.status = "No se pudo crear la copia de la variación.".into(),
+            }
+        }
         ui.label("Editando: usa Seleccionar y Deformar en el lienzo, o los valores de abajo.");
         ui.separator();
         self.variation_layers(ui, root, Some(k));
@@ -175,6 +186,14 @@ impl App {
         });
         if ui.button("Quitar los cambios de esta capa").clicked() {
             self.model.variations[k].expr.poses.retain(|p| p.0 != id);
+        }
+        ui.separator();
+        if let Some(l) = self.model.get(id) {
+            let current = (l.role, l.side);
+            ui.label("Parte del cuerpo:");
+            if let Some((role, side)) = crate::app::parts_picker(ui, current) {
+                self.set_roles(role, side);
+            }
         }
     }
 
