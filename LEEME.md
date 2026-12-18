@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.21.0
+# LiveVT2d — versión 0.21.1
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,11 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.21.1 (versión de prueba del pelo)
+- **Físicas reiniciadas al cambiar de pose**: al pasar de frente a 3/4 o 1/4 (y al volver) las cuerdas y cadenas se reinician en su sitio, sin movimiento acumulado. Si con esto el pelo ya no sale lanzado, el fallo venía de la física en el cambio de pose.
+- **Variaciones → capa nueva**: la copia ya no se desplaza 20 px (el error venía de duplicar). Queda exactamente como se ve en el editor, la capa original vuelve a verse como base y la copia queda seleccionada.
+- **Expresión facial**: en el paso 2 elige el *tipo de gesto* (boca abierta/cerrada, A E I O U, sonrisa, tristeza, cejas arriba/abajo): con el rastreo se activa sola. También puedes «Crear expresión con este nombre» o **guardar la variación en una expresión ya creada** (reemplaza la de la misma capa en esa expresión). Ya no se crea una expresión automática al elegir «Expresión facial».
 
 ## Novedades de la 0.21.0
 - **Pelo y cuerdas más seguros**: la velocidad de cada punto, lo que se aleja de su sitio y el giro de cada eslabón tienen tope, para que un salto del rastreo no lance el flequillo o los mechones. (No he podido reproducir el fallo exacto; si persiste, dime en qué postura ocurre.)

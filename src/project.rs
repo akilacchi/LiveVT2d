@@ -109,7 +109,7 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
         s += &format!("prep\t{}\n", model.prepared.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";"));
     }
     for v in &model.variations {
-        s += &format!("var\t{}\t{}\t{}\n", v.root, clean(&v.expr.name), v.function.code());
+        s += &format!("var\t{}\t{}\t{}\t{}\n", v.root, clean(&v.expr.name), v.function.code(), v.kind.code());
         poses(&mut s, &v.expr.poses);
     }
     for p in &model.params {
@@ -323,11 +323,12 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
             }),
             ["variant", root, k] => model.expressions.last_mut().ok_or("variante sin expresión")?.variants.push((num(root)?, num(k)?)),
             ["prep", ids] => model.prepared = ids.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<_, _>>()?,
-            ["var", root, name @ ..] if matches!(name.len(), 1 | 2) => {
+            ["var", root, name @ ..] if matches!(name.len(), 1..=3) => {
                 mode = 2;
                 let mut v = crate::model::Variation { root: num(root)?, ..Default::default() };
                 v.expr.name = name[0].to_string();
                 v.function = crate::model::VarUse::from_code(name.get(1).and_then(|c| c.parse().ok()).unwrap_or(0));
+                v.kind = crate::model::VarKind::from_code(name.get(2).and_then(|c| c.parse().ok()).unwrap_or(0));
                 model.variations.push(v);
             }
             ["param", root, channel, invert] => model.params.push(crate::model::Param {

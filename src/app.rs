@@ -150,6 +150,7 @@ pub struct App {
     pub(crate) drag: Drag,
     /// Si la simulación vio la escena reflejada (para no dar un tirón al reflejar).
     pub(crate) sim_mirrored: bool,
+    pub(crate) sim_turned: bool,
     pub(crate) ropes: HashMap<u32, Vec<sim::Rope>>,
     /// Cadenas con física: movimiento y pose actual (coordenadas de la imagen).
     pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
@@ -462,6 +463,7 @@ impl App {
             pan: Vec2::ZERO,
             drag: Drag::None,
             sim_mirrored: false,
+            sim_turned: false,
             ropes: HashMap::new(),
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
@@ -2315,6 +2317,14 @@ impl App {
         // Al reflejar la escena cambian los anclajes de golpe: las cuerdas se trasladan con ellos.
         let flipped = self.sim_mirrored != self.mirrored;
         self.sim_mirrored = self.mirrored;
+        // Al pasar de frente a 3/4 o 1/4 (o al volver) las físicas se reinician en su sitio:
+        // sin movimiento acumulado, para que nada salga lanzado por el cambio de pose.
+        if self.sim_turned != self.turned || flipped {
+            self.sim_turned = self.turned;
+            self.ropes.clear();
+            self.chain_ropes.clear();
+            self.clock = 0.0;
+        }
         while self.clock >= sim::DT {
             self.clock -= sim::DT;
             self.time += sim::DT;

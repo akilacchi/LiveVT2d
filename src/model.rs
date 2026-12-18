@@ -523,6 +523,86 @@ impl VarUse {
     }
 }
 
+/// Tipo de expresión de una variación: se activa sola con el rastreo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VarKind {
+    #[default]
+    None,
+    MouthOpen,
+    MouthClosed,
+    VowelA,
+    VowelE,
+    VowelI,
+    VowelO,
+    VowelU,
+    Smile,
+    Sad,
+    BrowsUp,
+    BrowsDown,
+}
+
+impl VarKind {
+    pub const ALL: [VarKind; 12] = [
+        VarKind::None,
+        VarKind::MouthOpen,
+        VarKind::MouthClosed,
+        VarKind::VowelA,
+        VarKind::VowelE,
+        VarKind::VowelI,
+        VarKind::VowelO,
+        VarKind::VowelU,
+        VarKind::Smile,
+        VarKind::Sad,
+        VarKind::BrowsUp,
+        VarKind::BrowsDown,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            VarKind::None => "Ninguno (solo con tecla)",
+            VarKind::MouthOpen => "Boca abierta",
+            VarKind::MouthClosed => "Boca cerrada",
+            VarKind::VowelA => "Boca «A»",
+            VarKind::VowelE => "Boca «E»",
+            VarKind::VowelI => "Boca «I»",
+            VarKind::VowelO => "Boca «O»",
+            VarKind::VowelU => "Boca «U»",
+            VarKind::Smile => "Sonrisa",
+            VarKind::Sad => "Tristeza",
+            VarKind::BrowsUp => "Cejas arriba",
+            VarKind::BrowsDown => "Cejas abajo",
+        }
+    }
+
+    pub fn code(self) -> u8 {
+        Self::ALL.iter().position(|&k| k == self).unwrap_or(0) as u8
+    }
+
+    pub fn from_code(n: u8) -> VarKind {
+        Self::ALL.get(n as usize).copied().unwrap_or_default()
+    }
+
+    /// Cuánto se activa (0 a 1) con lo que hace la cara ahora.
+    pub fn weight(self, c: &crate::tracking::Controls) -> f32 {
+        let ramp = |x: f32, lo: f32, hi: f32| if x.is_finite() { ((x - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };
+        let vowel = |i: u8| if c.shape == Some(i) { 1.0 } else { 0.0 };
+        match self {
+            VarKind::None => 0.0,
+            VarKind::MouthOpen => ramp(c.mouth, 0.25, 0.6),
+            VarKind::MouthClosed => 1.0 - ramp(c.mouth, 0.1, 0.25),
+            VarKind::VowelA => vowel(0),
+            VarKind::VowelE => vowel(1),
+            VarKind::VowelI => vowel(2),
+            VarKind::VowelO => vowel(3),
+            VarKind::VowelU => vowel(4),
+            VarKind::Smile => ramp(c.smile, 0.15, 0.6),
+            VarKind::Sad => ramp(-c.smile, 0.15, 0.6),
+            VarKind::BrowsUp => ramp((c.brows[0] + c.brows[1]) * 0.5, 0.2, 0.7),
+            VarKind::BrowsDown => ramp(-(c.brows[0] + c.brows[1]) * 0.5, 0.2, 0.7),
+        }
+    }
+}
+
 /// Una versión con nombre de una capa o grupo: posiciones, escala, visibilidad...
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Variation {
@@ -530,6 +610,8 @@ pub struct Variation {
     pub root: u32,
     /// Para qué sirve; sin elegir no se puede mostrar como capa nueva.
     pub function: VarUse,
+    /// Con qué gesto se activa sola (solo para expresiones faciales).
+    pub kind: VarKind,
     /// Su nombre y sus cambios (la tecla no se usa).
     pub expr: Expression,
 }
@@ -680,21 +762,23 @@ impl Model {
         let mut expr = from.and_then(|k| self.variations.get(k)).map(|v| v.expr.clone()).unwrap_or_default();
         expr.name = name.to_string();
         (expr.key, expr.mods) = (0, 0);
-        self.variations.push(Variation { root, function: VarUse::None, expr });
+        self.variations.push(Variation { root, function: VarUse::None, kind: VarKind::None, expr });
         self.variations.len() - 1
     }
 
-    /// Elige para qué sirve la variación. Como expresión facial crea (o reutiliza)
-    /// una expresión con su nombre que la elige; devuelve su índice.
-    pub fn set_variation_use(&mut self, k: usize, function: VarUse) -> Option<usize> {
-        let (root, name) = {
-            let v = self.variations.get_mut(k)?;
+    /// Elige para qué sirve la variación.
+    pub fn set_variation_use(&mut self, k: usize, function: VarUse) {
+        if let Some(v) = self.variations.get_mut(k) {
             v.function = function;
-            (v.root, v.expr.name.clone())
-        };
-        if function != VarUse::Face {
-            return None;
+            if function != VarUse::Face {
+                v.kind = VarKind::None;
+            }
         }
+    }
+
+    /// Crea (o reutiliza) una expresión con el nombre de la variación que la elige.
+    pub fn expression_for_variation(&mut self, k: usize) -> Option<usize> {
+        let name = self.variations.get(k)?.expr.name.clone();
         let at = match self.expressions.iter().position(|e| e.name == name) {
             Some(i) => i,
             None => {
@@ -702,10 +786,22 @@ impl Model {
                 self.expressions.len() - 1
             }
         };
-        let e = &mut self.expressions[at];
-        e.variants.retain(|v| v.0 != root);
-        e.variants.push((root, k));
-        Some(at)
+        self.assign_variation_to_expression(k, at).then_some(at)
+    }
+
+    /// Guarda la variación en una expresión ya creada, en lugar de la que esa
+    /// expresión usaba para el mismo elemento.
+    pub fn assign_variation_to_expression(&mut self, k: usize, e: usize) -> bool {
+        let Some(root) = self.variations.get(k).map(|v| v.root) else { return false };
+        let Some(ex) = self.expressions.get_mut(e) else { return false };
+        ex.variants.retain(|v| v.0 != root);
+        ex.variants.push((root, k));
+        true
+    }
+
+    /// Expresiones que usan la variación.
+    pub fn expressions_using(&self, k: usize) -> Vec<usize> {
+        (0..self.expressions.len()).filter(|&e| self.expressions[e].variants.iter().any(|v| v.1 == k)).collect()
     }
 
     /// Posición de la variación entre las fases de su elemento (la base es la fase 1).
@@ -744,14 +840,29 @@ impl Model {
     pub fn variation_blend_live(&self, expressions: &Blend, live: Option<&crate::tracking::Controls>) -> Vec<(usize, f32)> {
         let mut out = Vec::new();
         for &root in &self.prepared {
+            // Una expresión activa que elige otra variación manda sobre el rastreo.
+            let overridden = expressions.iter().any(|&(e, w)| {
+                w > 0.0 && self.expressions.get(e).is_some_and(|x| x.variants.iter().any(|v| v.0 == root))
+            });
+            if let (Some(c), false) = (live, overridden) {
+                let kinds: Vec<(usize, f32)> = (0..self.variations.len())
+                    .filter(|&k| self.variations[k].root == root && self.variations[k].kind != VarKind::None)
+                    .map(|k| (VAR0 + k, self.variations[k].kind.weight(c)))
+                    .filter(|x| x.1 > 0.0)
+                    .collect();
+                if !kinds.is_empty() && !self.params.iter().any(|p| p.root == root) {
+                    let keep = kinds.iter().fold(1.0_f32, |a, x| a * (1.0 - x.1.min(1.0)));
+                    if let Some(a) = self.active_variation(root).filter(|_| keep > 0.0) {
+                        out.push((VAR0 + a, keep));
+                    }
+                    out.extend(kinds);
+                    continue;
+                }
+            }
             if let (Some(c), Some(p)) = (live, self.params.iter().find(|p| p.root == root)) {
                 let phases = self.phases_of(root);
                 let raw = p.channel.read(c);
                 let value = if p.invert { 1.0 - raw } else { raw };
-                // Una expresión activa que elige otra variación manda sobre el parámetro.
-                let overridden = expressions.iter().any(|&(e, w)| {
-                    w > 0.0 && self.expressions.get(e).is_some_and(|x| x.variants.iter().any(|v| v.0 == root))
-                });
                 if !overridden {
                     for (phase, w) in phase_weights(phases.len() + 1, value) {
                         if phase > 0 && w > 0.0 {
@@ -1511,7 +1622,10 @@ impl Model {
         let name = if name.is_empty() { format!("Variación {}", k + 1) } else { name };
         self.get(var.root)?;
         let old: Vec<u32> = self.layers.iter().filter(|l| self.depends_on(l.id, var.root)).map(|l| l.id).collect();
+        let at = self.world(var.root);
         let root = *self.duplicate(&[var.root], false).first()?;
+        // Duplicar desplaza la copia: aquí debe quedar justo donde está el original.
+        self.place(root, at);
         let new: Vec<u32> = self.layers.iter().filter(|l| self.depends_on(l.id, root)).map(|l| l.id).collect();
         for (&o, &n) in old.iter().zip(&new) {
             let pose = var.expr.pose(o).cloned();

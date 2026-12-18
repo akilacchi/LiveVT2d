@@ -1078,15 +1078,17 @@ fn variacion_funcion_y_proyecto() {
     m.prepare_variations(eye);
     let k = m.add_variation(eye, "Sorpresa", None);
     assert_eq!(m.variations[k].function, VarUse::None);
-    let e = m.set_variation_use(k, VarUse::Face).unwrap();
+    m.set_variation_use(k, VarUse::Face);
+    assert!(m.expressions.is_empty());
+    let e = m.expression_for_variation(k).unwrap();
     assert_eq!(m.expressions[e].name, "Sorpresa");
     assert_eq!(m.expressions[e].variants, vec![(eye, k)]);
     // Repetir no duplica la expresión.
-    assert_eq!(m.set_variation_use(k, VarUse::Face), Some(e));
+    assert_eq!(m.expression_for_variation(k), Some(e));
     assert_eq!(m.expressions.len(), 1);
     let h = m.add_variation(eye, "Entreabierto", None);
     let c = m.add_variation(eye, "Cerrado", None);
-    assert_eq!(m.set_variation_use(h, VarUse::Phase), None);
+    m.set_variation_use(h, VarUse::Phase);
     m.set_variation_use(c, VarUse::Phase);
     assert_eq!(m.phase_of(h), Some((2, 3)));
     assert_eq!(m.phase_of(c), Some((3, 3)));
@@ -1268,4 +1270,74 @@ fn brazos_siguen_los_puntos_del_cuerpo() {
     let hidden = parse_body("LVB1 0 0 0 0 0 0 0  0 0 0 0 0 0 0".as_bytes()).unwrap();
     assert!(arm_angles(&hidden, true, false).is_none());
     assert!(ease_angle(0.0, 1.0, 0.1, 0.1) > 0.5 && ease_angle(0.0, 1.0, 0.1, 0.1) < 1.0);
+}
+
+#[test]
+fn la_copia_de_la_variacion_queda_donde_se_ve_en_el_editor() {
+    use livevt2d::model::VAR0;
+    let mut m = Model::default();
+    let head = m.add("Cabeza", false);
+    m.get_mut(head).unwrap().pos = v2(30.0, 40.0);
+    m.get_mut(head).unwrap().rot = 0.3;
+    let g = m.add("Ojo", true);
+    m.attach(g, Some(head), None);
+    let a = m.add("Párpado", false);
+    m.attach(a, None, Some(g));
+    m.get_mut(a).unwrap().pos = v2(5.0, 6.0);
+    m.get_mut(a).unwrap().pivot = v2(10.0, 4.0);
+    m.prepare_variations(g);
+    let k = m.add_variation(g, "Cerrado", None);
+    {
+        let p = m.variations[k].expr.pose_mut(g);
+        p.pos = v2(7.0, -3.0);
+        p.rot = 0.4;
+        p.scale = 1.3;
+    }
+    {
+        let p = m.variations[k].expr.pose_mut(a);
+        p.pos = v2(2.0, 9.0);
+        p.rot = -0.2;
+        p.stretch = v2(1.5, 0.5);
+    }
+    let blend = [(VAR0 + k, 1.0)];
+    let want = m.posed_world(a, &blend);
+    let root = m.variation_as_layers(k).unwrap();
+    let copy = m.layers.iter().find(|l| l.group == Some(root)).unwrap().id;
+    let got = m.world(copy);
+    for p in [v2(0.0, 0.0), v2(20.0, 11.0)] {
+        let (x, y) = (want.apply(p), got.apply(p));
+        assert!((x - y).len() < 1e-3, "{x:?} {y:?}");
+    }
+}
+
+#[test]
+fn variacion_en_expresion_existente_y_tipo_de_gesto() {
+    use livevt2d::model::{VarKind, VarUse, VAR0};
+    use livevt2d::tracking::Controls;
+    let mut m = Model::default();
+    let mouth = m.add("Boca", false);
+    m.prepare_variations(mouth);
+    let a = m.add_variation(mouth, "Abierta", None);
+    let b = m.add_variation(mouth, "Otra", None);
+    m.set_variation_use(a, VarUse::Face);
+    m.set_variation_use(b, VarUse::Face);
+    m.expressions.push(livevt2d::model::Expression { name: "Sorpresa".into(), ..Default::default() });
+    assert!(m.assign_variation_to_expression(a, 0));
+    assert!(m.assign_variation_to_expression(b, 0));
+    // Reemplaza la que ya había para ese elemento.
+    assert_eq!(m.expressions[0].variants, vec![(mouth, b)]);
+    assert_eq!(m.expressions_using(b), vec![0]);
+    m.variations[a].kind = VarKind::MouthOpen;
+    m.variations[b].kind = VarKind::Smile;
+    let mut c = Controls::default();
+    assert!(m.variation_blend_live(&[], Some(&c)).is_empty());
+    c.mouth = 0.9;
+    assert_eq!(m.variation_blend_live(&[], Some(&c)), vec![(VAR0 + a, 1.0)]);
+    c.smile = 0.9;
+    assert_eq!(m.variation_blend_live(&[], Some(&c)).len(), 2);
+    // Una expresión activa que elige otra variación manda.
+    assert_eq!(m.variation_blend_live(&[(0, 1.0)], Some(&c)), vec![(VAR0 + b, 1.0)]);
+    let (back, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!(back.variations[a].kind, VarKind::MouthOpen);
+    assert_eq!(back.variations[b].kind, VarKind::Smile);
 }

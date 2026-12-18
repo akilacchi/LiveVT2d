@@ -5,6 +5,55 @@ use eframe::egui;
 use livevt2d::model::{VarUse, VAR0};
 
 impl App {
+    /// Qué expresión facial es la variación: tipo de gesto, expresión nueva o ya creada.
+    fn face_options(&mut self, ui: &mut egui::Ui, k: usize) {
+        let root = self.model.variations[k].root;
+        ui.label("Elige cómo se usa:");
+        let mut kind = self.model.variations[k].kind;
+        egui::ComboBox::from_label("Tipo de gesto")
+            .selected_text(kind.label())
+            .width(200.0)
+            .show_ui(ui, |ui| {
+                for c in livevt2d::model::VarKind::ALL {
+                    ui.selectable_value(&mut kind, c, c.label());
+                }
+            });
+        self.model.variations[k].kind = kind;
+        if kind != livevt2d::model::VarKind::None {
+            ui.weak("Con el rastreo en marcha se activa sola cuando haces ese gesto (y no hay una expresión que elija otra variación).");
+        }
+        ui.add_space(4.0);
+        let using = self.model.expressions_using(k);
+        for &e in &using {
+            ui.label(format!("✔ Es la variación de «{}» en la expresión «{}».", self.model.get(root).map(|l| l.name.clone()).unwrap_or_default(), self.model.expressions[e].name));
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Crear expresión con este nombre").on_hover_text("Su tecla se elige en la pestaña Expresiones").clicked() {
+                if let Some(e) = self.model.expression_for_variation(k) {
+                    self.status = format!("Expresión «{}» lista: elige su tecla en la pestaña Expresiones.", self.model.expressions[e].name);
+                }
+            }
+        });
+        if !self.model.expressions.is_empty() {
+            let name = self.model.get(root).map(|l| l.name.clone()).unwrap_or_default();
+            let mut pick = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("Guardar «{name}» en la expresión"));
+                egui::ComboBox::from_id_salt(("var_expr", k)).selected_text("elige…").show_ui(ui, |ui| {
+                    for (e, ex) in self.model.expressions.iter().enumerate() {
+                        if ui.selectable_label(false, &ex.name).clicked() {
+                            pick = Some(e);
+                        }
+                    }
+                });
+            });
+            if let Some(e) = pick {
+                self.model.assign_variation_to_expression(k, e);
+                self.status = format!("En «{}», «{name}» usará esta variación en lugar de la que tenía.", self.model.expressions[e].name);
+            }
+        }
+    }
+
     /// Ata las fases del elemento a una medida del rastreo (ojo, boca, sonrisa…).
     fn param_section(&mut self, ui: &mut egui::Ui, root: u32) {
         let phases = self.model.phases_of(root).len();
@@ -151,18 +200,13 @@ impl App {
                 .on_hover_text("Un paso más de algo que cambia por etapas: ojo abierto, entrecerrado, cerrado; boca, etc.");
         });
         if chosen != function {
-            let made = self.model.set_variation_use(k, chosen);
-            if let Some(e) = made {
-                self.status = format!("Expresión «{}» creada: elige su tecla en la pestaña Expresiones.", self.model.expressions[e].name);
-            }
+            self.model.set_variation_use(k, chosen);
         }
         match self.model.variations[k].function {
             VarUse::None => {
                 ui.weak("Elige una función para poder mostrarla como capa.");
             }
-            VarUse::Face => {
-                ui.label("Se usa como una expresión facial: la verás en la pestaña Expresiones.");
-            }
+            VarUse::Face => self.face_options(ui, k),
             VarUse::Phase => {
                 if let Some((n, total)) = self.model.phase_of(k) {
                     ui.label(format!("Fase {n} de {total} (la base es la fase 1; el orden es el de la lista)."));
@@ -179,6 +223,9 @@ impl App {
         if ui.add_enabled(ready, egui::Button::new(label)).on_hover_text(hint).clicked() {
             match self.model.variation_as_layers(k) {
                 Some(new) => {
+                    // La capa original vuelve a verse como base.
+                    self.select_variation(root, None);
+                    self.selection = vec![new];
                     let name = self.model.get(new).map(|l| l.name.clone()).unwrap_or_default();
                     self.status = format!("«{name}» añadida a la lista de capas.");
                 }
