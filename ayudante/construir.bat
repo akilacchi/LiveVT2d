@@ -8,7 +8,11 @@ if not exist .venv\Scripts\python.exe goto sin_python
 if not exist face_landmarker.task curl -fL -o face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
 if not exist face_landmarker.task curl -fL -o face_landmarker.task https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/face_landmarker.task
 if not exist face_landmarker.task goto error
-.venv\Scripts\pyinstaller --noconfirm --onedir --name LiveVT2d-mediapipe --collect-all mediapipe --add-data "face_landmarker.task;." lvt_mediapipe.py || goto error
+if not exist pose_landmarker.task curl -fL -o pose_landmarker.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
+if not exist pose_landmarker.task echo Sin pose_landmarker.task: el seguimiento de brazos no funcionara.
+set POSE=
+if exist pose_landmarker.task set POSE=--add-data "pose_landmarker.task;."
+.venv\Scripts\pyinstaller --noconfirm --onedir --name LiveVT2d-mediapipe --collect-all mediapipe --add-data "face_landmarker.task;." %POSE% lvt_mediapipe.py || goto error
 rem La carpeta build tiene un .exe incompleto que no funciona: se borra para no elegirlo por error.
 if exist build rmdir /s /q build
 echo.

@@ -49,7 +49,7 @@ impl App {
             }
         }
         // Primero las variaciones: así la visibilidad de una expresión manda sobre la suya.
-        let mut all = self.model.variation_blend(&expression_blend);
+        let mut all = self.model.variation_blend_live(&expression_blend, self.live_face.as_ref());
         all.extend(expression_blend);
         self.blend = all;
         if moving {

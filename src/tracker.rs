@@ -72,6 +72,8 @@ pub(crate) struct Tracker {
     pub(crate) smoothing: f32,
     pub(crate) strength: f32,
     pub(crate) join_eyes: bool,
+    /// Pedir al ayudante MediaPipe también los brazos.
+    pub(crate) track_body: bool,
     pub(crate) preview: bool,
     /// Argumentos añadidos para `facetracker`.
     pub(crate) extra: String,
@@ -87,6 +89,12 @@ pub(crate) struct Tracker {
     pub(crate) extremes: Extremes,
     pub(crate) recorder: Option<Recorder>,
     pub(crate) last_sample: Option<Sample>,
+    /// Brazos de la persona, si el ayudante envía el cuerpo, y cuándo llegaron.
+    pub(crate) body: Option<tracking::Body>,
+    pub(crate) body_received: f64,
+    /// Giro suavizado (brazo, antebrazo) de [izquierda, derecha] de la pantalla.
+    pub(crate) arm_pose: [[f32; 2]; 2],
+    pub(crate) arm_sides: Vec<(u32, bool)>,
     pub(crate) target: Controls,
     pub(crate) now: Controls,
     /// Vocal candidata y desde cuándo, para no cambiar de forma en cada cuadro.
@@ -127,6 +135,7 @@ impl Tracker {
             smoothing: 0.4,
             strength: 1.0,
             join_eyes: true,
+            track_body: false,
             preview: false,
             extra: String::new(),
             outline: None,
@@ -139,6 +148,10 @@ impl Tracker {
             extremes: Extremes::default(),
             recorder: None,
             last_sample: None,
+            body: None,
+            body_received: f64::NEG_INFINITY,
+            arm_pose: [[0.0; 2]; 2],
+            arm_sides: Vec::new(),
             target: Controls::default(),
             now: Controls::default(),
             pending: (None, 0.0),
@@ -171,6 +184,7 @@ impl Tracker {
                 Some(("suavizado", v)) => t.smoothing = v.parse().unwrap_or(0.4),
                 Some(("intensidad", v)) => t.strength = v.parse().unwrap_or(1.0),
                 Some(("ojos_juntos", v)) => t.join_eyes = v == "1",
+                Some(("cuerpo", v)) => t.track_body = v == "1",
                 Some(("ventana", v)) => t.preview = v == "1",
                 Some(("extra", v)) => t.extra = v.into(),
                 Some(("licencia0", v)) => t.accepted[0] = v == "1",
@@ -223,7 +237,7 @@ impl Tracker {
 
     pub(crate) fn settings(&self) -> String {
         format!(
-            "fuente={}\nopenseeface={}\nmediapipe={}\ncamara={}\nancho={}\nalto={}\nfps={}\nmodelo_osf={}\nespejo={}\nsuavizado={}\nintensidad={}\nojos_juntos={}\nventana={}\nextra={}\nlicencia0={}\nlicencia1={}\nbusqueda={}\n",
+            "fuente={}\nopenseeface={}\nmediapipe={}\ncamara={}\nancho={}\nalto={}\nfps={}\nmodelo_osf={}\nespejo={}\nsuavizado={}\nintensidad={}\nojos_juntos={}\ncuerpo={}\nventana={}\nextra={}\nlicencia0={}\nlicencia1={}\nbusqueda={}\n",
             self.source as u8,
             self.programs[0],
             self.programs[1],
@@ -236,6 +250,7 @@ impl Tracker {
             self.smoothing,
             self.strength,
             self.join_eyes as u8,
+            self.track_body as u8,
             self.preview as u8,
             self.extra,
             self.accepted[0] as u8,
@@ -306,6 +321,9 @@ impl Tracker {
                 }
                 if !self.old_helper && self.fps != 30 {
                     command.args(["--fps", &self.fps.to_string()]);
+                }
+                if self.track_body && !self.old_helper {
+                    command.arg("--body");
                 }
                 if !self.preview {
                     command.arg("--no-window");
@@ -411,6 +429,11 @@ impl App {
             // El límite evita quedarse aquí si llegan datos sin parar.
             for _ in 0..200 {
                 let Ok(n) = socket.recv(&mut buffer) else { break };
+                if let Some(body) = tracking::parse_body(&buffer[..n]) {
+                    t.body = Some(body);
+                    t.body_received = time;
+                    continue;
+                }
                 if let Some(sample) = t.source.parse(&buffer[..n]) {
                     latest = Some(sample);
                     t.outline = t.source.outline(&buffer[..n]);
@@ -469,7 +492,76 @@ impl App {
         t.now.shape = if time - t.pending.1 >= 0.08 { t.pending.0 } else { shape };
         self.live_face = (self.testing && time - t.received < 0.5 && t.calibration.neutral.is_some()).then_some(t.now);
         self.drive_bones();
+        self.drive_arms(dt, time);
         self.tracker_jobs(ctx);
+    }
+
+    /// Brazos y manos: giran con los de la persona si el ayudante envía el cuerpo.
+    fn drive_arms(&mut self, dt: f32, time: f64) {
+        let fresh = self.testing && time - self.tracker.body_received < 0.5;
+        let body = self.tracker.body.filter(|_| fresh);
+        if body.is_some() && self.tracker.arm_sides.is_empty() {
+            let rects = self.layer_rects();
+            self.tracker.arm_sides = self
+                .model
+                .layers
+                .iter()
+                .filter(|l| matches!(self.model.effective(l.id).0, Role::Arm | Role::Hand))
+                .map(|l| (l.id, self.model.screen_side(l.id, &rects) == Side::Right))
+                .collect();
+        }
+        if body.is_none() {
+            self.tracker.arm_sides.clear();
+        }
+        let mirror = self.tracker.mirror;
+        for side in 0..2 {
+            let goal = body.and_then(|b| tracking::arm_angles(&b, side == 1, mirror));
+            let (up, fore) = goal.unwrap_or((0.0, 0.0));
+            // Sin datos el brazo vuelve a su sitio con calma.
+            let tau = if goal.is_some() { 0.06 } else { 0.4 };
+            let pose = &mut self.tracker.arm_pose[side];
+            pose[0] = tracking::ease_angle(pose[0], up, dt, tau);
+            pose[1] = tracking::ease_angle(pose[1], fore, dt, tau);
+        }
+    }
+
+    /// Gira un brazo (sobre el hombro) o una mano (sobre la muñeca, siguiendo al brazo).
+    pub(crate) fn apply_arms(&self, id: u32, verts: &mut [V2]) {
+        if !self.testing {
+            return;
+        }
+        let (role, _) = self.model.effective(id);
+        if !matches!(role, Role::Arm | Role::Hand) {
+            return;
+        }
+        let Some(&(_, right)) = self.tracker.arm_sides.iter().find(|s| s.0 == id) else { return };
+        let [up, fore] = self.tracker.arm_pose[right as usize];
+        if up.abs() < 1e-3 && fore.abs() < 1e-3 {
+            return;
+        }
+        let Some(l) = self.model.get(id) else { return };
+        let own = self.world(id).apply(l.pivot);
+        if role == Role::Arm {
+            for v in verts.iter_mut() {
+                *v = own + (*v - own).rot(up);
+            }
+            return;
+        }
+        // La mano cuelga del brazo: primero se mueve con él y después gira en la muñeca.
+        let mut shoulder = None;
+        let mut cur = l.parent.or(l.group);
+        for _ in 0..8 {
+            let Some(a) = cur.and_then(|c| self.model.get(c)) else { break };
+            if self.model.effective(a.id).0 == Role::Arm && !a.is_group {
+                shoulder = Some(self.world(a.id).apply(a.pivot));
+                break;
+            }
+            cur = a.parent.or(a.group);
+        }
+        let wrist = shoulder.map_or(own, |s| s + (own - s).rot(up));
+        for v in verts.iter_mut() {
+            *v = wrist + (*v - own).rot(fore);
+        }
     }
 
     /// Inclinación de la cabeza y cejas, a través de los huesos.
@@ -732,6 +824,8 @@ impl App {
             self.advanced_calibration(ui);
             ui.checkbox(&mut self.tracker.mirror, "Como un espejo");
             ui.checkbox(&mut self.tracker.join_eyes, "Parpadear con los dos ojos a la vez (salvo guiño claro)");
+            ui.checkbox(&mut self.tracker.track_body, "Seguir también brazos y manos (solo MediaPipe, al iniciar)")
+                .on_hover_text("Los brazos del modelo (rol Brazo y Mano) copian los tuyos. Necesita pose_landmarker.task junto al ayudante.");
             ui.checkbox(&mut self.tracker.preview, "Abrir además la ventana de la cámara (al iniciar)");
             ui.add(egui::Slider::new(&mut self.tracker.smoothing, 0.0..=1.0).text("Suavizado"));
             ui.add(egui::Slider::new(&mut self.tracker.strength, 0.3..=2.0).text("Intensidad"));

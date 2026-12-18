@@ -48,7 +48,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t14\n");
+    let mut s = String::from("livevt2d\t15\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -111,6 +111,9 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
     for v in &model.variations {
         s += &format!("var\t{}\t{}\t{}\n", v.root, clean(&v.expr.name), v.function.code());
         poses(&mut s, &v.expr.poses);
+    }
+    for p in &model.params {
+        s += &format!("param\t{}\t{}\t{}\n", p.root, p.channel.code(), p.invert as u8);
     }
     for (root, k) in &model.var_active {
         s += &format!("varsel\t{root}\t{k}\n");
@@ -194,6 +197,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t12") => 12,
         Some("livevt2d\t13") => 13,
         Some("livevt2d\t14") => 14,
+        Some("livevt2d\t15") => 15,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
@@ -326,6 +330,11 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                 v.function = crate::model::VarUse::from_code(name.get(1).and_then(|c| c.parse().ok()).unwrap_or(0));
                 model.variations.push(v);
             }
+            ["param", root, channel, invert] => model.params.push(crate::model::Param {
+                root: num(root)?,
+                channel: crate::tracking::Channel::from_code(num(channel)?),
+                invert: *invert == "1",
+            }),
             ["varsel", root, k] => model.var_active.push((num(root)?, num(k)?)),
             ["pose", id, x, y, rot, scale, visible, warp, stretch @ ..] if stretch.len() == 0 || stretch.len() == 2 => {
                 let pose = Pose {

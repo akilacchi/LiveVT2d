@@ -2264,6 +2264,7 @@ impl App {
             self.apply_jaw(id, &verts, &mut out);
             self.apply_nod(id, &mut out);
             self.apply_bones(id, &mut out);
+            self.apply_arms(id, &mut out);
             if let Some(d) = self.host_sway(id) {
                 for v in out.iter_mut() {
                     *v = *v + d;

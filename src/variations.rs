@@ -5,6 +5,38 @@ use eframe::egui;
 use livevt2d::model::{VarUse, VAR0};
 
 impl App {
+    /// Ata las fases del elemento a una medida del rastreo (ojo, boca, sonrisa…).
+    fn param_section(&mut self, ui: &mut egui::Ui, root: u32) {
+        let phases = self.model.phases_of(root).len();
+        ui.add_space(4.0);
+        egui::CollapsingHeader::new("Parámetro del rastreo (mezclar fases)").id_salt(("param", root)).show(ui, |ui| {
+            if phases == 0 {
+                ui.label("Primero crea variaciones y, en el paso 2, elige «Por fases». Después podrás atarlas a una medida del rastreo.");
+                return;
+            }
+            ui.label(format!(
+                "La base y las {phases} fases se reparten de 0 a 1 en la medida elegida y se mezclan las vecinas. Ejemplo: ojo con medio abierto y cerrado."
+            ));
+            let at = self.model.params.iter().position(|p| p.root == root);
+            let mut on = at.is_some();
+            if ui.checkbox(&mut on, "Controlar con el rastreo").changed() {
+                if on {
+                    self.model.params.push(livevt2d::model::Param { root, ..Default::default() });
+                } else if let Some(i) = at {
+                    self.model.params.remove(i);
+                }
+            }
+            if let Some(p) = self.model.params.iter_mut().find(|p| p.root == root) {
+                egui::ComboBox::from_id_salt(("param_canal", root)).selected_text(p.channel.label()).width(240.0).show_ui(ui, |ui| {
+                    for c in livevt2d::tracking::Channel::ALL {
+                        ui.selectable_value(&mut p.channel, c, c.label());
+                    }
+                });
+                ui.checkbox(&mut p.invert, "Invertir (0 ↔ 1)");
+            }
+        });
+    }
+
     /// Variación que se está editando (solo con la pestaña abierta y fuera de la prueba).
     pub(crate) fn editing_variation(&self) -> Option<usize> {
         self.var_edit.filter(|&k| !self.testing && self.tab == Tab::Variations && k < self.model.variations.len())
@@ -91,6 +123,7 @@ impl App {
                 }
             }
         });
+        self.param_section(ui, root);
         let Some(k) = active.filter(|&k| k < self.model.variations.len()) else {
             ui.label("Elige o crea una variación para editarla. Lo que muevas, escales, deformes o ocultes se guarda en ella.");
             self.variation_layers(ui, root, None);

@@ -13,6 +13,11 @@ fn seg_dist(p: V2, a: V2, b: V2) -> f32 {
 
 /// Posición deformada de un punto según cuánto se movió cada eslabón.
 pub fn skin(p: V2, rest: &[V2], pose: &[V2]) -> V2 {
+    skin_limited(p, rest, pose, std::f32::consts::PI)
+}
+
+/// Como `skin`, con el giro de cada eslabón acotado a ±`limit` radianes.
+pub fn skin_limited(p: V2, rest: &[V2], pose: &[V2], limit: f32) -> V2 {
     let n = rest.len().min(pose.len());
     if n == 0 {
         return p;
@@ -25,7 +30,10 @@ pub fn skin(p: V2, rest: &[V2], pose: &[V2]) -> V2 {
     for i in 0..n - 1 {
         let d = seg_dist(p, rest[i], rest[i + 1]);
         let w = 1.0 / (d * d * d * d + 1.0);
-        let turn = (pose[i + 1] - pose[i]).angle() - (rest[i + 1] - rest[i]).angle();
+        let mut turn = (pose[i + 1] - pose[i]).angle() - (rest[i + 1] - rest[i]).angle();
+        // Giro normalizado y acotado: un eslabón nunca da la vuelta entera a la imagen.
+        turn = (turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let turn = turn.clamp(-limit, limit);
         sum = sum + (pose[i] + (p - rest[i]).rot(turn)) * w;
         total += w;
     }
@@ -68,7 +76,7 @@ pub fn hang(shaped: V2, rest: &[[V2; 3]], live: &[[V2; 3]]) -> V2 {
         } else {
             1.0 / (d * d * d * d + 1.0)
         };
-        sum = sum + (skin(shaped, r, l) - shaped) * (follow(shaped, r) * w);
+        sum = sum + (skin_limited(shaped, r, l, 1.1) - shaped) * (follow(shaped, r) * w);
         total += w;
         reach = reach.max((r[2] - r[0]).len());
     }
@@ -213,12 +221,18 @@ impl Rope {
             self.lag = vec![v2(0.0, 0.0); target.len()];
         }
         let dt = DT * ph.speed;
+        let reach: f32 = target.windows(2).map(|w| (w[1] - w[0]).len()).sum::<f32>().max(1.0);
         self.time += dt;
         self.pos[0] = target[0];
         self.prev[0] = target[0];
         for i in 1..target.len() {
             let p = self.pos[i];
-            let vel = (p - self.prev[i]) * (1.0 - ph.damping * 0.15);
+            let mut vel = (p - self.prev[i]) * (1.0 - ph.damping * 0.15);
+            // El rastreo llega a saltos: una velocidad enorme lanzaría el pelo por los aires.
+            let cap = reach * 0.04;
+            if vel.len() > cap {
+                vel = vel * (cap / vel.len());
+            }
             self.prev[i] = p;
             // Ráfagas: dos ondas desfasadas por eslabón, casi siempre hacia un lado.
             let t = self.time;
@@ -229,6 +243,16 @@ impl Rope {
             let d = next - self.pos[i - 1];
             if d.len() > 1e-4 {
                 next = self.pos[i - 1] + d * (length / d.len());
+            }
+            // El pelo nunca se aleja de su sitio más de una fracción de lo que mide.
+            let away = next - target[i];
+            let max_away = reach * 0.7 * (i as f32 / (target.len() - 1) as f32).max(0.35);
+            if ph.gravity < 200.0 && away.len() > max_away {
+                next = target[i] + away * (max_away / away.len());
+                let d = next - self.pos[i - 1];
+                if d.len() > 1e-4 {
+                    next = self.pos[i - 1] + d * (length / d.len());
+                }
             }
             self.pos[i] = next;
         }

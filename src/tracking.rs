@@ -114,6 +114,63 @@ pub fn parse_helper(data: &[u8]) -> Option<Sample> {
     Some(Sample::from_values(v))
 }
 
+/// Brazos vistos por la cámara: [hombro, codo, muñeca] de cada uno, en píxeles.
+/// El primero es el que sale a la izquierda de la imagen de la cámara.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Body {
+    pub arms: [[V2; 3]; 2],
+    pub seen: [bool; 2],
+}
+
+/// Paquete del ayudante: «LVB1» y, por brazo, 6 coordenadas y la visibilidad.
+pub fn parse_body(data: &[u8]) -> Option<Body> {
+    let mut words = std::str::from_utf8(data).ok()?.split_whitespace();
+    if words.next() != Some("LVB1") {
+        return None;
+    }
+    let mut next = || words.next()?.parse::<f32>().ok().filter(|x| x.is_finite());
+    let mut body = Body::default();
+    for a in 0..2 {
+        for p in 0..3 {
+            body.arms[a][p] = v2(next()?, next()?);
+        }
+        body.seen[a] = next()? > 0.5;
+    }
+    Some(body)
+}
+
+/// Giro (radianes) que lleva un segmento «hacia abajo» a la dirección de `from`→`to`.
+pub fn hang_angle(from: V2, to: V2, flip: bool) -> Option<f32> {
+    let mut d = to - from;
+    if d.len() < 8.0 {
+        return None;
+    }
+    if flip {
+        d.x = -d.x;
+    }
+    Some((-d.x).atan2(d.y))
+}
+
+/// Giro del brazo y del antebrazo para una capa de la izquierda o la derecha de la pantalla.
+/// Con `mirror` el modelo es un reflejo de la persona.
+pub fn arm_angles(body: &Body, screen_right: bool, mirror: bool) -> Option<(f32, f32)> {
+    // Sin espejo, lo que sale a la izquierda de la cámara sale a la izquierda del modelo.
+    let cam = if screen_right != mirror { 1 } else { 0 };
+    if !body.seen[cam] {
+        return None;
+    }
+    let [s, e, w] = body.arms[cam];
+    let up = hang_angle(s, e, mirror)?;
+    let fore = hang_angle(e, w, mirror)?;
+    Some((up.clamp(-2.8, 2.8), fore.clamp(-2.8, 2.8)))
+}
+
+/// Mueve `cur` hacia `goal` con una constante de tiempo `tau`, por el camino corto.
+pub fn ease_angle(cur: f32, goal: f32, dt: f32, tau: f32) -> f32 {
+    let tau = tau.max(1e-3);
+    cur + (goal - cur) * (1.0 - (-dt / tau).exp())
+}
+
 /// Promedia unas cuantas muestras para saber cómo es la cara en reposo.
 #[derive(Default)]
 pub struct Calibration {
@@ -158,6 +215,78 @@ pub struct Controls {
     /// Cejas [izquierda, derecha], positivo hacia arriba.
     pub brows: [f32; 2],
     pub smile: f32,
+}
+
+/// Medida del rastreo a la que se puede atar un parámetro.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Channel {
+    #[default]
+    EyeLeft,
+    EyeRight,
+    Eyes,
+    Mouth,
+    Smile,
+    BrowLeft,
+    BrowRight,
+    Turn,
+    Nod,
+    Roll,
+}
+
+impl Channel {
+    pub const ALL: [Channel; 10] = [
+        Channel::EyeLeft,
+        Channel::EyeRight,
+        Channel::Eyes,
+        Channel::Mouth,
+        Channel::Smile,
+        Channel::BrowLeft,
+        Channel::BrowRight,
+        Channel::Turn,
+        Channel::Nod,
+        Channel::Roll,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Channel::EyeLeft => "Cierre del ojo izquierdo",
+            Channel::EyeRight => "Cierre del ojo derecho",
+            Channel::Eyes => "Cierre de los dos ojos",
+            Channel::Mouth => "Apertura de la boca",
+            Channel::Smile => "Sonrisa (triste → sonriente)",
+            Channel::BrowLeft => "Ceja izquierda (baja → sube)",
+            Channel::BrowRight => "Ceja derecha (baja → sube)",
+            Channel::Turn => "Giro de la cabeza (1/4 → 3/4)",
+            Channel::Nod => "Cabeceo (arriba → abajo)",
+            Channel::Roll => "Inclinación de la cabeza",
+        }
+    }
+
+    pub fn code(self) -> usize {
+        Self::ALL.iter().position(|&c| c == self).unwrap_or(0)
+    }
+
+    pub fn from_code(n: usize) -> Channel {
+        Self::ALL.get(n).copied().unwrap_or_default()
+    }
+
+    /// Valor de 0 a 1 de esta medida.
+    pub fn read(self, c: &Controls) -> f32 {
+        let signed = |x: f32| ((x + 1.0) * 0.5).clamp(0.0, 1.0);
+        let v = match self {
+            Channel::EyeLeft => c.eyes[0],
+            Channel::EyeRight => c.eyes[1],
+            Channel::Eyes => (c.eyes[0] + c.eyes[1]) * 0.5,
+            Channel::Mouth => c.mouth,
+            Channel::Smile => signed(c.smile),
+            Channel::BrowLeft => signed(c.brows[0]),
+            Channel::BrowRight => signed(c.brows[1]),
+            Channel::Turn => signed(c.turn),
+            Channel::Nod => signed(c.nod),
+            Channel::Roll => signed(c.roll),
+        };
+        if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }
+    }
 }
 
 /// Vocal aproximada según la apertura y el ancho de la boca (índices de `SHAPES`).

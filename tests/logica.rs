@@ -1194,3 +1194,78 @@ fn varias_cuerdas_no_rasgan_la_imagen() {
         assert!((hang(p, &rest, &live) - p).len() <= 100.0 * 1.3 + 1e-3);
     }
 }
+
+#[test]
+fn el_pelo_no_sale_volando_con_saltos_del_rastreo() {
+    use livevt2d::math::{v2, Xf};
+    use livevt2d::model::Physics;
+    use livevt2d::sim::{self, Rope};
+    let ph = Physics { stiffness: 0.6, damping: 0.5, gravity: 0.0, inertia: 0.5, speed: 1.0, wind: 0.0, ..Default::default() };
+    let rest = [v2(0.0, 0.0), v2(0.0, 75.0), v2(0.0, 150.0)];
+    let mut rope = Rope::default();
+    let mut worst: f32 = 0.0;
+    for s in 0..1200 {
+        // cabeza que salta de golpe 12 veces por segundo, girando mucho
+        let q = (s / 10) as f32;
+        let a = 1.2 * (q * 1.7).sin();
+        let world = Xf { t: v2(150.0 * (q * 2.3).sin(), 60.0 * (q * 1.1).cos()), rot: a, scale: 1.0, flip: v2(1.0, 1.0) };
+        let live = rope.step(world, &rest, &ph);
+        let tip = live[2];
+        assert!(tip.x.is_finite() && tip.y.is_finite());
+        let moved = sim::hang(v2(0.0, 150.0), &[rest], &[[live[0], live[1], live[2]]]);
+        worst = worst.max((moved - v2(0.0, 150.0)).len());
+    }
+    assert!(worst < 150.0 * 1.3, "el pelo se desplazó {worst}");
+}
+
+#[test]
+fn parametros_mezclan_las_fases_con_el_rastreo() {
+    use livevt2d::model::{phase_weights, Param, VarUse, VAR0};
+    use livevt2d::tracking::{Channel, Controls};
+    let w = phase_weights(3, 0.25);
+    assert_eq!(w.len(), 2);
+    assert!((w[0].1 - 0.5).abs() < 1e-5 && (w[1].1 - 0.5).abs() < 1e-5 && w[1].0 == 1);
+    assert_eq!(phase_weights(3, 1.0)[1], (2, 1.0));
+    let mut m = Model::default();
+    let eye = m.add("ojo", false);
+    m.prepare_variations(eye);
+    let a = m.add_variation(eye, "medio", None);
+    let b = m.add_variation(eye, "cerrado", None);
+    m.set_variation_use(a, VarUse::Phase);
+    m.set_variation_use(b, VarUse::Phase);
+    m.params.push(Param { root: eye, channel: Channel::EyeLeft, invert: false });
+    let mut c = Controls::default();
+    assert!(m.variation_blend_live(&[], Some(&c)).is_empty());
+    c.eyes[0] = 0.75;
+    let blend = m.variation_blend_live(&[], Some(&c));
+    assert_eq!(blend.len(), 2);
+    assert!(blend.iter().any(|&(e, w)| e == VAR0 + a && (w - 0.5).abs() < 1e-5));
+    assert!(blend.iter().any(|&(e, w)| e == VAR0 + b && (w - 0.5).abs() < 1e-5));
+    c.eyes[0] = f32::NAN;
+    assert!(m.variation_blend_live(&[], Some(&c)).is_empty());
+    let text = livevt2d::project::save(&m, &[]);
+    let (back, _) = livevt2d::project::load(&text).unwrap();
+    assert_eq!(back.params, m.params);
+    m.unprepare_variations(eye);
+    assert!(m.params.is_empty());
+}
+
+#[test]
+fn brazos_siguen_los_puntos_del_cuerpo() {
+    use livevt2d::tracking::{arm_angles, ease_angle, parse_body};
+    // Brazo izquierdo de la cámara: cuelga recto. Derecho: el codo sale hacia la derecha de la imagen.
+    let text = "LVB1 100 100 100 200 100 300 1  400 100 500 100 600 100 1";
+    let body = parse_body(text.as_bytes()).unwrap();
+    assert!(parse_body(b"LVB1 1 2 3").is_none() && parse_body(b"LVT1 0").is_none());
+    let (up, fore) = arm_angles(&body, false, false).unwrap();
+    assert!(up.abs() < 1e-4 && fore.abs() < 1e-4);
+    // Sin espejo, el brazo de la derecha de la pantalla es el de la derecha de la imagen.
+    let (up, _) = arm_angles(&body, true, false).unwrap();
+    assert!((up + std::f32::consts::FRAC_PI_2).abs() < 1e-3, "{up}");
+    // Con espejo cambia de lado y de sentido de giro.
+    let (up, _) = arm_angles(&body, false, true).unwrap();
+    assert!((up - std::f32::consts::FRAC_PI_2).abs() < 1e-3, "{up}");
+    let hidden = parse_body("LVB1 0 0 0 0 0 0 0  0 0 0 0 0 0 0".as_bytes()).unwrap();
+    assert!(arm_angles(&hidden, true, false).is_none());
+    assert!(ease_angle(0.0, 1.0, 0.1, 0.1) > 0.5 && ease_angle(0.0, 1.0, 0.1, 0.1) < 1.0);
+}

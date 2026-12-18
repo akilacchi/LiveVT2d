@@ -104,6 +104,17 @@ def line(values, size=None, points=None):
     return text.encode("ascii")
 
 
+def body_line(marks, width, height):
+    """Brazos para LiveVT2d: primero el que sale a la izquierda de la imagen (el derecho de la persona)."""
+    out = []
+    for ids in ((12, 14, 16), (11, 13, 15)):
+        seen = min(marks[i].visibility for i in ids) > 0.5
+        for i in ids:
+            out.append(f"{marks[i].x * width:.1f} {marks[i].y * height:.1f}")
+        out.append("1" if seen else "0")
+    return ("LVB1 " + " ".join(out)).encode("ascii")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Rastreo facial con MediaPipe para LiveVT2d")
     parser.add_argument("--camera", type=int, default=0, help="número de cámara")
@@ -114,6 +125,8 @@ def main():
     parser.add_argument("--width", type=int, default=640, help="ancho que pedir a la cámara")
     parser.add_argument("--height", type=int, default=480, help="alto que pedir a la cámara")
     parser.add_argument("--fps", type=int, default=30, help="cuadros por segundo que pedir a la cámara")
+    parser.add_argument("--body", action="store_true", help="envía también los brazos (necesita pose_landmarker.task)")
+    parser.add_argument("--pose-model", default=resource("pose_landmarker.task"))
     parser.add_argument("--list-cameras", action="store_true", help="escribe «número: nombre» de cada cámara y termina")
     args = parser.parse_args()
 
@@ -142,6 +155,18 @@ def main():
         num_faces=1,
         output_face_blendshapes=True,
     )
+    pose = None
+    if args.body:
+        if os.path.isfile(args.pose_model):
+            with open(args.pose_model, "rb") as file:
+                pose_options = vision.PoseLandmarkerOptions(
+                    base_options=BaseOptions(model_asset_buffer=file.read()),
+                    running_mode=vision.RunningMode.VIDEO,
+                    num_poses=1,
+                )
+            pose = vision.PoseLandmarker.create_from_options(pose_options)
+        else:
+            print(f"Falta el modelo del cuerpo ({args.pose_model}); se sigue solo con la cara.")
     backend = cv2.CAP_DSHOW if os.name == "nt" else cv2.CAP_ANY
     camera = cv2.VideoCapture(args.camera, backend)
     if not camera.isOpened():
@@ -164,6 +189,10 @@ def main():
             last = stamp
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
             result = tracker.detect_for_video(image, stamp)
+            if pose is not None:
+                found = pose.detect_for_video(image, stamp)
+                if found.pose_landmarks:
+                    sock.sendto(body_line(found.pose_landmarks[0], frame.shape[1], frame.shape[0]), (args.host, args.port))
             if result.face_landmarks and result.face_blendshapes:
                 height, width = frame.shape[:2]
                 points = [(p.x * width, p.y * height) for p in result.face_landmarks[0]]
@@ -179,6 +208,8 @@ def main():
                 cv2.imshow("LiveVT2d - MediaPipe", cv2.flip(frame, 1))
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
+    if pose is not None:
+        pose.close()
     camera.release()
     cv2.destroyAllWindows()
 

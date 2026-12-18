@@ -545,6 +545,26 @@ impl PartialEq for Folded {
 }
 
 /// La lista va de adelante (índice 0) hacia atrás.
+/// Une las fases de un elemento (la base y sus variaciones «por fases») a una medida
+/// del rastreo: las fases se reparten a partes iguales de 0 a 1 y se mezclan las vecinas.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Param {
+    pub root: u32,
+    pub channel: crate::tracking::Channel,
+    pub invert: bool,
+}
+
+/// Pesos de las fases (0 = base) para un valor de 0 a 1: (fase, peso) de las dos vecinas.
+pub fn phase_weights(count: usize, value: f32) -> Vec<(usize, f32)> {
+    if count < 2 {
+        return Vec::new();
+    }
+    let x = value.clamp(0.0, 1.0) * (count - 1) as f32;
+    let a = (x.floor() as usize).min(count - 2);
+    let t = x - a as f32;
+    vec![(a, 1.0 - t), (a + 1, t)]
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Model {
     pub layers: Vec<Layer>,
@@ -555,6 +575,8 @@ pub struct Model {
     /// Capas o grupos preparados para variaciones.
     pub prepared: Vec<u32>,
     pub variations: Vec<Variation>,
+    /// Elementos cuyas fases se mezclan según una medida del rastreo.
+    pub params: Vec<Param>,
     /// Variación mostrada de cada raíz: (raíz, índice).
     pub var_active: Vec<(u32, usize)>,
     pub live: Transient,
@@ -634,6 +656,7 @@ impl Model {
         }
         self.prepared.retain(|&r| r != root);
         self.var_active.retain(|a| a.0 != root);
+        self.params.retain(|p| p.root != root);
     }
 
     /// Índices de las variaciones de una raíz.
@@ -708,8 +731,36 @@ impl Model {
     /// Variaciones que se aplican ahora: la activa de cada raíz, salvo donde una
     /// expresión activa elige otra (en proporción a su peso).
     pub fn variation_blend(&self, expressions: &Blend) -> Vec<(usize, f32)> {
+        self.variation_blend_live(expressions, None)
+    }
+
+    /// Variaciones por fases de un elemento, en orden (la base no cuenta).
+    pub fn phases_of(&self, root: u32) -> Vec<usize> {
+        (0..self.variations.len()).filter(|&i| self.variations[i].root == root && self.variations[i].function == VarUse::Phase).collect()
+    }
+
+    /// Como `variation_blend`; con el rastreo en marcha, los elementos con parámetro
+    /// mezclan sus fases según la medida a la que están atados.
+    pub fn variation_blend_live(&self, expressions: &Blend, live: Option<&crate::tracking::Controls>) -> Vec<(usize, f32)> {
         let mut out = Vec::new();
         for &root in &self.prepared {
+            if let (Some(c), Some(p)) = (live, self.params.iter().find(|p| p.root == root)) {
+                let phases = self.phases_of(root);
+                let raw = p.channel.read(c);
+                let value = if p.invert { 1.0 - raw } else { raw };
+                // Una expresión activa que elige otra variación manda sobre el parámetro.
+                let overridden = expressions.iter().any(|&(e, w)| {
+                    w > 0.0 && self.expressions.get(e).is_some_and(|x| x.variants.iter().any(|v| v.0 == root))
+                });
+                if !overridden {
+                    for (phase, w) in phase_weights(phases.len() + 1, value) {
+                        if phase > 0 && w > 0.0 {
+                            out.push((VAR0 + phases[phase - 1], w));
+                        }
+                    }
+                    continue;
+                }
+            }
             let mut keep = 1.0_f32;
             let mut chosen = Vec::new();
             for &(e, w) in expressions {

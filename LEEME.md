@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.20.2
+# LiveVT2d — versión 0.21.0
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,12 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.21.0
+- **Pelo y cuerdas más seguros**: la velocidad de cada punto, lo que se aleja de su sitio y el giro de cada eslabón tienen tope, para que un salto del rastreo no lance el flequillo o los mechones. (No he podido reproducir el fallo exacto; si persiste, dime en qué postura ocurre.)
+- **Parámetros con interpolación**: en Variaciones, «Parámetro del rastreo». Las fases de un elemento (base + variaciones «Por fases») se reparten de 0 a 1 en una medida (cierre de ojo, boca, sonrisa, cejas, giro, cabeceo, inclinación) y se mezclan las vecinas. Una expresión activa que elige otra variación manda sobre el parámetro.
+- **Seguimiento de brazos y manos** (MediaPipe): activa «Seguir también brazos y manos» en Rastreo y reinicia el rastreador. Las capas con rol Brazo giran sobre su pivote (el hombro) y las de rol Mano sobre su muñeca. Dibuja los brazos colgando hacia abajo. Necesita `pose_landmarker.task` junto al ayudante (`construir.bat` lo descarga).
+- Proyecto formato 15.
 
 ## Novedades de la 0.20.2
 - Físicas con varios anclajes: cada punto mezcla suavemente las cuerdas cercanas y ya no salta de una a otra (la malla se
