@@ -15,17 +15,25 @@ jobs:
           python-version: "3.12"
       - run: pip install -r ayudante/requisitos.txt
       - run: curl.exe -fL -o ayudante/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
-      - run: curl.exe -fL -o ayudante/pose_landmarker.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
-      - run: pyinstaller --noconfirm --onedir --name LiveVT2d-mediapipe --collect-all mediapipe --add-data "face_landmarker.task;." --add-data "pose_landmarker.task;." lvt_mediapipe.py
+      - name: "Modelo de brazos (opcional, si no se puede bajar el ayudante sigue sin brazos)"
+        run: |
+          curl.exe -fL -o ayudante/pose_landmarker.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
+          if ($LASTEXITCODE -ne 0) { Write-Host "Sin modelo de pose"; Remove-Item -ErrorAction SilentlyContinue ayudante/pose_landmarker.task; $global:LASTEXITCODE = 0 }
+      - name: Empaquetar
+        run: |
+          $data = @("--add-data", "face_landmarker.task;.")
+          if (Test-Path pose_landmarker.task) { $data += @("--add-data", "pose_landmarker.task;.") }
+          pyinstaller --noconfirm --onedir --name LiveVT2d-mediapipe --collect-all mediapipe @data lvt_mediapipe.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         working-directory: ayudante
       - run: .\LiveVT2d-mediapipe.exe --help
         working-directory: ayudante/dist/LiveVT2d-mediapipe
       - name: Guardar el número de versión (lo lee LiveVT2d para avisar de actualizaciones)
         run: |
-          $v = (.\LiveVT2d-mediapipe.exe --version).Trim()
-          Set-Content -NoNewline -Path version.txt -Value $v
-          Copy-Item version.txt ayudante/dist/LiveVT2d-mediapipe/version.txt
-        working-directory: ayudante/dist/LiveVT2d-mediapipe
+          $m = Select-String -Path ayudante/lvt_mediapipe.py -Pattern 'HELPER_VERSION = "([^"]+)"'
+          $v = $m.Matches[0].Groups[1].Value
+          Write-Host "Versión del ayudante: $v"
+          Set-Content -NoNewline -Path ayudante/dist/LiveVT2d-mediapipe/version.txt -Value $v
       - name: Añadir licencia y avisos
         run: |
           $lic = Get-ChildItem -Path . -File | Where-Object { $_.Name -match '^(LICEN[CS]E|COPYING)' } | Select-Object -First 1
