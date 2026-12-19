@@ -2,6 +2,7 @@
 name = "livevt2d"
 version = "0.22.0"
 edition = "2021"
+default-run = "LiveVT2d"
 
 [[bin]]
 name = "LiveVT2d"
