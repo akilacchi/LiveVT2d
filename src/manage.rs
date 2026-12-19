@@ -41,6 +41,20 @@ fn open_folder(path: &Path) {
 
 impl App {
     /// Recoge lo que terminó en segundo plano. Se llama en cada cuadro.
+    /// Versión del ayudante de MediaPipe instalado por el programa (`None` si no lo está).
+    pub(crate) fn mediapipe_installed(&self) -> Option<String> {
+        let path = PathBuf::from(self.tracker.programs[1].trim().trim_matches('"'));
+        let dir = self.managed_dir(1).filter(|_| path.is_file())?;
+        Some(installed_version(dir.parent()?, 1).unwrap_or_else(|| "?".into()))
+    }
+
+    /// ¿Hay una versión de MediaPipe más nueva que la instalada?
+    pub(crate) fn mediapipe_update(&self) -> Option<String> {
+        let installed = self.mediapipe_installed()?;
+        let latest = self.tracker.latest[1].clone()?;
+        (installed != latest).then_some(latest)
+    }
+
     pub(crate) fn tracker_jobs(&mut self, ctx: &egui::Context) {
         let t = &mut self.tracker;
         let mut busy = t.download.is_some();
@@ -162,7 +176,7 @@ impl App {
     }
 
     /// Dónde está el rastreador y si lo administra el programa.
-    fn managed_dir(&self, slot: usize) -> Option<PathBuf> {
+    pub(crate) fn managed_dir(&self, slot: usize) -> Option<PathBuf> {
         let path = PathBuf::from(self.tracker.programs[slot].trim().trim_matches('"'));
         [console::install_root(), console::old_root()].into_iter().flatten().find_map(|root| {
             let first = path.strip_prefix(&root).ok()?.components().next()?.as_os_str().to_owned();
@@ -171,7 +185,7 @@ impl App {
     }
 
     /// Pide la descarga: la primera vez muestra la licencia.
-    fn request_download(&mut self, slot: usize) {
+    pub(crate) fn request_download(&mut self, slot: usize) {
         if self.tracker.accepted[slot] {
             self.start_download(slot);
         } else {

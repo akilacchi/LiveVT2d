@@ -152,6 +152,8 @@ pub struct App {
     /// Si la simulación vio la escena reflejada (para no dar un tirón al reflejar).
     pub(crate) sim_mirrored: bool,
     pub(crate) sim_turned: bool,
+    pub(crate) mp_check_started: bool,
+    pub(crate) mp_notified: bool,
     pub(crate) ropes: HashMap<u32, Vec<sim::Rope>>,
     /// Cadenas con física: movimiento y pose actual (coordenadas de la imagen).
     pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
@@ -331,9 +333,9 @@ pub(crate) fn parts_picker(ui: &mut egui::Ui, current: (Role, Side)) -> Option<(
             if title == "Ojos" {
                 for eye in Side::ALL {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(eye.eye_name());
+                        ui.label(tr(eye.eye_name()));
                         for r in Role::EYE {
-                            if ui.selectable_label(role == r && side == eye, r.name()).clicked() {
+                            if ui.selectable_label(role == r && side == eye, tr(r.name())).clicked() {
                                 picked = Some((r, eye));
                             }
                         }
@@ -343,7 +345,7 @@ pub(crate) fn parts_picker(ui: &mut egui::Ui, current: (Role, Side)) -> Option<(
             }
             for &r in sided {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(r.name());
+                    ui.label(tr(r.name()));
                     for (which, label) in [(Side::Left, "Izq."), (Side::Right, "Der."), (Side::Both, "Ambos")] {
                         if ui.selectable_label(role == r && side == which, label).clicked() {
                             picked = Some((r, which));
@@ -353,7 +355,7 @@ pub(crate) fn parts_picker(ui: &mut egui::Ui, current: (Role, Side)) -> Option<(
             }
             ui.horizontal_wrapped(|ui| {
                 for &r in single {
-                    if ui.selectable_label(role == r, r.name()).clicked() {
+                    if ui.selectable_label(role == r, tr(r.name())).clicked() {
                         picked = Some((r, Side::Both));
                     }
                 }
@@ -468,6 +470,8 @@ impl App {
             drag: Drag::None,
             sim_mirrored: false,
             sim_turned: false,
+            mp_check_started: false,
+            mp_notified: false,
             ropes: HashMap::new(),
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
@@ -1166,7 +1170,7 @@ impl App {
                 ui.label(tr("Idioma"));
                 let now = livevt2d::i18n::language();
                 for l in livevt2d::i18n::Language::ALL {
-                    if ui.selectable_label(l == now, l.name()).clicked() {
+                    if ui.selectable_label(l == now, format!("{}  ·  {}", l.name(), l.english_name())).clicked() {
                         ui.close_menu();
                         livevt2d::i18n::set_language(l);
                         install_fonts(ui.ctx(), l);
@@ -1268,9 +1272,9 @@ impl App {
             return;
         }
         for side in Side::ALL {
-            ui.menu_button(side.eye_name(), |ui| {
+            ui.menu_button(tr(side.eye_name()), |ui| {
                 for role in Role::EYE {
-                    if ui.button(role.name()).clicked() {
+                    if ui.button(tr(role.name())).clicked() {
                         ui.close_menu();
                         self.set_roles(role, side);
                     }
@@ -1281,14 +1285,14 @@ impl App {
             ui.menu_button(title, |ui| {
                 for &role in sided {
                     for (which, label) in [(Side::Left, "izq."), (Side::Right, "der."), (Side::Both, "ambos")] {
-                        if ui.button(format!("{} {label}", role.name())).clicked() {
+                        if ui.button(format!("{} {label}", tr(role.name()))).clicked() {
                             ui.close_menu();
                             self.set_roles(role, which);
                         }
                     }
                 }
                 for &role in single {
-                    if ui.button(role.name()).clicked() {
+                    if ui.button(tr(role.name())).clicked() {
                         ui.close_menu();
                         self.set_roles(role, Side::Both);
                     }
@@ -3576,28 +3580,29 @@ fn save_language(l: livevt2d::i18n::Language) {
     }
 }
 
-/// Fuentes del sistema para japonés, chino y coreano (las de egui no traen esos caracteres).
+/// Fuentes recortadas de Noto Sans CJK (licencia OFL, en `assets/fonts`): sin ellas
+/// egui dibuja cuadrados en lugar de caracteres japoneses, chinos o coreanos.
+/// Se cargan siempre para que los nombres de los idiomas se lean; la del idioma
+/// elegido va primero porque los mismos ideogramas se dibujan distinto en cada uno.
 fn install_fonts(ctx: &egui::Context, lang: livevt2d::i18n::Language) {
     use livevt2d::i18n::Language;
-    let mut fonts = egui::FontDefinitions::default();
-    let windows = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows")).join("Fonts");
-    let candidates: &[&str] = match lang {
-        Language::Ja => &["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc", "msyh.ttc"],
-        Language::Zh => &["msyh.ttc", "simsun.ttc", "msjh.ttc"],
-        Language::Ko => &["malgun.ttf", "gulim.ttc"],
-        _ => &[],
-    };
-    let extra = [
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-        "/System/Library/Fonts/PingFang.ttc",
+    let mut all: [(&str, &'static [u8]); 3] = [
+        ("cjk-ja", include_bytes!("../assets/fonts/NotoSansCJK-JP-recortada.otf")),
+        ("cjk-zh", include_bytes!("../assets/fonts/NotoSansCJK-SC-recortada.otf")),
+        ("cjk-ko", include_bytes!("../assets/fonts/NotoSansCJK-KR-recortada.otf")),
     ];
-    let found = candidates.iter().map(|n| windows.join(n)).chain(extra.iter().map(PathBuf::from)).find_map(|p| std::fs::read(p).ok());
-    if let (true, Some(bytes)) = (lang.is_cjk(), found) {
-        fonts.font_data.insert("cjk".into(), egui::FontData::from_owned(bytes).into());
+    let first = match lang {
+        Language::Zh => 1,
+        Language::Ko => 2,
+        _ => 0,
+    };
+    all.swap(0, first);
+    let mut fonts = egui::FontDefinitions::default();
+    for (name, bytes) in all {
+        fonts.font_data.insert(name.into(), egui::FontData::from_static(bytes).into());
         for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
             if let Some(list) = fonts.families.get_mut(&family) {
-                list.push("cjk".into());
+                list.push(name.into());
             }
         }
     }

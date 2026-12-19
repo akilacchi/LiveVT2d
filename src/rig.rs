@@ -43,12 +43,18 @@ fn depth(role: Role) -> Option<f32> {
 /// la mayor parte y el torso una parte de lo que hace el cuello.
 fn follow(role: Role) -> f32 {
     match role {
-        Role::Neck => 0.35,
-        Role::Torso | Role::Chest => 0.12,
-        Role::AccNeck => 0.35,
+        Role::Neck => 1.0,
+        Role::Torso | Role::Chest => 0.25,
+        Role::AccNeck => 0.5,
         Role::AccBody => 0.12,
         _ => 0.0,
     }
+}
+
+/// Partes que se doblan en vez de girar enteras: el borde de arriba sigue a la cabeza
+/// del todo y el de abajo se queda quieto (el cuello une la cabeza con el cuerpo).
+pub fn bends(role: Role) -> bool {
+    matches!(role, Role::Neck | Role::Torso | Role::Chest)
 }
 
 /// Desplazamiento lateral y de cabeceo de las partes del cuerpo, mucho menor que el de la cara.

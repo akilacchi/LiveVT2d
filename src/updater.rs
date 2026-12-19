@@ -162,9 +162,22 @@ impl App {
             self.status = format!("Actualizado a {tag}. Cierra y vuelve a abrir LiveVT2d.");
             self.restart_asked = Some(tag.clone());
         }
+        // Aviso de MediaPipe: se busca una vez al empezar si está instalado.
+        if !self.mp_check_started && self.mediapipe_installed().is_some() {
+            self.mp_check_started = true;
+            if self.tracker.jobs.check.is_none() {
+                self.tracker.jobs.check = Some(crate::console::start_check(&self.tracker.console));
+            }
+        }
+        if let (Some(latest), false) = (self.mediapipe_update(), self.mp_notified) {
+            self.mp_notified = true;
+            self.status = format!("Hay una versión nueva del ayudante de MediaPipe ({latest}). Ayuda > Actualizar MediaPipe.");
+        }
         ui.menu_button(tr("Ayuda"), |ui| {
             ui.label(format!("LiveVT2d {CURRENT}"));
             self.shortcut_button(ui);
+            ui.separator();
+            self.mediapipe_help(ui);
             ui.separator();
             match &state {
                 State::Available { tag, url } => {
@@ -196,5 +209,35 @@ impl App {
                 }
             }
         });
+    }
+
+    /// Ayuda > MediaPipe: versión instalada, buscar y actualizar.
+    fn mediapipe_help(&mut self, ui: &mut eframe::egui::Ui) {
+        let installed = self.mediapipe_installed();
+        match &installed {
+            Some(v) => ui.label(format!("MediaPipe: {v}")),
+            None => ui.label(tr("MediaPipe: no instalado")),
+        };
+        if self.tracker.jobs.check.is_some() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(tr("Buscando actualizaciones de MediaPipe…"));
+            });
+        } else if let Some(latest) = self.mediapipe_update() {
+            if ui.button(format!("{} {latest}", tr("Actualizar MediaPipe a"))).clicked() {
+                ui.close_menu();
+                self.mp_notified = true;
+                self.request_download(1);
+            }
+        } else {
+            let found = installed.is_some() && self.tracker.latest[1].is_some();
+            if found {
+                ui.label(tr("MediaPipe está al día."));
+            }
+            if ui.button(tr("Buscar actualización de MediaPipe")).clicked() {
+                self.mp_notified = false;
+                self.tracker.jobs.check = Some(crate::console::start_check(&self.tracker.console));
+            }
+        }
     }
 }

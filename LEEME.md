@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.21.2
+# LiveVT2d — versión 0.21.3
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,11 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.21.3
+- **Cuello y torso se doblan con la cabeza**: el borde de arriba del cuello sigue a la cabeza por completo y el de abajo se queda en su sitio (antes giraba solo un 35 % entero).
+- **Idiomas**: unos 380 textos traducidos (descripciones, partes del cuerpo, huesos, calibración…). Se incluyen fuentes Noto Sans CJK recortadas (japonés, chino y coreano, licencia OFL, carpeta `assets/fonts`); la lista de idiomas muestra también el nombre en inglés. Los avisos con datos variables siguen en español.
+- **MediaPipe con número de versión**: el ayudante lleva ahora su versión (`--version`, `version.txt` en el paquete y en el release). Ayuda > «Buscar actualización de MediaPipe» / «Actualizar MediaPipe a …», y aviso al abrir el programa si hay una nueva. Hay que volver a ejecutar el flujo «Ayudante MediaPipe» en GitHub Actions para publicar la 1.1.0 (con soporte de brazos).
 
 ## Novedades de la 0.21.2
 - **Idiomas** (Opciones > Idioma): español, inglés, japonés, chino, coreano, portugués y francés. Se traducen menús, pestañas, botones y textos de las pantallas (unos 200); los avisos que cambian según la situación siguen en español por ahora. Para japonés, chino y coreano se carga una fuente del sistema (Windows: Yu Gothic, Meiryo, Microsoft YaHei, Malgun Gothic). Las traducciones están en `src/idiomas.tsv`: puedes corregirlas o añadir líneas.

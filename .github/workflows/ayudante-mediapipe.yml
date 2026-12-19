@@ -15,9 +15,16 @@ jobs:
           python-version: "3.12"
       - run: pip install -r ayudante/requisitos.txt
       - run: curl.exe -fL -o ayudante/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
-      - run: pyinstaller --noconfirm --onedir --name LiveVT2d-mediapipe --collect-all mediapipe --add-data "face_landmarker.task;." lvt_mediapipe.py
+      - run: curl.exe -fL -o ayudante/pose_landmarker.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
+      - run: pyinstaller --noconfirm --onedir --name LiveVT2d-mediapipe --collect-all mediapipe --add-data "face_landmarker.task;." --add-data "pose_landmarker.task;." lvt_mediapipe.py
         working-directory: ayudante
       - run: .\LiveVT2d-mediapipe.exe --help
+        working-directory: ayudante/dist/LiveVT2d-mediapipe
+      - name: Guardar el número de versión (lo lee LiveVT2d para avisar de actualizaciones)
+        run: |
+          $v = (.\LiveVT2d-mediapipe.exe --version).Trim()
+          Set-Content -NoNewline -Path version.txt -Value $v
+          Copy-Item version.txt ayudante/dist/LiveVT2d-mediapipe/version.txt
         working-directory: ayudante/dist/LiveVT2d-mediapipe
       - name: Añadir licencia y avisos
         run: |
@@ -31,4 +38,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ayudante --yes --cleanup-tag 2>$null
-          gh release create ayudante LiveVT2d-mediapipe.zip --latest=false --title "Ayudante MediaPipe" --notes "Lo descarga LiveVT2d desde Rastreo facial > Descargar rastreador."
+          gh release create ayudante LiveVT2d-mediapipe.zip ayudante/dist/LiveVT2d-mediapipe/version.txt --latest=false --title "Ayudante MediaPipe" --notes "Lo descarga LiveVT2d desde Rastreo facial > Descargar rastreador."

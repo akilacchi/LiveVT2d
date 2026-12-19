@@ -466,7 +466,7 @@ impl App {
         let mut chosen = None;
         ui.horizontal_wrapped(|ui| {
             for &preset in list {
-                if ui.button(preset.name()).clicked() {
+                if ui.button(tr(preset.name())).clicked() {
                     chosen = Some(preset);
                 }
             }

@@ -35,6 +35,18 @@ impl Language {
         }
     }
 
+    pub fn english_name(self) -> &'static str {
+        match self {
+            Language::Es => "Spanish",
+            Language::En => "English",
+            Language::Ja => "Japanese",
+            Language::Zh => "Chinese",
+            Language::Ko => "Korean",
+            Language::Pt => "Portuguese",
+            Language::Fr => "French",
+        }
+    }
+
     pub fn code(self) -> &'static str {
         match self {
             Language::Es => "es",

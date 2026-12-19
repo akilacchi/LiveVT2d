@@ -1,0 +1,6 @@
+Noto Sans CJK (c) 2014-2021 Adobe (http://www.adobe.com/), con el nombre reservado "Source".
+Fuente: https://github.com/notofonts/noto-cjk
+Licencia: SIL Open Font License, Version 1.1 — https://openfontlicense.org
+
+Los archivos .otf de esta carpeta son versiones recortadas (solo los caracteres usados por
+las traducciones y los más comunes de cada idioma) generadas con tools/subset_fonts.py.

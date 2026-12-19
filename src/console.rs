@@ -131,6 +131,8 @@ pub(crate) struct Package {
     pub(crate) page: &'static str,
     /// Lo que se muestra además del texto de la licencia.
     pub(crate) notice: &'static str,
+    /// Archivo de texto con el número de versión, si el release no lo lleva en su etiqueta.
+    pub(crate) version_url: Option<&'static str>,
 }
 
 pub(crate) const PACKAGES: [Package; 2] = [
@@ -147,6 +149,7 @@ pub(crate) const PACKAGES: [Package; 2] = [
         page: "https://github.com/emilianavt/OpenSeeFace",
         notice: "Programa de Emiliana (OpenSeeFace). Incluye además componentes de terceros con sus propias licencias; \
                  vienen en la carpeta «Licenses» del paquete y en https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses.",
+        version_url: None,
     },
     Package {
         title: "Ayudante MediaPipe",
@@ -165,6 +168,7 @@ pub(crate) const PACKAGES: [Package; 2] = [
         notice: "El paquete incluye componentes de terceros con sus propias licencias, entre ellos MediaPipe y su modelo \
                  de cara, OpenCV (Apache 2.0), NumPy (BSD) y pygrabber (MIT). Los avisos completos vienen en el archivo \
                  AVISOS.txt del paquete.",
+        version_url: Some("https://github.com/akilacchi/LiveVT2d/releases/download/ayudante/version.txt"),
     },
 ];
 
@@ -203,9 +207,15 @@ pub(crate) fn start_check(console: &Console) -> Latest {
             if let Some(dir) = file.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
-            let fetched = run(&log, Command::new("curl").args(["-fsSL", "-H", "User-Agent: LiveVT2d", "-o", &file.to_string_lossy(), package.api]));
+            let url = package.version_url.unwrap_or(package.api);
+            let fetched = run(&log, Command::new("curl").args(["-fsSL", "-H", "User-Agent: LiveVT2d", "-o", &file.to_string_lossy(), url]));
             if fetched.is_ok() {
-                tags[n] = std::fs::read_to_string(&file).ok().and_then(|j| livevt2d::update::json_string(&j, "tag_name"));
+                let text = std::fs::read_to_string(&file).ok();
+                tags[n] = if package.version_url.is_some() {
+                    text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && t.len() < 32 && !t.contains('<'))
+                } else {
+                    text.and_then(|j| livevt2d::update::json_string(&j, "tag_name"))
+                };
             }
             let _ = std::fs::remove_file(&file);
         }
@@ -265,7 +275,7 @@ fn download(console: &Console, package: &Package, root: &Path) -> Result<(PathBu
         .map_err(|e| format!("{e}. Si es el ayudante de MediaPipe, ¿ya se publicó el «release» ayudante en el repositorio?"))?;
     let json = std::fs::read_to_string(&info).map_err(|e| e.to_string())?;
     let url = livevt2d::update::zip_link(&json).ok_or("El release no tiene ningún archivo .zip.")?;
-    let tag = livevt2d::update::json_string(&json, "tag_name").unwrap_or_default();
+    let mut tag = livevt2d::update::json_string(&json, "tag_name").unwrap_or_default();
 
     console.push(format!("Descargando {url}"));
     console.push("Puede tardar unos minutos (MediaPipe pesa cientos de MB)…");
@@ -275,6 +285,14 @@ fn download(console: &Console, package: &Package, root: &Path) -> Result<(PathBu
     run(console, Command::new("tar").args(["-xf", &text(&zip), "-C", &text(&files)]))?;
     let _ = std::fs::remove_file(&zip);
     find_file(&files, package.exe).ok_or_else(|| format!("El paquete no contiene {}.", package.exe))?;
+    // El ayudante de MediaPipe lleva su número de versión dentro del paquete (su etiqueta es siempre «ayudante»).
+    if package.version_url.is_some() {
+        if let Some(v) = find_file(&files, "version.txt").and_then(|p| std::fs::read_to_string(p).ok()) {
+            if !v.trim().is_empty() {
+                tag = v.trim().to_string();
+            }
+        }
+    }
 
     // Todo bien: ahora sí se reemplaza lo anterior.
     let target = base.join("archivos");

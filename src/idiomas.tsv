@@ -198,3 +198,194 @@ Anclaje|Anchor|アンカー|锚点|앵커|Âncora|Ancrage
 Cadena|Chain|チェーン|链|체인|Corrente|Chaîne
 Seguir también brazos y manos (solo MediaPipe, al iniciar)|Also track arms and hands (MediaPipe only, on start)|腕と手も追跡(MediaPipeのみ、開始時)|同时追踪手臂和手(仅 MediaPipe,启动时)|팔과 손도 추적(MediaPipe만, 시작 시)|Seguir também braços e mãos (só MediaPipe, ao iniciar)|Suivre aussi bras et mains (MediaPipe seulement, au démarrage)
 Los cambios con Seleccionar y Deformar se guardan en esta expresión.|Changes made with Select and Deform are saved in this expression.|選択と変形での変更はこの表情に保存されます。|使用选择和变形所做的更改会保存到此表情。|선택과 변형으로 한 변경은 이 표정에 저장됩니다.|As alterações com Selecionar e Deformar são salvas nesta expressão.|Les changements faits avec Sélectionner et Déformer sont enregistrés dans cette expression.
+Ninguna|None|なし|无|없음|Nenhuma|Aucune
+Abierto|Open|開く|睁开|열림|Aberto|Ouvert
+Intermedio 1|Intermediate 1|中間1|中间 1|중간 1|Intermediário 1|Intermédiaire 1
+Intermedio 2|Intermediate 2|中間2|中间 2|중간 2|Intermediário 2|Intermédiaire 2
+Cerrado|Closed|閉じる|闭合|닫힘|Fechado|Fermé
+Pupila|Pupil|瞳|瞳孔|눈동자|Pupila|Pupille
+Pecho (respira)|Chest (breathes)|胸(呼吸)|胸部(呼吸)|가슴(숨쉼)|Peito (respira)|Poitrine (respire)
+Cara (mandíbula)|Face (jaw)|顔(あご)|脸(下颌)|얼굴(턱)|Rosto (mandíbula)|Visage (mâchoire)
+Cara (sin mandíbula)|Face (no jaw)|顔(あごなし)|脸(无下颌)|얼굴(턱 없음)|Rosto (sem mandíbula)|Visage (sans mâchoire)
+Ceja|Eyebrow|眉|眉毛|눈썹|Sobrancelha|Sourcil
+Nariz|Nose|鼻|鼻子|코|Nariz|Nez
+Oreja|Ear|耳|耳朵|귀|Orelha|Oreille
+Pelo delantero|Front hair|前髪側の髪|前发|앞머리 쪽 머리|Cabelo da frente|Cheveux de devant
+Pelo trasero|Back hair|後ろ髪|后发|뒷머리|Cabelo de trás|Cheveux de derrière
+Cuello|Neck|首|脖子|목|Pescoço|Cou
+Torso|Torso|胴体|躯干|몸통|Tronco|Torse
+Brazo|Arm|腕|手臂|팔|Braço|Bras
+Mano|Hand|手|手|손|Mão|Main
+Dientes superiores|Upper teeth|上の歯|上牙|윗니|Dentes superiores|Dents du haut
+Dientes inferiores|Lower teeth|下の歯|下牙|아랫니|Dentes inferiores|Dents du bas
+Lengua|Tongue|舌|舌头|혀|Língua|Langue
+Flequillo|Bangs|前髪|刘海|앞머리|Franja|Frange
+Flequillo lateral|Side bangs|横髪|侧刘海|옆머리|Franja lateral|Mèches latérales
+Brillo del pelo|Hair shine|髪のハイライト|发光泽|머리 광택|Brilho do cabelo|Reflet des cheveux
+Coleta|Ponytail|ポニーテール|马尾|포니테일|Rabo de cavalo|Queue de cheval
+Ahoge|Ahoge (cowlick)|アホ毛|呆毛|아호게(삐친 머리)|Ahoge (mecha rebelde)|Ahoge (épi)
+Pelo superior|Top hair|頭頂の髪|头顶头发|윗머리|Cabelo superior|Cheveux du dessus
+Pelo lateral|Side hair|サイドの髪|侧边头发|옆 머리카락|Cabelo lateral|Cheveux des côtés
+Mechón asimétrico|Asymmetric lock|非対称の毛束|不对称发束|비대칭 머리 가닥|Mecha assimétrica|Mèche asymétrique
+Accesorio de cabeza|Head accessory|頭のアクセサリー|头部配饰|머리 액세서리|Acessório de cabeça|Accessoire de tête
+Accesorio de cara|Face accessory|顔のアクセサリー|脸部配饰|얼굴 액세서리|Acessório de rosto|Accessoire de visage
+Pendiente / auricular|Earring / earpiece|イヤリング/イヤホン|耳环/耳机|귀걸이/이어피스|Brinco / fone|Boucle d'oreille / oreillette
+Accesorio de cuello|Neck accessory|首のアクセサリー|颈部配饰|목 액세서리|Acessório de pescoço|Accessoire de cou
+Accesorio de cuerpo|Body accessory|体のアクセサリー|身体配饰|몸 액세서리|Acessório de corpo|Accessoire de corps
+Ambos ojos|Both eyes|両目|双眼|두 눈|Ambos os olhos|Les deux yeux
+Ojo izquierdo|Left eye|左目|左眼|왼쪽 눈|Olho esquerdo|Œil gauche
+Ojo derecho|Right eye|右目|右眼|오른쪽 눈|Olho direito|Œil droit
+Boca «A»|Mouth "A"|口「あ」|嘴型「A」|입 "A"|Boca «A»|Bouche « A »
+Boca «E»|Mouth "E"|口「え」|嘴型「E」|입 "E"|Boca «E»|Bouche « E »
+Boca «I»|Mouth "I"|口「い」|嘴型「I」|입 "I"|Boca «I»|Bouche « I »
+Boca «O»|Mouth "O"|口「お」|嘴型「O」|입 "O"|Boca «O»|Bouche « O »
+Boca «U»|Mouth "U"|口「う」|嘴型「U」|입 "U"|Boca «U»|Bouche « U »
+Cabeza (inclina)|Head (tilts)|頭(傾く)|头部(倾斜)|머리(기울임)|Cabeça (inclina)|Tête (s'incline)
+Ceja (sube y baja)|Brow (up and down)|眉(上下)|眉毛(上下)|눈썹(오르내림)|Sobrancelha (sobe e desce)|Sourcil (monte et descend)
+Mandíbula (abre)|Jaw (opens)|あご(開く)|下颌(张开)|턱(벌림)|Mandíbula (abre)|Mâchoire (s'ouvre)
+Libre (gira)|Free (rotates)|自由(回転)|自由(旋转)|자유(회전)|Livre (gira)|Libre (pivote)
+Cabeza|Head|頭|头部|머리|Cabeça|Tête
+Ceja izquierda|Left eyebrow|左眉|左眉|왼쪽 눈썹|Sobrancelha esquerda|Sourcil gauche
+Ceja derecha|Right eyebrow|右眉|右眉|오른쪽 눈썹|Sobrancelha direita|Sourcil droit
+Cejas|Eyebrows|眉毛|双眉|눈썹|Sobrancelhas|Sourcils
+Mandíbula|Jaw|あご|下颌|턱|Mandíbula|Mâchoire
+Enojo|Anger|怒り|生气|화남|Raiva|Colère
+Sorpresa|Surprise|驚き|惊讶|놀람|Surpresa|Surprise
+Miedo|Fear|恐れ|害怕|두려움|Medo|Peur
+Duda|Doubt|疑い|怀疑|의심|Dúvida|Doute
+Triste|Sad|悲しい|难过|슬픔|Triste|Triste
+Mueca|Grimace|しかめ面|鬼脸|찡그림|Careta|Grimace
+Estirada (I)|Stretched (I)|横に伸ばす(い)|拉伸(I)|옆으로 늘임(I)|Esticada (I)|Étirée (I)
+Fruncida (U)|Pursed (U)|すぼめる(う)|撅起(U)|오므림(U)|Franzida (U)|Pincée (U)
+Abierta (A)|Open (A)|開く(あ)|张开(A)|벌림(A)|Aberta (A)|Ouverte (A)
+Redonda (O)|Round (O)|丸く(お)|圆形(O)|둥글게(O)|Redonda (O)|Ronde (O)
+Cierre del ojo izquierdo|Left eye closure|左目の閉じ具合|左眼闭合度|왼쪽 눈 감김|Fechamento do olho esquerdo|Fermeture de l'œil gauche
+Cierre del ojo derecho|Right eye closure|右目の閉じ具合|右眼闭合度|오른쪽 눈 감김|Fechamento do olho direito|Fermeture de l'œil droit
+Cierre de los dos ojos|Both eyes closure|両目の閉じ具合|双眼闭合度|두 눈 감김|Fechamento dos dois olhos|Fermeture des deux yeux
+Apertura de la boca|Mouth opening|口の開き具合|嘴巴张开度|입 벌림|Abertura da boca|Ouverture de la bouche
+Sonrisa (triste → sonriente)|Smile (sad → smiling)|笑顔(悲しい→笑う)|微笑(悲伤→微笑)|미소(슬픔→웃음)|Sorriso (triste → sorrindo)|Sourire (triste → souriant)
+Ceja izquierda (baja → sube)|Left brow (down → up)|左眉(下→上)|左眉(下→上)|왼쪽 눈썹(아래→위)|Sobrancelha esquerda (baixa → sobe)|Sourcil gauche (bas → haut)
+Ceja derecha (baja → sube)|Right brow (down → up)|右眉(下→上)|右眉(下→上)|오른쪽 눈썹(아래→위)|Sobrancelha direita (baixa → sobe)|Sourcil droit (bas → haut)
+Giro de la cabeza (1/4 → 3/4)|Head turn (1/4 → 3/4)|頭の向き(1/4→3/4)|头部转向(1/4→3/4)|머리 회전(1/4→3/4)|Giro da cabeça (1/4 → 3/4)|Rotation de la tête (1/4 → 3/4)
+Cabeceo (arriba → abajo)|Nod (up → down)|うなずき(上→下)|点头(上→下)|끄덕임(위→아래)|Aceno (cima → baixo)|Hochement (haut → bas)
+Inclinación de la cabeza|Head tilt|頭の傾き|头部倾斜|머리 기울기|Inclinação da cabeça|Inclinaison de la tête
+Rastreador|Tracker|トラッカー|追踪器|트래커|Rastreador|Traqueur
+Grabar|Record|記録|录制|녹화|Gravar|Enregistrer
+Calibración avanzada|Advanced calibration|詳細キャリブレーション|高级校准|고급 보정|Calibração avançada|Calibrage avancé
+Calibración avanzada…|Advanced calibration…|詳細キャリブレーション…|高级校准…|고급 보정…|Calibração avançada…|Calibrage avancé…
+Crear expresiones básicas|Create basic expressions|基本の表情を作成|创建基本表情|기본 표정 만들기|Criar expressões básicas|Créer les expressions de base
+Variaciones que usa|Variations it uses|使用するバリエーション|使用的变体|사용하는 변형|Variações que usa|Variantes utilisées
+Color y malla|Color and mesh|色とメッシュ|颜色与网格|색상과 메시|Cor e malha|Couleur et maillage
+Gravedad (cae y cuelga)|Gravity (falls and hangs)|重力(落ちて垂れる)|重力(下落和悬挂)|중력(떨어지고 매달림)|Gravidade (cai e pende)|Gravité (tombe et pend)
+Movimiento y viento|Movement and wind|動きと風|运动与风|움직임과 바람|Movimento e vento|Mouvement et vent
+Plegar o desplegar|Fold or unfold|折りたたみ/展開|折叠或展开|접기/펼치기|Recolher ou expandir|Replier ou déplier
+Rastreador|Tracker|トラッカー|追踪器|트래커|Rastreador|Traqueur
+Dibujar a mano|Draw by hand|手描き|手绘|손으로 그리기|Desenhar à mão|Dessiner à la main
+Cualquier otra capa o grupo|Any other layer or group|ほかのレイヤーまたはグループ|任何其他图层或分组|다른 레이어 또는 그룹|Qualquer outra camada ou grupo|N'importe quel autre calque ou groupe
+El de la capa|The layer's own|レイヤー自身のもの|图层自带的|레이어의 것|O da camada|Celui du calque
+Mueve estas capas:|Move these layers:|これらのレイヤーを動かす:|移动这些图层:|이 레이어 이동:|Mova estas camadas:|Déplacer ces calques :
+Añadir las capas elegidas|Add the chosen layers|選んだレイヤーを追加|添加所选图层|선택한 레이어 추가|Adicionar as camadas escolhidas|Ajouter les calques choisis
+Partir en mitad izquierda y derecha|Split into left and right halves|左右半分に分割|分成左右两半|왼쪽/오른쪽 절반으로 나누기|Dividir em metade esquerda e direita|Couper en moitiés gauche et droite
+Quitar su ajuste de la vista 3/4|Remove its 3/4 view adjustment|3/4表示の調整を解除|移除其 3/4 视图调整|3/4 보기 조정 제거|Remover seu ajuste da vista 3/4|Retirer son réglage de la vue 3/4
+Quitar los cambios de esta capa aquí|Remove this layer's changes here|ここでこのレイヤーの変更を取り消す|在此移除此图层的更改|여기서 이 레이어의 변경 제거|Remover as alterações desta camada aqui|Retirer ici les changements de ce calque
+Mostrar / ocultar selección|Show / hide selection|選択の表示/非表示|显示/隐藏所选|선택 표시/숨기기|Mostrar / ocultar seleção|Afficher / masquer la sélection
+Cerrar el contorno|Close the outline|輪郭を閉じる|闭合轮廓|윤곽 닫기|Fechar o contorno|Fermer le contour
+Descartar el dibujo|Discard drawing|描画を破棄|放弃绘制|그림 버리기|Descartar o desenho|Abandonner le dessin
+Soltar los puntos|Release points|点を解除|释放点|점 해제|Soltar os pontos|Relâcher les points
+Llevar al centro de la pantalla|Bring to screen center|画面の中央へ|移到屏幕中央|화면 중앙으로|Levar ao centro da tela|Amener au centre de l'écran
+Arrastrar desde cualquier parte|Drag from anywhere|どこからでもドラッグ|从任意位置拖动|어디서나 끌기|Arrastar de qualquer lugar|Glisser de n'importe où
+Ctrl+clic: elegir varios puntos|Ctrl+click: pick several points|Ctrl+クリック:複数の点を選択|Ctrl+点击:选择多个点|Ctrl+클릭: 여러 점 선택|Ctrl+clique: escolher vários pontos|Ctrl+clic : choisir plusieurs points
+Alt+arrastrar: elegir con un recuadro|Alt+drag: pick with a box|Alt+ドラッグ:枠で選択|Alt+拖动:框选|Alt+끌기: 상자로 선택|Alt+arrastar: escolher com um quadro|Alt+glisser : choisir avec un cadre
+Opciones rápidas de cada pestaña|Quick options for each tab|各タブのクイックオプション|每个标签页的快捷选项|각 탭의 빠른 옵션|Opções rápidas de cada aba|Options rapides de chaque onglet
+Abrir la pestaña de expresiones|Open the Expressions tab|表情タブを開く|打开表情标签页|표정 탭 열기|Abrir a aba de expressões|Ouvrir l'onglet Expressions
+Abrir la pestaña de huesos|Open the Bones tab|ボーンタブを開く|打开骨骼标签页|뼈대 탭 열기|Abrir a aba de ossos|Ouvrir l'onglet Os
+Ir a la pestaña Variaciones|Go to the Variations tab|バリエーションタブへ|转到变体标签页|변형 탭으로 이동|Ir à aba Variações|Aller à l'onglet Variantes
+Te lleva a la pestaña Variaciones|Takes you to the Variations tab|バリエーションタブへ移動します|带你到变体标签页|변형 탭으로 이동합니다|Leva você à aba Variações|Vous mène à l'onglet Variantes
+Cámaras|Cameras|カメラ|摄像头|카메라|Câmeras|Caméras
+Leyendo la licencia…|Reading the license…|ライセンスを読み込み中…|正在读取许可证…|라이선스 읽는 중…|Lendo a licença…|Lecture de la licence…
+Buscando versiones nuevas…|Looking for new versions…|新しいバージョンを検索中…|正在查找新版本…|새 버전 찾는 중…|Procurando novas versões…|Recherche de nouvelles versions…
+Buscando en la carpeta…|Searching the folder…|フォルダを検索中…|正在搜索文件夹…|폴더 검색 중…|Procurando na pasta…|Recherche dans le dossier…
+Descargando… (mira la consola)|Downloading… (see the console)|ダウンロード中…(コンソールを参照)|正在下载…(见控制台)|다운로드 중…(콘솔 참조)|Baixando… (veja o console)|Téléchargement… (voir la console)
+Instalando… (mira la consola)|Installing… (see the console)|インストール中…(コンソールを参照)|正在安装…(见控制台)|설치 중…(콘솔 참조)|Instalando… (veja o console)|Installation… (voir la console)
+Modelo de OpenSeeFace|OpenSeeFace model|OpenSeeFaceモデル|OpenSeeFace 模型|OpenSeeFace 모델|Modelo do OpenSeeFace|Modèle OpenSeeFace
+Opciones extra de facetracker (avanzado):|Extra facetracker options (advanced):|facetrackerの追加オプション(上級):|facetracker 额外选项(高级):|facetracker 추가 옵션(고급):|Opções extras do facetracker (avançado):|Options supplémentaires de facetracker (avancé) :
+Parpadear con los dos ojos a la vez (salvo guiño claro)|Blink both eyes together (unless a clear wink)|両目を同時にまばたき(明確なウィンクを除く)|双眼同时眨眼(明显眨单眼除外)|두 눈을 함께 깜빡임(확실한 윙크 제외)|Piscar com os dois olhos juntos (exceto piscadela clara)|Cligner des deux yeux ensemble (sauf clin d'œil net)
+Abrir además la ventana de la cámara (al iniciar)|Also open the camera window (on start)|カメラウィンドウも開く(開始時)|同时打开摄像头窗口(启动时)|카메라 창도 열기(시작 시)|Abrir também a janela da câmera (ao iniciar)|Ouvrir aussi la fenêtre de la caméra (au démarrage)
+Elige cómo seguir tu cara. Necesitas una webcam.|Choose how to track your face. You need a webcam.|顔の追跡方法を選んでください。ウェブカメラが必要です。|选择如何追踪你的脸。需要网络摄像头。|얼굴을 추적할 방법을 고르세요. 웹캠이 필요합니다.|Escolha como rastrear seu rosto. Você precisa de uma webcam.|Choisissez comment suivre votre visage. Il faut une webcam.
+Falta la calibración en reposo (mira al frente, cara relajada).|Rest calibration missing (look straight ahead, relaxed face).|基本のキャリブレーションがありません(正面を向いて力を抜いた顔で)。|缺少静止校准(看向前方,放松面部)。|기본 보정이 없습니다(정면을 보고 편안한 표정으로).|Falta a calibração em repouso (olhe para a frente, rosto relaxado).|Calibrage au repos manquant (regardez devant, visage détendu).
+Borrar toda la calibración avanzada|Delete all advanced calibration|詳細キャリブレーションをすべて削除|删除所有高级校准|고급 보정 모두 삭제|Apagar toda a calibração avançada|Supprimer tout le calibrage avancé
+Pliega esta ventana con la flecha del título.|Fold this window with the arrow in its title.|タイトルの矢印でこのウィンドウを折りたためます。|用标题中的箭头折叠此窗口。|제목의 화살표로 이 창을 접을 수 있습니다.|Recolha esta janela com a seta do título.|Repliez cette fenêtre avec la flèche du titre.
+Mostrar u ocultar en esta variación|Show or hide in this variation|このバリエーションで表示/非表示|在此变体中显示或隐藏|이 변형에서 표시 또는 숨기기|Mostrar ou ocultar nesta variação|Afficher ou masquer dans cette variante
+Es una copia tuya (el programa no la administra).|It is your own copy (the program does not manage it).|あなたのコピーです(プログラムは管理しません)。|这是你自己的副本(程序不管理它)。|직접 가져온 사본입니다(프로그램이 관리하지 않음).|É uma cópia sua (o programa não a administra).|C'est votre propre copie (le programme ne la gère pas).
+Aquí cambias la capa base, no la expresión.|Here you change the base layer, not the expression.|ここではベースのレイヤーを変更します(表情ではありません)。|这里更改的是基础图层,而不是表情。|여기서는 표정이 아니라 기본 레이어를 바꿉니다.|Aqui você altera a camada base, não a expressão.|Ici vous modifiez le calque de base, pas l'expression.
+Crea una, deforma o mueve las capas y asígnale una tecla.|Create one, deform or move the layers and assign it a key.|表情を作り、レイヤーを変形・移動してキーを割り当てます。|新建一个,变形或移动图层,并为它指定按键。|하나 만들고 레이어를 변형하거나 움직인 뒤 키를 지정하세요.|Crie uma, deforme ou mova as camadas e atribua uma tecla.|Créez-en une, déformez ou déplacez les calques et attribuez-lui une touche.
+El modelo lo sigue en el modo de prueba (F5).|The model follows it in test mode (F5).|テストモード(F5)でモデルが追従します。|在测试模式(F5)下模型会跟随。|테스트 모드(F5)에서 모델이 따라합니다.|O modelo o segue no modo de teste (F5).|Le modèle le suit en mode test (F5).
+Son los controles que moverá el rastreo facial. Por ahora se prueban con los deslizadores.|These are the controls face tracking will move. For now you test them with the sliders.|フェイストラッキングが動かすコントロールです。今はスライダーで試せます。|这些是面部追踪将驱动的控制项。目前可用滑块测试。|얼굴 트래킹이 움직일 컨트롤입니다. 지금은 슬라이더로 시험합니다.|São os controles que o rastreamento facial moverá. Por ora, teste com os controles deslizantes.|Ce sont les commandes que le suivi du visage déplacera. Pour l'instant on les teste avec les curseurs.
+Volver a crear|Recreate|作り直す|重新创建|다시 만들기|Recriar|Recréer
+Pregunta al rastreador qué cámaras ve|Asks the tracker which cameras it sees|トラッカーに見えているカメラを尋ねます|询问追踪器能看到哪些摄像头|트래커에 어떤 카메라가 보이는지 묻습니다|Pergunta ao rastreador quais câmeras ele vê|Demande au traqueur quelles caméras il voit
+Revisa la carpeta y sus subcarpetas|Checks the folder and its subfolders|フォルダとサブフォルダを調べます|检查文件夹及其子文件夹|폴더와 하위 폴더를 확인합니다|Verifica a pasta e suas subpastas|Examine le dossier et ses sous-dossiers
+Menos resolución rastrea más rápido. Se aplica al iniciar el rastreador.|Lower resolution tracks faster. Applied when the tracker starts.|解像度を下げると追跡が速くなります。トラッカー開始時に適用されます。|分辨率越低追踪越快。启动追踪器时生效。|해상도가 낮을수록 추적이 빠릅니다. 트래커를 시작할 때 적용됩니다.|Menos resolução rastreia mais rápido. Aplica-se ao iniciar o rastreador.|Une résolution plus basse suit plus vite. S'applique au démarrage du traqueur.
+Si va a pocos cuadros por segundo, prueba un modelo más bajo y menos resolución.|If it runs at few frames per second, try a lower model and less resolution.|フレームレートが低い場合は、軽いモデルと低い解像度を試してください。|如果帧率很低,请尝试更低的模型和更低的分辨率。|초당 프레임이 낮으면 더 낮은 모델과 해상도를 시도해 보세요.|Se rodar com poucos quadros por segundo, tente um modelo mais baixo e menos resolução.|Si le nombre d'images par seconde est faible, essayez un modèle plus léger et une résolution plus basse.
+Las flechas del teclado mueven de 1 en 1 (Mayús: de 10 en 10).|Arrow keys move by 1 (Shift: by 10).|矢印キーで1ずつ移動(Shiftで10ずつ)。|方向键每次移动 1(Shift:每次 10)。|화살표 키는 1씩 이동합니다(Shift: 10씩).|As setas do teclado movem de 1 em 1 (Shift: de 10 em 10).|Les flèches du clavier déplacent de 1 en 1 (Maj : de 10 en 10).
+Sin pareja: marca las dos partes del cuerpo para copiar de una a otra.|No pair: mark both body parts to copy from one to the other.|ペアなし:2つの体のパーツを指定してコピーします。|没有配对:标记两个身体部位以相互复制。|짝 없음: 두 신체 부위를 지정해 서로 복사하세요.|Sem par: marque as duas partes do corpo para copiar de uma para a outra.|Pas de paire : marquez les deux parties du corps pour copier de l'une à l'autre.
+En una expresión o en la vista 3/4 usa Seleccionar o Deformar.|In an expression or in the 3/4 view, use Select or Deform.|表情や3/4表示では「選択」か「変形」を使います。|在表情或 3/4 视图中,请使用选择或变形。|표정이나 3/4 보기에서는 선택 또는 변형을 사용하세요.|Em uma expressão ou na vista 3/4, use Selecionar ou Deformar.|Dans une expression ou en vue 3/4, utilisez Sélectionner ou Déformer.
+La parte nueva queda suelta (no unida)|The new part stays loose (not attached)|新しいパーツは独立します(接続なし)|新部分保持独立(不连接)|새 부분은 분리됩니다(연결 안 됨)|A parte nova fica solta (não unida)|La nouvelle partie reste libre (non attachée)
+Cambia el color conservando luces y sombras (para pelo, ropa, ojos...)|Changes color keeping lights and shadows (for hair, clothes, eyes...)|明暗を保ったまま色を変えます(髪・服・目など)|在保留明暗的同时改变颜色(用于头发、衣服、眼睛等)|명암을 유지한 채 색을 바꿉니다(머리, 옷, 눈 등).|Muda a cor mantendo luzes e sombras (para cabelo, roupa, olhos...)|Change la couleur en gardant lumières et ombres (cheveux, vêtements, yeux...)
+Más divisiones deforman mejor pero cuestan más|More divisions deform better but cost more|分割が多いほどきれいに変形しますが重くなります|分割越多变形越好,但开销越大|분할이 많을수록 변형이 좋지만 비용이 더 듭니다|Mais divisões deformam melhor, mas custam mais|Plus de divisions déforment mieux mais coûtent plus cher
+Repartir ese número de anclajes por el borde superior|Spread that number of anchors along the top edge|その数のアンカーを上辺に配置|沿上边缘均匀分布该数量的锚点|그 개수의 앵커를 위쪽 가장자리에 분배|Distribuir esse número de âncoras pela borda superior|Répartir ce nombre d'ancrages sur le bord supérieur
+Anclajes abajo y la punta libre arriba: ahoge, antenas, plumas|Anchors at the bottom and a free tip on top: ahoge, antennae, feathers|下にアンカー、先端は自由:アホ毛、触角、羽根|锚点在下、尖端自由在上:呆毛、触角、羽毛|아래에 앵커, 끝은 위에서 자유: 아호게, 더듬이, 깃털|Âncoras embaixo e ponta livre em cima: ahoge, antenas, penas|Ancrages en bas et pointe libre en haut : ahoge, antennes, plumes
+Cada eslabón cuelga del anterior como un muñeco de trapo. Usa el peso y la inercia de las físicas de la capa, o valores normales si no las tiene.|Each link hangs from the previous one like a rag doll. It uses the layer's physics weight and inertia, or normal values if it has none.|各リンクは前のリンクからぬいぐるみのようにぶら下がります。レイヤーの物理の重さと慣性を使い、なければ標準値を使います。|每个节点像布偶一样悬挂在前一个上。使用图层物理的重量和惯性,没有则用默认值。|각 마디는 인형처럼 앞 마디에 매달립니다. 레이어 물리의 무게와 관성을 쓰며, 없으면 기본값을 씁니다.|Cada elo pende do anterior como um boneco de pano. Usa o peso e a inércia da física da camada, ou valores normais se não tiver.|Chaque maillon pend au précédent comme une poupée de chiffon. Utilise le poids et l'inertie de la physique du calque, ou des valeurs normales sinon.
+Los eslabones caen con física (el primero queda fijo)|Links fall with physics (the first stays fixed)|リンクは物理で落ちます(最初は固定)|节点按物理下落(第一个固定)|마디가 물리로 떨어집니다(첫 번째는 고정)|Os elos caem com física (o primeiro fica fixo)|Les maillons tombent avec la physique (le premier reste fixe)
+Solo mueve lo que está cerca de la cadena|Only moves what is near the chain|チェーンの近くだけ動かします|只移动链附近的部分|체인 근처만 움직입니다|Só move o que está perto da corrente|Ne déplace que ce qui est près de la chaîne
+Lo que queda lejos de los eslabones se mantiene fijo.|Whatever is far from the links stays fixed.|リンクから遠い部分は固定されます。|远离节点的部分保持固定。|마디에서 먼 부분은 고정됩니다.|O que fica longe dos elos permanece fixo.|Ce qui est loin des maillons reste fixe.
+Cadena:|Chain:|チェーン:|链:|체인:|Corrente:|Chaîne :
+La zona que baja se marca en la capa Cara, con su botón de pluma.|The area that moves down is marked on the Face layer, with its pen button.|下がる部分は「顔」レイヤーのペンボタンで指定します。|下移区域在「脸」图层上用其钢笔按钮标记。|내려가는 영역은 얼굴 레이어의 펜 버튼으로 표시합니다.|A zona que desce é marcada na camada Rosto, com seu botão de caneta.|La zone qui descend se marque sur le calque Visage, avec son bouton stylo.
+Sigue la mandíbula (dientes, lengua)|Follows the jaw (teeth, tongue)|あごに追従(歯・舌)|跟随下颌(牙齿、舌头)|턱을 따라감(이, 혀)|Segue a mandíbula (dentes, língua)|Suit la mâchoire (dents, langue)
+Usar como máscara (la añade a la lista de máscaras)|Use as mask (adds it to the mask list)|マスクとして使う(マスク一覧に追加)|用作蒙版(加入蒙版列表)|마스크로 사용(마스크 목록에 추가)|Usar como máscara (adiciona à lista de máscaras)|Utiliser comme masque (l'ajoute à la liste des masques)
+(marca una capa con «Usar como máscara»)|(mark a layer with "Use as mask")|(レイヤーを「マスクとして使う」で指定)|(用「用作蒙版」标记一个图层)|(레이어를 "마스크로 사용"으로 지정)|(marque uma camada com «Usar como máscara»)|(marquez un calque avec « Utiliser comme masque »)
+Haz clic derecho sobre una capa o un grupo (en Capas o en el lienzo) y elige «Preparar para variaciones».|Right-click a layer or group (in Layers or on the canvas) and choose "Prepare for variations".|レイヤーまたはグループを右クリック(レイヤー一覧またはキャンバス上)し、「バリエーション用に準備」を選びます。|右键单击图层或分组(在图层面板或画布上),选择「准备变体」。|레이어나 그룹을 우클릭(레이어 목록 또는 캔버스)하고 "변형 준비"를 선택하세요.|Clique com o botão direito em uma camada ou grupo (em Camadas ou na tela) e escolha «Preparar para variações».|Faites un clic droit sur un calque ou un groupe (dans Calques ou sur le canevas) et choisissez « Préparer pour les variantes ».
+Elige o crea una variación para editarla. Lo que muevas, escales, deformes o ocultes se guarda en ella.|Choose or create a variation to edit it. Whatever you move, scale, deform or hide is saved in it.|編集するバリエーションを選ぶか作成します。移動・拡大縮小・変形・非表示の内容がそこに保存されます。|选择或新建一个变体来编辑。你移动、缩放、变形或隐藏的内容都会保存在其中。|편집할 변형을 선택하거나 만드세요. 이동, 크기 조절, 변형, 숨기기 내용이 그 안에 저장됩니다.|Escolha ou crie uma variação para editá-la. O que você mover, escalar, deformar ou ocultar fica salvo nela.|Choisissez ou créez une variante pour la modifier. Tout ce que vous déplacez, redimensionnez, déformez ou masquez y est enregistré.
+Usa Seleccionar y Deformar en el lienzo, o los valores de abajo. Lo que cambies se guarda en esta variación.|Use Select and Deform on the canvas, or the values below. Whatever you change is saved in this variation.|キャンバスで「選択」「変形」を使うか、下の値を使います。変更はこのバリエーションに保存されます。|在画布上使用选择和变形,或使用下方数值。你的更改会保存在此变体中。|캔버스에서 선택·변형을 쓰거나 아래 값을 쓰세요. 바꾼 내용은 이 변형에 저장됩니다.|Use Selecionar e Deformar na tela, ou os valores abaixo. O que você mudar fica salvo nesta variação.|Utilisez Sélectionner et Déformer sur le canevas, ou les valeurs ci-dessous. Vos changements sont enregistrés dans cette variante.
+Un paso más de algo que cambia por etapas: ojo abierto, entrecerrado, cerrado; boca, etc.|One more step of something that changes in stages: eye open, half-closed, closed; mouth, etc.|段階的に変わるものの一段階:目が開く・半開き・閉じる、口など。|分阶段变化事物的又一阶段:睁眼、半闭、闭眼;嘴巴等。|단계별로 변하는 것의 한 단계: 눈 뜸, 반쯤 감음, 감음; 입 등.|Mais uma etapa de algo que muda por fases: olho aberto, meio fechado, fechado; boca, etc.|Une étape de plus d'un élément qui change par phases : œil ouvert, mi-clos, fermé ; bouche, etc.
+Con el rastreo en marcha se activa sola cuando haces ese gesto (y no hay una expresión que elija otra variación).|With tracking running it activates by itself when you make that gesture (unless an expression picks another variation).|トラッキング中、そのジェスチャーをすると自動で有効になります(別のバリエーションを選ぶ表情がない場合)。|追踪运行时,做出该手势会自动启用(除非有表情选择了其他变体)。|트래킹 중 그 제스처를 하면 자동으로 켜집니다(다른 변형을 고르는 표정이 없을 때).|Com o rastreamento ativo, ativa sozinha quando você faz esse gesto (a menos que uma expressão escolha outra variação).|Avec le suivi actif, elle s'active seule quand vous faites ce geste (sauf si une expression choisit une autre variante).
+Su tecla se elige en la pestaña Expresiones|Its key is chosen in the Expressions tab|キーは表情タブで選びます|按键在表情标签页中选择|키는 표정 탭에서 고릅니다|Sua tecla é escolhida na aba Expressões|Sa touche se choisit dans l'onglet Expressions
+Primero crea variaciones y, en el paso 2, elige «Por fases». Después podrás atarlas a una medida del rastreo.|First create variations and, in step 2, choose "By phases". Then you can bind them to a tracking measurement.|まずバリエーションを作り、手順2で「段階」を選びます。その後トラッキングの値に結び付けられます。|先创建变体,并在步骤 2 选择「分阶段」。然后即可把它们绑定到追踪数值。|먼저 변형을 만들고 2단계에서 "단계별"을 고르세요. 그다음 트래킹 값에 연결할 수 있습니다.|Primeiro crie variações e, no passo 2, escolha «Por fases». Depois poderá ligá-las a uma medida do rastreamento.|Créez d'abord des variantes et, à l'étape 2, choisissez « Par phases ». Vous pourrez ensuite les lier à une mesure du suivi.
+Deja de preparar este elemento y borra sus variaciones|Stop preparing this element and delete its variations|この要素の準備を解除し、バリエーションを削除します|取消准备此元素并删除其变体|이 요소의 준비를 해제하고 변형을 삭제합니다|Deixa de preparar este elemento e apaga suas variações|Arrête de préparer cet élément et supprime ses variantes
+Copia la que estás viendo y la deja lista para editar|Copies the one you are viewing and leaves it ready to edit|表示中のものをコピーして編集可能にします|复制当前查看的变体并使其可编辑|보고 있는 것을 복사해 편집할 수 있게 합니다|Copia a que você está vendo e a deixa pronta para editar|Copie celle que vous regardez et la prépare à l'édition
+Crea una expresión con este nombre que usa esta variación (su tecla se elige en Expresiones).|Creates an expression with this name that uses this variation (its key is chosen in Expressions).|この名前で、このバリエーションを使う表情を作ります(キーは表情タブで選択)。|创建一个同名表情并使用此变体(按键在表情标签页中选择)。|이 이름으로 이 변형을 쓰는 표정을 만듭니다(키는 표정 탭에서 선택).|Cria uma expressão com este nome que usa esta variação (a tecla é escolhida em Expressões).|Crée une expression de ce nom qui utilise cette variante (sa touche se choisit dans Expressions).
+Apunta a este programa, donde esté ahora|Points to this program, wherever it is now|このプログラムを今ある場所で指します|指向此程序当前所在位置|이 프로그램이 지금 있는 위치를 가리킵니다|Aponta para este programa, onde ele estiver agora|Pointe vers ce programme, où qu'il soit maintenant
+Los brazos del modelo (rol Brazo y Mano) copian los tuyos. Necesita pose_landmarker.task junto al ayudante.|The model's arms (Arm and Hand roles) copy yours. Needs pose_landmarker.task next to the helper.|モデルの腕(腕・手の役割)があなたの動きを真似ます。ヘルパーの隣にpose_landmarker.taskが必要です。|模型的手臂(手臂和手角色)会模仿你的动作。需要在辅助程序旁放置 pose_landmarker.task。|모델의 팔(팔·손 역할)이 내 팔을 따라합니다. 도우미 옆에 pose_landmarker.task가 필요합니다.|Os braços do modelo (papéis Braço e Mão) copiam os seus. Precisa de pose_landmarker.task junto ao ajudante.|Les bras du modèle (rôles Bras et Main) copient les vôtres. Nécessite pose_landmarker.task à côté de l'assistant.
+Ojo derecho abierto|Right eye open|右目 開|右眼睁开|오른쪽 눈 뜸|Olho direito aberto|Œil droit ouvert
+Ojo derecho cerrado|Right eye closed|右目 閉|右眼闭合|오른쪽 눈 감음|Olho direito fechado|Œil droit fermé
+Ojo izquierdo abierto|Left eye open|左目 開|左眼睁开|왼쪽 눈 뜸|Olho esquerdo aberto|Œil gauche ouvert
+Ojo izquierdo cerrado|Left eye closed|左目 閉|左眼闭合|왼쪽 눈 감음|Olho esquerdo fechado|Œil gauche fermé
+Boca muy abierta|Mouth wide open|口を大きく開ける|大张嘴|입을 크게 벌림|Boca muito aberta|Bouche grande ouverte
+Boca en O|Mouth in "O"|口を「お」の形|嘴型「O」|입 "O" 모양|Boca em O|Bouche en O
+Boca ancha|Wide mouth|横に広い口|宽嘴|넓은 입|Boca larga|Bouche large
+Sonrisa grande|Big smile|大きな笑顔|大笑|큰 미소|Sorriso grande|Grand sourire
+Girar a un lado|Turn to one side|片側へ向く|转向一侧|한쪽으로 돌리기|Girar para um lado|Tourner d'un côté
+Girar al otro lado|Turn to the other side|反対側へ向く|转向另一侧|반대쪽으로 돌리기|Girar para o outro lado|Tourner de l'autre côté
+Reposo de ese ojo: ábrelo como lo tienes normalmente.|That eye at rest: open it as you normally keep it.|その目の通常状態:普段どおりに開けてください。|该眼的静止状态:像平常一样睁开。|그 눈의 기본 상태: 평소처럼 뜨세요.|Repouso desse olho: abra-o como normalmente o mantém.|Repos de cet œil : ouvrez-le comme d'habitude.
+Cierra ese ojo con suavidad (puedes guiñar). Entre abierto y cerrado se reparten los pasos intermedios.|Close that eye gently (you can wink). The intermediate steps are spread between open and closed.|その目をやさしく閉じます(ウィンク可)。開と閉の間に中間段階が配分されます。|轻轻闭上该眼(可以眨单眼)。中间步骤会分布在睁开与闭合之间。|그 눈을 부드럽게 감으세요(윙크 가능). 뜸과 감음 사이에 중간 단계가 배분됩니다.|Feche esse olho suavemente (pode piscar). Os passos intermediários se distribuem entre aberto e fechado.|Fermez doucement cet œil (vous pouvez cligner). Les étapes intermédiaires se répartissent entre ouvert et fermé.
+Abre la boca todo lo que quieras que llegue el modelo.|Open your mouth as wide as you want the model to reach.|モデルに届かせたい最大まで口を開けてください。|把嘴张到你希望模型达到的最大程度。|모델이 도달하길 원하는 만큼 입을 크게 벌리세요.|Abra a boca o máximo que quiser que o modelo alcance.|Ouvrez la bouche autant que vous voulez que le modèle aille.
+Labios hacia delante, como para decir «o» o «u».|Lips forward, as if saying "o" or "u".|唇を前に出して「お」や「う」を言うように。|嘴唇前伸,像说「o」或「u」。|입술을 앞으로 내밀어 "오"나 "우"를 말하듯이.|Lábios para a frente, como para dizer «o» ou «u».|Lèvres en avant, comme pour dire « o » ou « ou ».
+Boca ancha y poco abierta, como para decir «i».|Wide, barely open mouth, as if saying "ee".|横に広く少しだけ開いた口で「い」と言うように。|嘴巴宽而微张,像说「i」。|넓고 조금만 벌린 입으로 "이"라고 하듯이.|Boca larga e pouco aberta, como para dizer «i».|Bouche large et peu ouverte, comme pour dire « i ».
+La sonrisa más grande que vayas a usar.|The biggest smile you will use.|使う中で一番大きな笑顔。|你会用到的最大笑容。|쓸 수 있는 가장 큰 미소.|O maior sorriso que você vai usar.|Le plus grand sourire que vous utiliserez.
+Sube las cejas todo lo que puedas.|Raise your eyebrows as high as you can.|眉をできるだけ上げてください。|尽可能抬高眉毛。|눈썹을 최대한 올리세요.|Levante as sobrancelhas o máximo que puder.|Levez les sourcils autant que possible.
+Frunce las cejas.|Frown.|眉をひそめてください。|皱起眉头。|눈썹을 찌푸리세요.|Franza as sobrancelhas.|Froncez les sourcils.
+Gira la cabeza hasta donde vayas a girar (sin perder la cara).|Turn your head as far as you will turn it (without losing your face).|顔を見失わない範囲で、回す最大まで頭を回してください。|把头转到你会转到的极限(不要丢失面部)。|얼굴이 인식되는 범위에서 머리를 최대한 돌리세요.|Gire a cabeça até onde você vai girar (sem perder o rosto).|Tournez la tête aussi loin que vous irez (sans perdre le visage).
+Igual, hacia el lado contrario.|Same, toward the opposite side.|同様に、反対側へ。|同样,转向相反一侧。|같은 방식으로 반대쪽으로.|Igual, para o lado contrário.|Pareil, vers le côté opposé.
+Primero calibra con la cara relajada. Luego elige una pose, pulsa «Grabar» y mantenla un par de segundos: el rastreo usará ese punto como el movimiento completo. Cada ojo va por separado: «abierto» es su reposo y «cerrado» su cierre total; los pasos intermedios del ojo se reparten entre ambos (abierto hasta 20 %, cerrado desde 80 %).|First calibrate with a relaxed face. Then pick a pose, press "Record" and hold it for a couple of seconds: tracking will use that point as the full movement. Each eye is separate: "open" is its rest and "closed" its full closure; the eye's intermediate steps are spread between them (open up to 20%, closed from 80%).|まず力を抜いた顔でキャリブレーションします。次にポーズを選び「記録」を押して数秒保持すると、その点が最大の動きとして使われます。目は左右別々で、「開」が通常、「閉」が完全に閉じた状態です。中間段階は両者の間に配分されます(開は20%まで、閉は80%から)。|先用放松的脸进行校准。然后选择一个姿势,点击「录制」并保持几秒:追踪会把该点作为完整动作。每只眼睛分开:「睁开」是静止状态,「闭合」是完全闭合;中间步骤分布在两者之间(睁开至 20%,闭合从 80% 起)。|먼저 편안한 얼굴로 보정하세요. 그다음 자세를 고르고 "녹화"를 눌러 몇 초간 유지하면, 그 지점이 전체 움직임으로 쓰입니다. 눈은 각각 따로이며 "뜸"이 기본, "감음"이 완전히 감은 상태입니다. 중간 단계는 둘 사이에 배분됩니다(뜸 20%까지, 감음 80%부터).|Primeiro calibre com o rosto relaxado. Depois escolha uma pose, pressione «Gravar» e mantenha por alguns segundos: o rastreamento usará esse ponto como o movimento completo. Cada olho é separado: «aberto» é o repouso e «fechado» o fechamento total; os passos intermediários ficam entre os dois (aberto até 20 %, fechado a partir de 80 %).|Calibrez d'abord avec un visage détendu. Choisissez ensuite une pose, appuyez sur « Enregistrer » et gardez-la quelques secondes : le suivi utilisera ce point comme mouvement complet. Chaque œil est séparé : « ouvert » est son repos et « fermé » sa fermeture totale ; les étapes intermédiaires se répartissent entre les deux (ouvert jusqu'à 20 %, fermé à partir de 80 %).
+Graba tus ojos abiertos y cerrados, la boca, las cejas y el giro para que el rastreo llegue a todas tus expresiones|Record your open and closed eyes, mouth, brows and head turn so tracking reaches all your expressions|開いた目・閉じた目、口、眉、向きを記録して、すべての表情に追従させます|录制你的睁眼闭眼、嘴巴、眉毛和转头,让追踪覆盖你所有表情|뜬 눈과 감은 눈, 입, 눈썹, 회전을 녹화해 모든 표정을 추적하게 합니다|Grave seus olhos abertos e fechados, a boca, as sobrancelhas e o giro para que o rastreamento alcance todas as suas expressões|Enregistrez yeux ouverts et fermés, bouche, sourcils et rotation pour que le suivi couvre toutes vos expressions
+Alegría, enojo, tristeza, sorpresa y miedo, a partir de las cejas y la boca en reposo|Joy, anger, sadness, surprise and fear, from the resting brows and mouth|喜び・怒り・悲しみ・驚き・恐れを、待機状態の眉と口から作ります|喜悦、愤怒、悲伤、惊讶和恐惧,基于静止的眉毛和嘴巴|기쁨, 화남, 슬픔, 놀람, 두려움을 기본 눈썹과 입에서 만듭니다|Alegria, raiva, tristeza, surpresa e medo, a partir das sobrancelhas e da boca em repouso|Joie, colère, tristesse, surprise et peur, à partir des sourcils et de la bouche au repos
+no disponible|not available|利用不可|不可用|사용할 수 없음|indisponível|indisponible
+Cada rastreador recuerda su propia ruta; al cambiar de uno a otro no hace falta elegirla de nuevo.|Each tracker remembers its own path; switching between them you don't need to choose it again.|各トラッカーは自分のパスを記憶します。切り替えても選び直す必要はありません。|每个追踪器会记住自己的路径;切换时无需重新选择。|각 트래커는 자신의 경로를 기억합니다. 바꿔도 다시 고를 필요가 없습니다.|Cada rastreador lembra seu próprio caminho; ao trocar de um para outro não precisa escolher de novo.|Chaque traqueur retient son propre chemin ; en changeant de l'un à l'autre, inutile de le rechoisir.
+Se añaden y mueven con la herramienta Físicas, o se reparten solos por el borde de arriba:|They are added and moved with the Physics tool, or spread automatically along the top edge:|物理ツールで追加・移動するか、上辺に自動で配置できます:|用物理工具添加和移动,或沿上边缘自动分布:|물리 도구로 추가·이동하거나 위쪽 가장자리에 자동 분배됩니다:|São adicionadas e movidas com a ferramenta Física, ou distribuídas sozinhas pela borda superior:|Ils s'ajoutent et se déplacent avec l'outil Physique, ou se répartissent seuls sur le bord supérieur :
+Zona segura (elipse celeste), con Seleccionar: cuadrado = mover, círculos = tamaño, blanco = girar.|Safe zone (light-blue ellipse), with Select: square = move, circles = size, white = rotate.|セーフゾーン(水色の楕円)、選択ツールで:四角=移動、丸=サイズ、白=回転。|安全区(浅蓝色椭圆),用选择工具:方块=移动,圆圈=大小,白色=旋转。|안전 영역(하늘색 타원), 선택 도구로: 네모=이동, 원=크기, 흰색=회전.|Zona segura (elipse azul-clara), com Selecionar: quadrado = mover, círculos = tamanho, branco = girar.|Zone sûre (ellipse bleu clair), avec Sélectionner : carré = déplacer, cercles = taille, blanc = pivoter.
+(el rastreador es otro proceso y no se cuenta)|(the tracker is another process and is not counted)|(トラッカーは別プロセスのため含まれません)|(追踪器是另一个进程,不计算在内)|(트래커는 다른 프로세스라 포함되지 않습니다)|(o rastreador é outro processo e não é contado)|(le traqueur est un autre processus et n'est pas compté)
+No se pudo leer la lista (¿rastreador sin instalar?). Se usa el número.|Could not read the list (tracker not installed?). The number is used.|一覧を読めませんでした(トラッカー未インストール?)。番号を使います。|无法读取列表(追踪器未安装?)。将使用编号。|목록을 읽지 못했습니다(트래커 미설치?). 번호를 사용합니다.|Não foi possível ler a lista (rastreador não instalado?). Usa-se o número.|Impossible de lire la liste (traqueur non installé ?). Le numéro est utilisé.
+MediaPipe: no instalado|MediaPipe: not installed|MediaPipe: 未インストール|MediaPipe:未安装|MediaPipe: 설치되지 않음|MediaPipe: não instalado|MediaPipe : non installé
+Buscando actualizaciones de MediaPipe…|Checking for MediaPipe updates…|MediaPipeのアップデートを確認中…|正在检查 MediaPipe 更新…|MediaPipe 업데이트 확인 중…|Procurando atualizações do MediaPipe…|Recherche de mises à jour de MediaPipe…
+Actualizar MediaPipe a|Update MediaPipe to|MediaPipeを更新:|将 MediaPipe 更新到|MediaPipe 업데이트:|Atualizar o MediaPipe para|Mettre à jour MediaPipe vers
+MediaPipe está al día.|MediaPipe is up to date.|MediaPipeは最新です。|MediaPipe 已是最新。|MediaPipe가 최신입니다.|O MediaPipe está atualizado.|MediaPipe est à jour.
+Buscar actualización de MediaPipe|Check for MediaPipe update|MediaPipeのアップデートを確認|检查 MediaPipe 更新|MediaPipe 업데이트 확인|Buscar atualização do MediaPipe|Rechercher une mise à jour de MediaPipe

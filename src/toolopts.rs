@@ -430,7 +430,7 @@ impl App {
             for l in images() {
                 let (r, s) = self.model.effective(l.id);
                 if r == state && (mouth || s == side) {
-                    list.push((format!("{} — {}", state.name(), l.name), l.id, None));
+                    list.push((format!("{} — {}", tr(state.name()), l.name), l.id, None));
                 }
             }
         }

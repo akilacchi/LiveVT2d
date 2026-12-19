@@ -45,11 +45,16 @@ impl App {
         if !self.bones_active() {
             return;
         }
+        let bends = livevt2d::rig::bends(self.model.effective(id).0);
+        let (top, bottom) = verts.iter().fold((f32::MAX, f32::MIN), |a, v| (a.0.min(v.y), a.1.max(v.y)));
         for (bone, &value) in self.model.bones.iter().zip(&self.bone_values).rev() {
             let weight = self.model.bone_weight(bone, id);
             if value != 0.0 && weight > 0.0 {
+                let gradient = bends && bone.kind == BoneKind::Head && bottom - top > 1.0;
                 for v in verts.iter_mut() {
-                    *v = bone.apply(value * weight, *v);
+                    // Arriba pesa todo; abajo, nada.
+                    let w = if gradient { weight * (1.0 - ((v.y - top) / (bottom - top)).clamp(0.0, 1.0)) } else { weight };
+                    *v = bone.apply(value * w, *v);
                 }
             }
         }
@@ -135,7 +140,7 @@ impl App {
         ui.separator();
         for n in 0..self.model.bones.len() {
             ui.horizontal(|ui| {
-                let name = self.model.bones[n].name.clone();
+                let name = tr(&self.model.bones[n].name);
                 if ui.selectable_label(self.selected_bone == Some(n), name).clicked() {
                     self.selected_bone = Some(n);
                 }
@@ -152,9 +157,9 @@ impl App {
         let kind = &mut self.model.bones[n].kind;
         ui.horizontal(|ui| {
             ui.label(tr("Tipo"));
-            egui::ComboBox::from_id_salt("tipo_de_hueso").selected_text(kind.name()).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("tipo_de_hueso").selected_text(tr(kind.name())).show_ui(ui, |ui| {
                 for k in BoneKind::ALL {
-                    ui.selectable_value(kind, k, k.name());
+                    ui.selectable_value(kind, k, tr(k.name()));
                 }
             });
         });

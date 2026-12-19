@@ -15,11 +15,11 @@ impl App {
         let roles: Vec<livevt2d::model::Role> =
             self.model.layers.iter().filter(|l| self.model.depends_on(l.id, root)).map(|l| self.model.effective(l.id).0).collect();
         egui::ComboBox::from_label(tr("Tipo de gesto"))
-            .selected_text(kind.label())
+            .selected_text(tr(kind.label()))
             .width(200.0)
             .show_ui(ui, |ui| {
                 for c in livevt2d::model::VarKind::ALL.into_iter().filter(|c| c.fits(&roles) || *c == current) {
-                    ui.selectable_value(&mut kind, c, c.label());
+                    ui.selectable_value(&mut kind, c, tr(c.label()));
                 }
             });
         self.model.variations[k].kind = kind;
@@ -80,9 +80,9 @@ impl App {
                 }
             }
             if let Some(p) = self.model.params.iter_mut().find(|p| p.root == root) {
-                egui::ComboBox::from_id_salt(("param_canal", root)).selected_text(p.channel.label()).width(240.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(("param_canal", root)).selected_text(tr(p.channel.label())).width(240.0).show_ui(ui, |ui| {
                     for c in livevt2d::tracking::Channel::ALL {
-                        ui.selectable_value(&mut p.channel, c, c.label());
+                        ui.selectable_value(&mut p.channel, c, tr(c.label()));
                     }
                 });
                 ui.checkbox(&mut p.invert, tr("Invertir (0 ↔ 1)"));

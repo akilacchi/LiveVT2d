@@ -749,7 +749,7 @@ impl App {
             for (n, (name, help)) in tracking::CAL_POSES.iter().enumerate() {
                 ui.horizontal(|ui| {
                     let done = self.tracker.extremes.poses[n].is_some();
-                    ui.label(if done { format!("✔ {name}") } else { format!("— {name}") }).on_hover_text(*help);
+                    ui.label(if done { format!("✔ {}", tr(name)) } else { format!("— {}", tr(name)) }).on_hover_text(tr(help));
                     match &self.tracker.recorder {
                         Some(r) if r.pose == n => {
                             ui.add(egui::ProgressBar::new(r.progress()).desired_width(90.0));
@@ -759,7 +759,7 @@ impl App {
                         }
                         _ => {
                             let ready = self.tracker.calibration.neutral.is_some() && self.tracker.recorder.is_none();
-                            if ui.add_enabled(ready, egui::Button::new(tr("Grabar"))).on_hover_text(*help).clicked() {
+                            if ui.add_enabled(ready, egui::Button::new(tr("Grabar"))).on_hover_text(tr(help)).clicked() {
                                 self.tracker.recorder = Some(Recorder::new(n));
                             }
                             if done && ui.button(tr("Borrar")).clicked() {

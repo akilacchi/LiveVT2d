@@ -104,6 +104,10 @@ def line(values, size=None, points=None):
     return text.encode("ascii")
 
 
+# Número de versión del ayudante: súbelo cuando cambie y vuelve a ejecutar el flujo «Ayudante MediaPipe».
+HELPER_VERSION = "1.1.0"
+
+
 def body_line(marks, width, height):
     """Brazos para LiveVT2d: primero el que sale a la izquierda de la imagen (el derecho de la persona)."""
     out = []
@@ -125,6 +129,7 @@ def main():
     parser.add_argument("--width", type=int, default=640, help="ancho que pedir a la cámara")
     parser.add_argument("--height", type=int, default=480, help="alto que pedir a la cámara")
     parser.add_argument("--fps", type=int, default=30, help="cuadros por segundo que pedir a la cámara")
+    parser.add_argument("--version", action="version", version=HELPER_VERSION)
     parser.add_argument("--body", action="store_true", help="envía también los brazos (necesita pose_landmarker.task)")
     parser.add_argument("--pose-model", default=resource("pose_landmarker.task"))
     parser.add_argument("--list-cameras", action="store_true", help="escribe «número: nombre» de cada cámara y termina")

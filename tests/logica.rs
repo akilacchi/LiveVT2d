@@ -1356,3 +1356,16 @@ fn idiomas_traducen_y_conservan_atajos() {
         assert!(!translate(l, "Variaciones").is_empty());
     }
 }
+
+#[test]
+fn traducciones_completas_y_sin_huecos() {
+    let tsv = include_str!("../src/idiomas.tsv");
+    let mut count = 0;
+    for line in tsv.lines().filter(|l| !l.trim().is_empty()) {
+        let cells: Vec<&str> = line.split('|').collect();
+        assert_eq!(cells.len(), 7, "{line}");
+        assert!(cells.iter().all(|c| !c.trim().is_empty()), "{line}");
+        count += 1;
+    }
+    assert!(count > 350);
+}
