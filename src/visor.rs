@@ -53,7 +53,7 @@ impl Drop for Visor {
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("LiveVT2d Visor")
+            .with_title("Visor")
             .with_inner_size([960.0, 640.0])
             .with_min_inner_size([420.0, 320.0])
             .with_transparent(true),
@@ -65,6 +65,13 @@ fn main() -> eframe::Result<()> {
         Box::new(|cc| {
             let mut app = app::App::new(cc);
             app.viewer.is_viewer = true;
+            for arg in std::env::args().skip(1) {
+                if arg == "--desde-editor" {
+                    app.viewer.from_editor = true;
+                } else if !arg.starts_with("--") {
+                    app.viewer.start_model = Some(arg);
+                }
+            }
             Ok(Box::new(Visor { app }))
         }),
     )

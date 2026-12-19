@@ -655,17 +655,25 @@ impl App {
             _ => rfd::FileDialog::new().add_filter("Proyecto LiveVT2d", &["livevt"]).set_file_name("modelo.livevt").save_file(),
         };
         let Some(path) = path else { return };
+        self.write_project(&path, true);
+    }
+
+    /// Escribe el proyecto en `path`. Con `adopt`, ese pasa a ser el archivo de trabajo;
+    /// si no, es una copia aparte (p. ej. temporal) y el modelo sigue como estaba.
+    pub(crate) fn write_project(&mut self, path: &Path, adopt: bool) {
         // Las imágenes quitadas y sin uso no se guardan.
         let keep: Vec<bool> = (0..self.sources.len()).map(|i| !self.sources[i].removed || self.model.uses_image(i) > 0).collect();
         let mut model = self.model.clone();
         model.remap_images(|i| Some(keep.iter().take(i).filter(|&&k| k).count()));
         let refs: Vec<SourceRef> = self.sources.iter().zip(&keep).filter(|(_, &k)| k).map(|(s, _)| s.reference.clone()).collect();
-        match std::fs::write(&path, project::save(&model, &refs)) {
+        match std::fs::write(path, project::save(&model, &refs)) {
             Ok(()) => {
                 self.status = trf!("Guardado en {}", path.display());
-                self.write_thumbnail(&path);
-                self.path = Some(path);
-                self.saved = self.model.clone();
+                self.write_thumbnail(path);
+                if adopt {
+                    self.path = Some(path.to_path_buf());
+                    self.saved = self.model.clone();
+                }
             }
             Err(e) => self.status = trf!("No se pudo guardar: {}", e),
         }
@@ -1271,6 +1279,10 @@ impl App {
                 if ui.button(tr("Rastreo facial…")).clicked() {
                     ui.close_menu();
                     self.show_tracking = true;
+                }
+                if crate::updater::visor_path().is_some() && ui.button(tr("Abrir en visor")).clicked() {
+                    ui.close_menu();
+                    self.open_in_viewer();
                 }
                 ui.menu_button(tr("Usar selección como"), |ui| self.role_menu(ui));
                 if ui.button(tr("Alinear con su pareja")).clicked() {

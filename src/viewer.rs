@@ -39,6 +39,9 @@ pub(crate) struct State {
     last_check: f64,
     autostarted: bool,
     visor_warned: bool,
+    /// Modelo que pidió abrir el editor («Abrir en visor») o la línea de comandos.
+    pub(crate) start_model: Option<String>,
+    pub(crate) from_editor: bool,
 }
 
 fn now() -> u64 {
@@ -183,9 +186,10 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!self.viewer.borderless));
         let level = if self.viewer.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
-        // La primera vez no hay modelos: se pregunta de inmediato cuál abrir.
-        if self.viewer.recent.is_empty() {
-            self.viewer_pick();
+        if let Some(path) = self.viewer.start_model.take() {
+            self.viewer_open(path);
+            // Lo abrió el propio editor: no hace falta avisar de que está abierto.
+            self.viewer.ignore_editor = self.viewer.from_editor;
         }
     }
 
@@ -461,79 +465,111 @@ impl App {
 
     fn gallery(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading(tr("LiveVT2d Visor"));
             if self.viewer.editor_alive {
                 ui.colored_label(Color32::from_rgb(255, 200, 80), tr("El editor está abierto. Edita y guarda tranquilo: el visor no tiene ningún modelo cargado."));
             }
             if !self.viewer.message.is_empty() {
                 ui.colored_label(Color32::from_rgb(240, 110, 110), self.viewer.message.clone());
             }
-            ui.horizontal(|ui| {
-                if ui.button(tr("Abrir otro modelo…")).clicked() {
-                    self.viewer_pick();
+            if let Some(path) = self.viewer.unloaded.clone() {
+                let label = trf!("Volver a abrir «{}»", stem(&path));
+                if ui.add_enabled(!self.viewer.editor_alive, egui::Button::new(label)).clicked() {
+                    self.viewer_open(path);
+                    return;
                 }
-                if let Some(path) = self.viewer.unloaded.clone() {
-                    let label = trf!("Volver a abrir «{}»", stem(&path));
-                    if ui.add_enabled(!self.viewer.editor_alive, egui::Button::new(label)).clicked() {
-                        self.viewer_open(path);
-                    }
-                }
-            });
-            ui.separator();
-            if self.viewer.recent.is_empty() {
-                ui.label(tr("Todavía no hay modelos. Elige el archivo .livevt que guardaste en el editor."));
-                return;
             }
-            ui.label(tr("Modelos recientes (clic derecho para quitar de la lista):"));
             let entries = self.viewer.recent.clone();
-            let mut chosen = None;
-            let mut forgotten = None;
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for entry in &entries {
-                        let exists = Path::new(&entry.path).exists();
-                        let texture = self.thumb_texture(ctx, &entry.path);
-                        let (rect, response) = ui.allocate_exact_size(Vec2::new(176.0, 214.0), Sense::click());
-                        let painter = ui.painter_at(rect);
-                        let fill = if response.hovered() { Color32::from_gray(60) } else { Color32::from_gray(38) };
-                        painter.rect_filled(rect, 6.0, fill);
-                        let frame = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::splat(160.0));
-                        painter.rect_filled(frame, 4.0, Color32::from_gray(24));
-                        match texture {
-                            Some(t) => {
-                                let tint = if exists { Color32::WHITE } else { Color32::from_gray(90) };
-                                painter.image(t.id(), frame, Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)), tint);
-                            }
-                            None => {
-                                painter.text(frame.center(), egui::Align2::CENTER_CENTER, tr("sin miniatura"), egui::FontId::proportional(13.0), Color32::GRAY);
-                            }
-                        }
-                        let name = if exists { stem(&entry.path) } else { trf!("{} (no encontrado)", stem(&entry.path)) };
-                        painter.text(
-                            rect.center_bottom() - Vec2::new(0.0, 22.0),
-                            egui::Align2::CENTER_CENTER,
-                            name,
-                            egui::FontId::proportional(14.0),
-                            Color32::WHITE,
-                        );
-                        let response = response.on_hover_text(entry.path.clone());
-                        if response.clicked() && exists {
-                            chosen = Some(entry.path.clone());
-                        }
-                        response.context_menu(|ui| {
-                            if ui.button(tr("Quitar de la lista")).clicked() {
-                                forgotten = Some(entry.path.clone());
-                                ui.close_menu();
-                            }
+            let (mut chosen, mut forgotten, mut add) = (None, None, false);
+            let card = Vec2::new(150.0, 190.0);
+            let per_row = ((ui.available_width() - 80.0) / (card.x + 40.0)).floor().max(1.0) as usize;
+            let shown = (entries.len() + 1).min(per_row);
+            let box_width = shown as f32 * (card.x + 40.0) + 40.0;
+            let top = ((ui.available_height() - card.y - 140.0) * 0.4).max(10.0);
+            ui.add_space(top);
+            ui.vertical_centered(|ui| {
+                egui::Frame::none()
+                    .stroke(egui::Stroke::new(1.0, Color32::from_gray(20)))
+                    .inner_margin(24.0)
+                    .show(ui, |ui| {
+                        ui.set_width(box_width);
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(8.0);
+                            ui.label(egui::RichText::new(tr("Seleccione un modelo:")).size(26.0).strong());
+                            ui.add_space(24.0);
                         });
-                    }
-                });
+                        egui::ScrollArea::vertical().max_height(ui.available_height().max(card.y + 20.0)).show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing = Vec2::new(40.0, 28.0);
+                                for entry in &entries {
+                                    let exists = Path::new(&entry.path).exists();
+                                    let texture = self.thumb_texture(ctx, &entry.path);
+                                    let (rect, response) = ui.allocate_exact_size(card, Sense::click());
+                                    let painter = ui.painter_at(rect);
+                                    let base = if response.hovered() { Color32::from_gray(255) } else { Color32::from_gray(236) };
+                                    painter.rect_filled(rect, 2.0, base);
+                                    let picture = Rect::from_min_size(rect.min, Vec2::new(card.x, card.x));
+                                    match texture {
+                                        Some(t) => {
+                                            let tint = if exists { Color32::WHITE } else { Color32::from_gray(120) };
+                                            painter.image(t.id(), picture, Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)), tint);
+                                        }
+                                        None => {
+                                            painter.text(picture.center(), egui::Align2::CENTER_CENTER, tr("sin miniatura"), egui::FontId::proportional(13.0), Color32::from_gray(90));
+                                        }
+                                    }
+                                    painter.line_segment([picture.left_bottom(), picture.right_bottom()], egui::Stroke::new(1.0, Color32::from_gray(30)));
+                                    let days = recent::days_ago(now(), entry.opened);
+                                    let when = match days {
+                                        0 => tr("Hoy"),
+                                        1 => tr("Ayer"),
+                                        n => trf!("Hace {} días", n),
+                                    };
+                                    let name = if exists { stem(&entry.path) } else { trf!("{} (no encontrado)", stem(&entry.path)) };
+                                    let font = egui::FontId::proportional(12.0);
+                                    painter.text(picture.left_bottom() + Vec2::new(6.0, 8.0), egui::Align2::LEFT_TOP, trf!("Nombre: {}", name), font.clone(), Color32::BLACK);
+                                    painter.text(picture.left_bottom() + Vec2::new(6.0, 24.0), egui::Align2::LEFT_TOP, trf!("Última vez: {}", when), font, Color32::BLACK);
+                                    let response = response.on_hover_text(entry.path.clone());
+                                    if response.clicked() && exists {
+                                        chosen = Some(entry.path.clone());
+                                    }
+                                    response.context_menu(|ui| {
+                                        if ui.button(tr("Quitar de la lista")).clicked() {
+                                            forgotten = Some(entry.path.clone());
+                                            ui.close_menu();
+                                        }
+                                    });
+                                }
+                                // La tarjeta «+»: siempre está, y es la única la primera vez.
+                                let (rect, response) = ui.allocate_exact_size(card, Sense::click());
+                                let painter = ui.painter_at(rect);
+                                let base = if response.hovered() { Color32::from_gray(255) } else { Color32::from_gray(236) };
+                                painter.rect_filled(rect, 2.0, base);
+                                let picture = Rect::from_min_size(rect.min, Vec2::new(card.x, card.x));
+                                let (c, arm, thick) = (picture.center(), card.x * 0.22, card.x * 0.07);
+                                painter.rect_filled(Rect::from_center_size(c, Vec2::new(arm * 2.0, thick)), 2.0, Color32::BLACK);
+                                painter.rect_filled(Rect::from_center_size(c, Vec2::new(thick, arm * 2.0)), 2.0, Color32::BLACK);
+                                painter.line_segment([picture.left_bottom(), picture.right_bottom()], egui::Stroke::new(1.0, Color32::from_gray(30)));
+                                painter.text(
+                                    Pos2::new(rect.center().x, picture.bottom() + (card.y - card.x) * 0.5),
+                                    egui::Align2::CENTER_CENTER,
+                                    tr("Añadir modelo nuevo"),
+                                    egui::FontId::proportional(13.0),
+                                    Color32::BLACK,
+                                );
+                                if response.clicked() {
+                                    add = true;
+                                }
+                            });
+                        });
+                    });
             });
             if let Some(path) = forgotten {
                 recent::forget(&mut self.viewer.recent, &path);
                 self.save_recent();
             }
-            if let Some(path) = chosen {
+            if add {
+                self.viewer_pick();
+            } else if let Some(path) = chosen {
                 self.viewer_open(path);
             }
         });

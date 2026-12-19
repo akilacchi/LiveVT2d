@@ -44,6 +44,11 @@ pub fn touch(list: &mut Vec<Entry>, path: &str, now: u64) {
     list.truncate(MAX);
 }
 
+/// Cuánto hace que se abrió: (días, hoy/ayer/…). 0 = hoy, 1 = ayer.
+pub fn days_ago(now: u64, opened: u64) -> u64 {
+    now.saturating_sub(opened) / 86_400
+}
+
 pub fn forget(list: &mut Vec<Entry>, path: &str) {
     list.retain(|e| e.path != path);
 }
@@ -95,6 +100,14 @@ mod tests {
         assert_eq!(l.len(), 3);
         forget(&mut l, "b.livevt");
         assert_eq!(parse(&text(&l)), l);
+    }
+
+    #[test]
+    fn dias_desde_la_ultima_vez() {
+        assert_eq!(days_ago(100_000, 99_000), 0);
+        assert_eq!(days_ago(200_000, 100_000), 1);
+        assert_eq!(days_ago(1_000_000, 100_000), 10);
+        assert_eq!(days_ago(5, 10), 0);
     }
 
     #[test]

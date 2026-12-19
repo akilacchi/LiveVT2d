@@ -396,6 +396,11 @@ imagen, o **transparente** (ventana con alfa: en OBS usa «Captura de ventana» 
 «Permitir transparencia»). `H` o doble clic oculta la interfaz; clic derecho la devuelve.
 «Sin bordes» y «Siempre encima» ayudan al capturar.
 
+**Instalar y abrir:** si el visor no está junto al editor, *Ayuda > Instalar visor* lo
+descarga de la última versión publicada. *Ayuda > Crear acceso directo al visor* lo deja en
+el escritorio. *Animación > Abrir en visor* guarda el modelo y lo abre ahí (si aún no
+tiene archivo, lo deja en `Documentos de tu usuario\LiveVT2d\Temporal`).
+
 Si el editor está abierto con el mismo modelo, el visor avisa y ofrece **Descargar el
 modelo** para que edites y guardes sin conflictos; si el archivo cambia, el visor lo
 recarga solo. El editor también avisa si el visor tiene abierto el modelo.

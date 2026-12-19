@@ -567,3 +567,24 @@ sin miniatura|no thumbnail|サムネイルなし|无缩略图|미리보기 없�
 Quitar de la lista|Remove from list|一覧から削除|从列表移除|목록에서 제거|Remover da lista|Retirer de la liste
 Elige una capa con imagen.|Choose a layer with an image.|画像のあるレイヤーを選んでください。|请选择带图像的图层。|이미지가 있는 레이어를 선택하세요.|Escolha uma camada com imagem.|Choisissez un calque avec une image.
 El visor tiene este modelo abierto: descárgalo allí para editar y guardar sin conflictos.|The viewer has this model open: unload it there to edit and save without conflicts.|ビューアでこのモデルが開かれています。競合なく編集・保存するには、ビューア側で解除してください。|查看器正打开着此模型:请在那边卸载,以便无冲突地编辑和保存。|뷰어에서 이 모델이 열려 있습니다. 충돌 없이 편집·저장하려면 뷰어에서 내려놓으세요.|O visor tem este modelo aberto: descarregue-o lá para editar e salvar sem conflitos.|La visionneuse a ce modèle ouvert : déchargez-le là-bas pour éditer et enregistrer sans conflit.
+Seleccione un modelo:|Select a model:|モデルを選択してください:|请选择模型:|모델을 선택하세요:|Selecione um modelo:|Sélectionnez un modèle :
+Añadir modelo nuevo|Add new model|新しいモデルを追加|添加新模型|새 모델 추가|Adicionar novo modelo|Ajouter un nouveau modèle
+Nombre: {}|Name: {}|名前: {}|名称: {}|이름: {}|Nome: {}|Nom : {}
+Última vez: {}|Last opened: {}|最終使用: {}|上次打开: {}|마지막으로 연 날: {}|Última vez: {}|Dernière ouverture : {}
+Hoy|Today|今日|今天|오늘|Hoje|Aujourd'hui
+Ayer|Yesterday|昨日|昨天|어제|Ontem|Hier
+Hace {} días|{} days ago|{} 日前|{} 天前|{}일 전|Há {} dias|Il y a {} jours
+Visor: instalado|Viewer: installed|ビューア: インストール済み|查看器: 已安装|뷰어: 설치됨|Visor: instalado|Visionneuse : installée
+Visor: no instalado|Viewer: not installed|ビューア: 未インストール|查看器: 未安装|뷰어: 설치 안 됨|Visor: não instalado|Visionneuse : non installée
+Instalar visor|Install viewer|ビューアをインストール|安装查看器|뷰어 설치|Instalar visor|Installer la visionneuse
+Instalando el visor… (mira la consola)|Installing the viewer… (see the console)|ビューアをインストール中…(コンソールを参照)|正在安装查看器…(见控制台)|뷰어 설치 중…(콘솔 참조)|Instalando o visor… (veja o console)|Installation de la visionneuse… (voir la console)
+Crear acceso directo al visor|Create viewer shortcut|ビューアのショートカットを作成|创建查看器快捷方式|뷰어 바로가기 만들기|Criar atalho do visor|Créer un raccourci vers la visionneuse
+Abrir en visor|Open in viewer|ビューアで開く|在查看器中打开|뷰어에서 열기|Abrir no visor|Ouvrir dans la visionneuse
+Acceso directo creado en el escritorio.|Shortcut created on the desktop.|デスクトップにショートカットを作成しました。|已在桌面创建快捷方式。|바탕화면에 바로가기를 만들었습니다.|Atalho criado na área de trabalho.|Raccourci créé sur le bureau.
+No se pudo crear el acceso directo.|Could not create the shortcut.|ショートカットを作成できませんでした。|无法创建快捷方式。|바로가기를 만들 수 없습니다.|Não foi possível criar o atalho.|Impossible de créer le raccourci.
+El visor no está instalado (Ayuda > Instalar visor).|The viewer is not installed (Help > Install viewer).|ビューアがインストールされていません(ヘルプ > ビューアをインストール)。|未安装查看器(帮助 > 安装查看器)。|뷰어가 설치되어 있지 않습니다(도움말 > 뷰어 설치).|O visor não está instalado (Ajuda > Instalar visor).|La visionneuse n'est pas installée (Aide > Installer la visionneuse).
+No se encontró la carpeta personal.|Personal folder not found.|ホームフォルダーが見つかりません。|找不到个人文件夹。|개인 폴더를 찾을 수 없습니다.|Pasta pessoal não encontrada.|Dossier personnel introuvable.
+Abierto en el visor: {}|Opened in the viewer: {}|ビューアで開きました: {}|已在查看器中打开: {}|뷰어에서 열었습니다: {}|Aberto no visor: {}|Ouvert dans la visionneuse : {}
+No se pudo abrir el visor: {}|Could not open the viewer: {}|ビューアを開けませんでした: {}|无法打开查看器: {}|뷰어를 열 수 없습니다: {}|Não foi possível abrir o visor: {}|Impossible d'ouvrir la visionneuse : {}
+Visor instalado.|Viewer installed.|ビューアをインストールしました。|查看器已安装。|뷰어가 설치되었습니다.|Visor instalado.|Visionneuse installée.
+No hay ninguna versión publicada.|No release has been published.|公開されたリリースがありません。|没有已发布的版本。|게시된 릴리스가 없습니다.|Nenhuma versão publicada.|Aucune version publiée.

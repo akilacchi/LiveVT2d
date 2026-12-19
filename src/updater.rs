@@ -16,6 +16,25 @@ const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const EXE: &str = "LiveVT2d.exe";
 #[cfg(not(windows))]
 const EXE: &str = "LiveVT2d";
+#[cfg(windows)]
+const VISOR_EXE: &str = "LiveVT2d-Visor.exe";
+#[cfg(not(windows))]
+const VISOR_EXE: &str = "LiveVT2d-Visor";
+
+/// El visor instalado junto al editor (la carpeta por defecto), si existe.
+pub(crate) fn visor_path() -> Option<PathBuf> {
+    let mut exe = std::env::current_exe().ok()?;
+    if exe.extension().is_some_and(|e| e == "old") {
+        exe.set_extension("");
+    }
+    let path = exe.parent()?.join(VISOR_EXE);
+    path.is_file().then_some(path)
+}
+
+/// Carpeta personal del usuario.
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from)
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum State {
@@ -31,11 +50,13 @@ pub(crate) enum State {
 #[derive(Clone)]
 pub(crate) struct Updater {
     state: Arc<Mutex<State>>,
+    /// Instalación del visor: 0 = nada, 1 = en curso, 2 = lista, 3 = falló.
+    visor: Arc<Mutex<u8>>,
 }
 
 impl Updater {
     pub(crate) fn new() -> Updater {
-        Updater { state: Arc::new(Mutex::new(State::Idle)) }
+        Updater { state: Arc::new(Mutex::new(State::Idle)), visor: Arc::new(Mutex::new(0)) }
     }
 
     pub(crate) fn get(&self) -> State {
@@ -63,6 +84,39 @@ impl Updater {
                 me.set(State::Idle);
             }
             Err(e) => me.set(State::Failed(e)),
+        });
+    }
+
+    pub(crate) fn visor_state(&self) -> u8 {
+        self.visor.lock().map(|v| *v).unwrap_or(0)
+    }
+
+    /// Descarga la última versión publicada y deja el visor junto al editor.
+    pub(crate) fn install_visor(&self, console: &Console) {
+        if self.visor_state() == 1 {
+            return;
+        }
+        let set = |v: &Arc<Mutex<u8>>, n: u8| {
+            if let Ok(mut s) = v.lock() {
+                *s = n;
+            }
+        };
+        set(&self.visor, 1);
+        let (flag, log) = (self.visor.clone(), console.clone());
+        std::thread::spawn(move || {
+            let result = fetch_latest(&log)
+                .and_then(|found| found.ok_or_else(|| tr("No hay ninguna versión publicada.")))
+                .and_then(|(_, url)| install_visor_from(&log, &url));
+            match result {
+                Ok(()) => {
+                    log.push(tr("Visor instalado."));
+                    set(&flag, 2);
+                }
+                Err(e) => {
+                    log.push(trf!("ERROR: {}", e));
+                    set(&flag, 3);
+                }
+            }
         });
     }
 
@@ -98,7 +152,8 @@ fn fetch_latest(console: &Console) -> Result<Option<(String, String)>, String> {
     Ok(Some((tag, url)))
 }
 
-fn install(console: &Console, url: &str) -> Result<(), String> {
+/// Baja y descomprime el paquete publicado; devuelve (carpeta de trabajo, archivos).
+fn fetch_package(console: &Console, url: &str) -> Result<(PathBuf, PathBuf), String> {
     let dir = work_dir()?;
     let (zip, files) = (dir.join("paquete.zip"), dir.join("archivos"));
     std::fs::create_dir_all(&files).map_err(|e| e.to_string())?;
@@ -106,6 +161,21 @@ fn install(console: &Console, url: &str) -> Result<(), String> {
     run(console, Command::new("curl").args(["-fsSL", "-o", &zip.to_string_lossy(), url]))?;
     console.push(tr("Descomprimiendo…"));
     run(console, Command::new("tar").args(["-xf", &zip.to_string_lossy(), "-C", &files.to_string_lossy()]))?;
+    Ok((dir, files))
+}
+
+fn install_visor_from(console: &Console, url: &str) -> Result<(), String> {
+    let (dir, files) = fetch_package(console, url)?;
+    let new = find_file(&files, VISOR_EXE).ok_or_else(|| trf!("El paquete no contiene {}.", VISOR_EXE))?;
+    let current = std::env::current_exe().map_err(|e| e.to_string())?;
+    let target = current.parent().ok_or("No se encontró la carpeta del programa.")?.join(VISOR_EXE);
+    std::fs::copy(&new, &target).map_err(|e| trf!("No se pudo copiar el visor a {}: {}", target.display(), e))?;
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+fn install(console: &Console, url: &str) -> Result<(), String> {
+    let (dir, files) = fetch_package(console, url)?;
     let new = find_file(&files, EXE).ok_or_else(|| trf!("El paquete no contiene {}.", EXE))?;
     let current = std::env::current_exe().map_err(|e| e.to_string())?;
     // Un programa en marcha no se puede sobrescribir, pero sí renombrar.
@@ -193,6 +263,8 @@ impl App {
             ui.separator();
             self.mediapipe_help(ui);
             ui.separator();
+            self.visor_help(ui);
+            ui.separator();
             match &state {
                 State::Available { tag, url } => {
                     if ui.button(trf!("Actualizar a {}", tag)).clicked() {
@@ -223,6 +295,73 @@ impl App {
                 }
             }
         });
+    }
+
+    /// Ayuda > Visor: instalar, acceso directo.
+    fn visor_help(&mut self, ui: &mut egui::Ui) {
+        match visor_path() {
+            Some(path) => {
+                ui.label(tr("Visor: instalado"));
+                if ui.button(tr("Crear acceso directo al visor")).clicked() {
+                    ui.close_menu();
+                    self.shortcut_to_visor(&path);
+                }
+            }
+            None if self.updater.visor_state() == 1 => {
+                ui.label(tr("Instalando el visor… (mira la consola)"));
+            }
+            None => {
+                ui.label(tr("Visor: no instalado"));
+                if ui.button(tr("Instalar visor")).clicked() {
+                    ui.close_menu();
+                    self.show_console = true;
+                    self.updater.install_visor(&self.tracker.console);
+                }
+            }
+        }
+    }
+
+    /// Acceso directo en el escritorio (Windows).
+    fn shortcut_to_visor(&mut self, visor: &std::path::Path) {
+        let quote = |p: &std::path::Path| p.to_string_lossy().replace('\'', "''");
+        let folder = visor.parent().map(|p| quote(p)).unwrap_or_default();
+        let script = format!(
+            "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut(\"$d\\LiveVT2d Visor.lnk\"); \
+             $s.TargetPath='{}'; $s.WorkingDirectory='{}'; $s.Save()",
+            quote(visor),
+            folder
+        );
+        self.show_console = true;
+        let ok = run(&self.tracker.console, Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script])).is_ok();
+        self.status = if ok { tr("Acceso directo creado en el escritorio.") } else { tr("No se pudo crear el acceso directo.") };
+    }
+
+    /// Guarda el modelo (o lo deja en una carpeta temporal si aún no tiene archivo) y abre el visor con él.
+    pub(crate) fn open_in_viewer(&mut self) {
+        let Some(visor) = visor_path() else {
+            self.status = tr("El visor no está instalado (Ayuda > Instalar visor).");
+            return;
+        };
+        let path = match self.path.clone() {
+            Some(p) => {
+                self.write_project(&p, true);
+                p
+            }
+            None => {
+                let Some(dir) = home_dir().map(|h| h.join("LiveVT2d").join("Temporal")) else {
+                    self.status = tr("No se encontró la carpeta personal.");
+                    return;
+                };
+                let _ = std::fs::create_dir_all(&dir);
+                let p = dir.join("Modelo temporal.livevt");
+                self.write_project(&p, false);
+                p
+            }
+        };
+        match Command::new(visor).arg(&path).arg("--desde-editor").spawn() {
+            Ok(_) => self.status = trf!("Abierto en el visor: {}", path.display()),
+            Err(e) => self.status = trf!("No se pudo abrir el visor: {}", e),
+        }
     }
 
     /// Ayuda > MediaPipe: versión instalada, buscar y actualizar.
