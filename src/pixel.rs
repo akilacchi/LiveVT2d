@@ -1,4 +1,5 @@
 //! Modo pixel art: sin suavizado, zoom por píxeles enteros y rejilla.
+use livevt2d::i18n::tr;
 use crate::app::{settings_file, App};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use livevt2d::math::{self, v2, V2};
@@ -109,9 +110,9 @@ impl App {
 
     pub(crate) fn pixel_menu(&mut self, ui: &mut egui::Ui) {
         let before = (self.pixel.on, self.pixel.grid, self.pixel.cell);
-        ui.checkbox(&mut self.pixel.on, "Modo pixel art (sin suavizado)");
+        ui.checkbox(&mut self.pixel.on, tr("Modo pixel art (sin suavizado)"));
         if self.pixel.on {
-            ui.checkbox(&mut self.pixel.grid, "Rejilla de píxeles");
+            ui.checkbox(&mut self.pixel.grid, tr("Rejilla de píxeles"));
             ui.add(egui::DragValue::new(&mut self.pixel.cell).prefix("Línea marcada cada (px) "));
             self.pixel.cell = self.pixel.cell.clamp(1.0, 256.0).round();
         }

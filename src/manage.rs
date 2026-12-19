@@ -1,4 +1,5 @@
 //! Gestión de los rastreadores: instalar, actualizar, borrar y buscar en carpetas.
+use livevt2d::i18n::tr;
 use crate::app::App;
 use crate::console::{self, installed_version, Latest, LicenseText, PACKAGES};
 use crate::tracker::Source;
@@ -151,12 +152,12 @@ impl App {
             self.tracker.camera = camera;
             if searching {
                 ui.spinner();
-            } else if ui.button("Buscar cámaras").on_hover_text("Pregunta al rastreador qué cámaras ve").clicked() {
+            } else if ui.button(tr("Buscar cámaras")).on_hover_text(tr("Pregunta al rastreador qué cámaras ve")).clicked() {
                 self.refresh_cameras();
             }
         });
         if self.tracker.cameras.is_empty() && !searching && self.tracker.cameras_tried {
-            ui.label("No se pudo leer la lista (¿rastreador sin instalar?). Se usa el número.");
+            ui.label(tr("No se pudo leer la lista (¿rastreador sin instalar?). Se usa el número."));
         }
     }
 
@@ -274,7 +275,7 @@ impl App {
             None => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label("Leyendo la licencia…");
+                    ui.label(tr("Leyendo la licencia…"));
                 });
             }
             Some(Err(e)) => {
@@ -294,14 +295,14 @@ impl App {
         ui.horizontal(|ui| {
             if accept {
                 ui.add_enabled_ui(ready, |ui| {
-                    if ui.button("Acepto y descargar").clicked() {
+                    if ui.button(tr("Acepto y descargar")).clicked() {
                         choice = Some(true);
                     }
                 });
-                if ui.button("Cancelar").clicked() {
+                if ui.button(tr("Cancelar")).clicked() {
                     choice = Some(false);
                 }
-            } else if ui.button("Cerrar").clicked() {
+            } else if ui.button(tr("Cerrar")).clicked() {
                 choice = Some(false);
             }
         });
@@ -324,50 +325,50 @@ impl App {
                     if let Some(v) = &version {
                         ui.label(format!("Versión instalada: {v}"));
                     } else if managed.is_none() {
-                        ui.label("Es una copia tuya (el programa no la administra).");
+                        ui.label(tr("Es una copia tuya (el programa no la administra)."));
                     }
                 } else {
-                    ui.label("No instalado.");
+                    ui.label(tr("No instalado."));
                 }
                 if let (Some(latest), true) = (&self.tracker.latest[slot], managed.is_some()) {
                     if version.as_deref() != Some(latest.as_str()) {
                         ui.colored_label(Color32::from_rgb(230, 180, 60), format!("Hay una versión nueva: {latest}"));
                     } else {
-                        ui.label("Está al día.");
+                        ui.label(tr("Está al día."));
                     }
                 }
                 ui.horizontal_wrapped(|ui| {
                     if downloading == Some(slot) {
                         ui.spinner();
-                        ui.label("Descargando… (mira la consola)");
+                        ui.label(tr("Descargando… (mira la consola)"));
                     } else {
                         let label = if managed.is_some() { "Actualizar" } else { "Descargar" };
                         if ui.button(label).clicked() {
                             self.request_download(slot);
                         }
                     }
-                    if ui.button("Elegir archivo…").clicked() {
+                    if ui.button(tr("Elegir archivo…")).clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter("Programa", &["exe"]).pick_file() {
                             self.tracker.programs[slot] = p.to_string_lossy().into_owned();
                             self.tracker.cameras_tried = false;
                             self.tracker.save();
                         }
                     }
-                    if present && ui.button("Abrir carpeta").clicked() {
+                    if present && ui.button(tr("Abrir carpeta")).clicked() {
                         open_folder(&path);
                     }
                     if managed.is_some() {
-                        if ui.button("Borrar (desinstalar)").clicked() {
+                        if ui.button(tr("Borrar (desinstalar)")).clicked() {
                             self.remove_tracker(slot);
                         }
-                    } else if !self.tracker.programs[slot].is_empty() && ui.button("Olvidar ruta").clicked() {
+                    } else if !self.tracker.programs[slot].is_empty() && ui.button(tr("Olvidar ruta")).clicked() {
                         self.tracker.programs[slot].clear();
                         self.tracker.save();
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label(format!("Licencia: {}", package.license));
-                    if ui.small_button("Leer").clicked() {
+                    if ui.small_button(tr("Leer")).clicked() {
                         self.open_license(slot, false);
                     }
                     ui.hyperlink_to("Página", package.page);
@@ -378,14 +379,14 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if self.tracker.jobs.check.is_some() {
                 ui.spinner();
-                ui.label("Buscando versiones nuevas…");
-            } else if ui.button("Buscar actualizaciones").clicked() {
+                ui.label(tr("Buscando versiones nuevas…"));
+            } else if ui.button(tr("Buscar actualizaciones")).clicked() {
                 self.tracker.jobs.check = Some(console::start_check(&self.tracker.console));
             }
             if self.tracker.jobs.scan.is_some() {
                 ui.spinner();
-                ui.label("Buscando en la carpeta…");
-            } else if ui.button("Buscar en una carpeta…").on_hover_text("Revisa la carpeta y sus subcarpetas").clicked() {
+                ui.label(tr("Buscando en la carpeta…"));
+            } else if ui.button(tr("Buscar en una carpeta…")).on_hover_text(tr("Revisa la carpeta y sus subcarpetas")).clicked() {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
                     self.start_scan(dir);
                 }
@@ -397,13 +398,13 @@ impl App {
         if let Some(root) = root {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("Carpeta de instalación: {}", root.display()));
-                if ui.small_button("Abrir").clicked() {
+                if ui.small_button(tr("Abrir")).clicked() {
                     let _ = std::fs::create_dir_all(&root);
                     open_folder(&root);
                 }
             });
         }
-        ui.label("Cada rastreador recuerda su propia ruta; al cambiar de uno a otro no hace falta elegirla de nuevo.");
+        ui.label(tr("Cada rastreador recuerda su propia ruta; al cambiar de uno a otro no hace falta elegirla de nuevo."));
     }
 }
 
@@ -413,7 +414,7 @@ impl App {
         const SIZES: [(u32, u32); 5] = [(320, 240), (640, 360), (640, 480), (1280, 720), (1920, 1080)];
         let t = &mut self.tracker;
         ui.horizontal(|ui| {
-            ui.label("Resolución");
+            ui.label(tr("Resolución"));
             egui::ComboBox::from_id_salt("resolucion").selected_text(format!("{}×{}", t.width, t.height)).show_ui(ui, |ui| {
                 for (w, h) in SIZES {
                     if ui.selectable_label((t.width, t.height) == (w, h), format!("{w}×{h}")).clicked() {
@@ -421,14 +422,14 @@ impl App {
                     }
                 }
             });
-            ui.label("Cuadros/s");
+            ui.label(tr("Cuadros/s"));
             egui::ComboBox::from_id_salt("fps_camara").selected_text(t.fps.to_string()).show_ui(ui, |ui| {
                 for f in [15, 24, 30, 60] {
                     ui.selectable_value(&mut t.fps, f, f.to_string());
                 }
             });
         });
-        ui.label("Menos resolución rastrea más rápido. Se aplica al iniciar el rastreador.");
+        ui.label(tr("Menos resolución rastrea más rápido. Se aplica al iniciar el rastreador."));
         if slot == 0 {
             let name = |m: i32| match m {
                 -9 => "De fábrica".to_string(),
@@ -438,14 +439,14 @@ impl App {
                 m => m.to_string(),
             };
             ui.horizontal(|ui| {
-                ui.label("Modelo de OpenSeeFace");
+                ui.label(tr("Modelo de OpenSeeFace"));
                 egui::ComboBox::from_id_salt("modelo_osf").selected_text(name(t.osf_model)).show_ui(ui, |ui| {
                     for m in [-9, -1, 0, 1, 2, 3, 4] {
                         ui.selectable_value(&mut t.osf_model, m, name(m));
                     }
                 });
             });
-            ui.label("Si va a pocos cuadros por segundo, prueba un modelo más bajo y menos resolución.");
+            ui.label(tr("Si va a pocos cuadros por segundo, prueba un modelo más bajo y menos resolución."));
         }
     }
 }

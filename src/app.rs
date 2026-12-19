@@ -1,3 +1,4 @@
+use livevt2d::i18n::tr;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
@@ -359,7 +360,7 @@ pub(crate) fn parts_picker(ui: &mut egui::Ui, current: (Role, Side)) -> Option<(
             });
         });
     }
-    if ui.selectable_label(role == Role::None, "Ninguna").clicked() {
+    if ui.selectable_label(role == Role::None, tr("Ninguna")).clicked() {
         picked = Some((Role::None, Side::Both));
     }
     picked
@@ -413,6 +414,9 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
         cc.egui_ctx.set_zoom_factor(load_scale());
+        let language = load_language();
+        livevt2d::i18n::set_language(language);
+        install_fonts(&cc.egui_ctx, language);
         App {
             model: Model::default(),
             sources: Vec::new(),
@@ -1090,72 +1094,83 @@ impl App {
 
     fn menu(&mut self, ui: &mut egui::Ui) {
         egui::menu::bar(ui, |ui| {
-            ui.menu_button("Archivo", |ui| {
-                if ui.button("Nuevo").clicked() {
+            ui.menu_button(tr("Archivo"), |ui| {
+                if ui.button(tr("Nuevo")).clicked() {
                     ui.close_menu();
                     if self.discard_ok() {
                         self.reset(Model::default(), Vec::new());
                     }
                 }
-                if ui.button("Abrir…  (Ctrl+O)").clicked() { ui.close_menu(); self.open(); }
-                if ui.button("Guardar  (Ctrl+S)").clicked() { ui.close_menu(); self.save(false); }
-                if ui.button("Guardar como…").clicked() { ui.close_menu(); self.save(true); }
+                if ui.button(tr("Abrir…  (Ctrl+O)")).clicked() { ui.close_menu(); self.open(); }
+                if ui.button(tr("Guardar  (Ctrl+S)")).clicked() { ui.close_menu(); self.save(false); }
+                if ui.button(tr("Guardar como…")).clicked() { ui.close_menu(); self.save(true); }
                 ui.separator();
-                if ui.button("Importar…  (Ctrl+I)").clicked() { ui.close_menu(); self.import_dialog(); }
+                if ui.button(tr("Importar…  (Ctrl+I)")).clicked() { ui.close_menu(); self.import_dialog(); }
                 ui.separator();
-                if ui.button("Salir").clicked() {
+                if ui.button(tr("Salir")).clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
-            ui.menu_button("Editar", |ui| {
-                if ui.button("Deshacer  (Ctrl+Z)").clicked() { ui.close_menu(); self.do_undo(); }
-                if ui.button("Rehacer  (Ctrl+Y)").clicked() { ui.close_menu(); self.do_redo(); }
+            ui.menu_button(tr("Editar"), |ui| {
+                if ui.button(tr("Deshacer  (Ctrl+Z)")).clicked() { ui.close_menu(); self.do_undo(); }
+                if ui.button(tr("Rehacer  (Ctrl+Y)")).clicked() { ui.close_menu(); self.do_redo(); }
                 ui.separator();
-                if ui.button("Duplicar  (Ctrl+D)").clicked() { ui.close_menu(); self.duplicate(false); }
-                if ui.button("Duplicar en espejo  (Ctrl+Mayús+D)").clicked() { ui.close_menu(); self.duplicate(true); }
-                if ui.button("Eliminar  (Supr)").clicked() { ui.close_menu(); self.delete(); }
+                if ui.button(tr("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
+                if ui.button(tr("Duplicar en espejo  (Ctrl+Mayús+D)")).clicked() { ui.close_menu(); self.duplicate(true); }
+                if ui.button(tr("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
             });
-            ui.menu_button("Ver", |ui| {
-                if ui.button("Centrar vista").clicked() {
+            ui.menu_button(tr("Ver"), |ui| {
+                if ui.button(tr("Centrar vista")).clicked() {
                     ui.close_menu();
                     self.pan = Vec2::ZERO;
                     self.zoom = 0.5;
                 }
-                ui.checkbox(&mut self.show_guides, "Mostrar puntos y guías");
-                ui.checkbox(&mut self.green, "Fondo verde (croma)");
-                ui.checkbox(&mut self.sway, "Probar movimiento");
-                ui.checkbox(&mut self.show_console, "Consola");
-                ui.checkbox(&mut self.show_perf, "Rendimiento del programa");
-                ui.checkbox(&mut self.positions_only, "Giro a 1/4: reflejar solo posiciones");
+                ui.checkbox(&mut self.show_guides, tr("Mostrar puntos y guías"));
+                ui.checkbox(&mut self.green, tr("Fondo verde (croma)"));
+                ui.checkbox(&mut self.sway, tr("Probar movimiento"));
+                ui.checkbox(&mut self.show_console, tr("Consola"));
+                ui.checkbox(&mut self.show_perf, tr("Rendimiento del programa"));
+                ui.checkbox(&mut self.positions_only, tr("Giro a 1/4: reflejar solo posiciones"));
                 ui.separator();
                 self.pixel_menu(ui);
             });
-            ui.menu_button("Capas", |ui| self.layer_menu(ui));
-            ui.menu_button("Animación", |ui| {
+            ui.menu_button(tr("Capas"), |ui| self.layer_menu(ui));
+            ui.menu_button(tr("Animación"), |ui| {
                 let mut testing = self.testing;
-                if ui.checkbox(&mut testing, "Modo de prueba  (F5)").changed() {
+                if ui.checkbox(&mut testing, tr("Modo de prueba  (F5)")).changed() {
                     ui.close_menu();
                     self.set_testing(testing);
                 }
                 ui.separator();
-                if ui.button("Rastreo facial…").clicked() {
+                if ui.button(tr("Rastreo facial…")).clicked() {
                     ui.close_menu();
                     self.show_tracking = true;
                 }
-                ui.menu_button("Usar selección como", |ui| self.role_menu(ui));
-                if ui.button("Alinear con su pareja").clicked() {
+                ui.menu_button(tr("Usar selección como"), |ui| self.role_menu(ui));
+                if ui.button(tr("Alinear con su pareja")).clicked() {
                     ui.close_menu();
                     self.align_with_partner();
                 }
             });
-            ui.menu_button("Opciones", |ui| {
-                ui.label("Tamaño de la interfaz");
+            ui.menu_button(tr("Opciones"), |ui| {
+                ui.label(tr("Tamaño de la interfaz"));
                 let current = ui.ctx().zoom_factor();
                 for (scale, name) in [(1.0, "100 %"), (1.1, "110 %"), (1.25, "125 %")] {
                     if ui.selectable_label((current - scale).abs() < 0.01, name).clicked() {
                         ui.close_menu();
                         ui.ctx().set_zoom_factor(scale);
                         save_scale(scale);
+                    }
+                }
+                ui.separator();
+                ui.label(tr("Idioma"));
+                let now = livevt2d::i18n::language();
+                for l in livevt2d::i18n::Language::ALL {
+                    if ui.selectable_label(l == now, l.name()).clicked() {
+                        ui.close_menu();
+                        livevt2d::i18n::set_language(l);
+                        install_fonts(ui.ctx(), l);
+                        save_language(l);
                     }
                 }
             });
@@ -1165,25 +1180,25 @@ impl App {
     }
 
     fn layer_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Nueva capa vacía").clicked() {
+        if ui.button(tr("Nueva capa vacía")).clicked() {
             ui.close_menu();
             let id = self.model.add("Capa", false);
             self.select(Some(id));
         }
-        if ui.button("Nuevo grupo").clicked() {
+        if ui.button(tr("Nuevo grupo")).clicked() {
             ui.close_menu();
             let id = self.model.add("Grupo", true);
             self.select(Some(id));
         }
         ui.separator();
-        if ui.button("Mostrar todas las capas").clicked() {
+        if ui.button(tr("Mostrar todas las capas")).clicked() {
             ui.close_menu();
             for l in &mut self.model.layers {
                 l.visible = true;
             }
         }
-        if ui.button("Plegar todos los grupos").clicked() { ui.close_menu(); self.model.fold_all(true); }
-        if ui.button("Desplegar todos los grupos").clicked() { ui.close_menu(); self.model.fold_all(false); }
+        if ui.button(tr("Plegar todos los grupos")).clicked() { ui.close_menu(); self.model.fold_all(true); }
+        if ui.button(tr("Desplegar todos los grupos")).clicked() { ui.close_menu(); self.model.fold_all(false); }
         ui.separator();
         self.selection_menu(ui);
     }
@@ -1197,19 +1212,19 @@ impl App {
     fn selection_menu_with(&mut self, ui: &mut egui::Ui, extras: bool) {
         if extras {
             let any = !self.selection.is_empty();
-            if any && ui.button("Copiar  (Ctrl+C)").clicked() { ui.close_menu(); self.copy_selection(false); }
-            if any && ui.button("Cortar  (Ctrl+X)").clicked() { ui.close_menu(); self.copy_selection(true); }
-            if !self.live_clip().is_empty() && ui.button("Pegar  (Ctrl+V)").clicked() { ui.close_menu(); self.paste_at(None); }
+            if any && ui.button(tr("Copiar  (Ctrl+C)")).clicked() { ui.close_menu(); self.copy_selection(false); }
+            if any && ui.button(tr("Cortar  (Ctrl+X)")).clicked() { ui.close_menu(); self.copy_selection(true); }
+            if !self.live_clip().is_empty() && ui.button(tr("Pegar  (Ctrl+V)")).clicked() { ui.close_menu(); self.paste_at(None); }
             ui.separator();
         }
         if self.selection.is_empty() {
-            ui.label("No hay capas elegidas.");
+            ui.label(tr("No hay capas elegidas."));
             return;
         }
         if extras {
             self.rotate_menu(ui);
         }
-        ui.menu_button("Parte del cuerpo", |ui| self.role_menu(ui));
+        ui.menu_button(tr("Parte del cuerpo"), |ui| self.role_menu(ui));
         {
             let ids = self.selection.clone();
             let all = ids.iter().all(|&i| self.model.get(i).is_some_and(|l| l.is_mask));
@@ -1222,7 +1237,7 @@ impl App {
                 }
                 self.status = if all { "Ya no se usa como máscara.".into() } else { "Añadida a la lista de máscaras.".into() };
             }
-            if ui.button("Dibujar máscara con la pluma").clicked() {
+            if ui.button(tr("Dibujar máscara con la pluma")).clicked() {
                 ui.close_menu();
                 self.cancel_pen();
                 self.pen_mask = true;
@@ -1230,26 +1245,26 @@ impl App {
                 self.status = "Dibuja el contorno de la máscara sobre una capa con imagen; cierra el trazo en el primer punto.".into();
             }
         }
-        if ui.button("Preparar para variaciones").clicked() { ui.close_menu(); self.prepare_selection_for_variations(); }
+        if ui.button(tr("Preparar para variaciones")).clicked() { ui.close_menu(); self.prepare_selection_for_variations(); }
         self.split_menu(ui);
-        if ui.button("Ocultar / mostrar  (H)").clicked() { ui.close_menu(); self.toggle_hidden(); }
-        if ui.button("Renombrar  (F2)").clicked() { ui.close_menu(); self.start_rename(); }
-        if ui.button("Agrupar  (Ctrl+G)").clicked() { ui.close_menu(); self.group_selection(); }
-        if ui.button("Desagrupar  (Ctrl+Mayús+G)").clicked() { ui.close_menu(); self.ungroup_selection(); }
-        if ui.button("Quitar unión").clicked() { ui.close_menu(); self.unlink_selection(); }
+        if ui.button(tr("Ocultar / mostrar  (H)")).clicked() { ui.close_menu(); self.toggle_hidden(); }
+        if ui.button(tr("Renombrar  (F2)")).clicked() { ui.close_menu(); self.start_rename(); }
+        if ui.button(tr("Agrupar  (Ctrl+G)")).clicked() { ui.close_menu(); self.group_selection(); }
+        if ui.button(tr("Desagrupar  (Ctrl+Mayús+G)")).clicked() { ui.close_menu(); self.ungroup_selection(); }
+        if ui.button(tr("Quitar unión")).clicked() { ui.close_menu(); self.unlink_selection(); }
         ui.separator();
-        if ui.button("Traer adelante").clicked() { ui.close_menu(); self.shift_selection(-1); }
-        if ui.button("Enviar atrás").clicked() { ui.close_menu(); self.shift_selection(1); }
-        if ui.button("Duplicar  (Ctrl+D)").clicked() { ui.close_menu(); self.duplicate(false); }
-        if ui.button("Duplicar en espejo").clicked() { ui.close_menu(); self.duplicate(true); }
-        if ui.button("Eliminar  (Supr)").clicked() { ui.close_menu(); self.delete(); }
+        if ui.button(tr("Traer adelante")).clicked() { ui.close_menu(); self.shift_selection(-1); }
+        if ui.button(tr("Enviar atrás")).clicked() { ui.close_menu(); self.shift_selection(1); }
+        if ui.button(tr("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
+        if ui.button(tr("Duplicar en espejo")).clicked() { ui.close_menu(); self.duplicate(true); }
+        if ui.button(tr("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
     }
 
     // ---------- sprites y animación ----------
 
     fn role_menu(&mut self, ui: &mut egui::Ui) {
         if self.selection.is_empty() {
-            ui.label("Elige primero una capa.");
+            ui.label(tr("Elige primero una capa."));
             return;
         }
         for side in Side::ALL {
@@ -1280,7 +1295,7 @@ impl App {
                 }
             });
         }
-        if ui.button("Ninguna").clicked() {
+        if ui.button(tr("Ninguna")).clicked() {
             ui.close_menu();
             self.set_roles(Role::None, Side::Both);
         }
@@ -1540,21 +1555,21 @@ impl App {
 
     fn test_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Micrófono");
+            ui.label(tr("Micrófono"));
             if self.mic.is_some() {
                 // Escala no lineal para que la voz normal se vea en la barra.
                 ui.add(egui::ProgressBar::new(self.level.sqrt().min(1.0)).desired_width(180.0));
                 ui.add(egui::Slider::new(&mut self.threshold, 0.002..=0.3).logarithmic(true).text("Umbral de la boca"));
                 ui.label(if self.face.mouth_open { "ABIERTA" } else { "cerrada" });
             } else {
-                ui.label("no disponible");
+                ui.label(tr("no disponible"));
             }
             self.tracking_status(ui);
             self.shape_buttons(ui);
-            ui.checkbox(&mut self.parallel, "Mirada en paralelo");
-            ui.checkbox(&mut self.positions_only, "A: reflejar solo posiciones");
+            ui.checkbox(&mut self.parallel, tr("Mirada en paralelo"));
+            ui.checkbox(&mut self.positions_only, tr("A: reflejar solo posiciones"));
             ui.add(egui::Slider::new(&mut self.breath_rate, 6.0..=30.0).text("Respiraciones/min"));
-            if ui.button("Salir de la prueba").clicked() {
+            if ui.button(tr("Salir de la prueba")).clicked() {
                 self.set_testing(false);
             }
         });
@@ -1588,7 +1603,7 @@ impl App {
                     }
                     // El ojo va pegado al borde derecho de la fila.
                     let eye_at = Pos2::new(ui.max_rect().right() - 12.0, ui.min_rect().center().y);
-                    if eye_button(ui, id, visible, eye_at).on_hover_text("Ocultar o mostrar (H)").clicked() {
+                    if eye_button(ui, id, visible, eye_at).on_hover_text(tr("Ocultar o mostrar (H)")).clicked() {
                         visible = !visible;
                         if let Some(l) = self.model.get_mut(id) {
                             l.visible = visible;
@@ -1680,20 +1695,20 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.menu_button("  +  ", |ui| {
+            ui.menu_button(tr("  +  "), |ui| {
                 self.layer_menu(ui);
-                if ui.button("Importar archivo…").clicked() {
+                if ui.button(tr("Importar archivo…")).clicked() {
                     ui.close_menu();
                     self.import_dialog();
                 }
             });
             let gear = ui
-                .menu_button("      ", |ui| {
+                .menu_button(tr("      "), |ui| {
                     ui.set_min_width(210.0);
                     self.gear_options(ui);
                 })
                 .response
-                .on_hover_text("Opciones rápidas de cada pestaña");
+                .on_hover_text(tr("Opciones rápidas de cada pestaña"));
             let c = gear.rect.center();
             let corners = [(6.0, 0.0), (3.0, 5.2), (-3.0, 5.2), (-6.0, 0.0), (-3.0, -5.2), (3.0, -5.2)];
             ui.painter().add(Shape::convex_polygon(
@@ -1702,7 +1717,7 @@ impl App {
                 Stroke::NONE,
             ));
             ui.painter().circle_filled(c, 2.0, Color32::BLACK);
-            if ui.button("Duplicar").on_hover_text("Ctrl+D").clicked() {
+            if ui.button(tr("Duplicar")).on_hover_text(tr("Ctrl+D")).clicked() {
                 self.duplicate(false);
             }
         });
@@ -1711,34 +1726,34 @@ impl App {
 
     /// Algunas opciones útiles de cada pestaña, a mano desde la tuerca.
     fn gear_options(&mut self, ui: &mut egui::Ui) {
-        ui.strong("Capas");
-        if ui.button("Plegar todos los grupos").clicked() {
+        ui.strong(tr("Capas"));
+        if ui.button(tr("Plegar todos los grupos")).clicked() {
             self.model.fold_all(true);
         }
-        if ui.button("Desplegar todos los grupos").clicked() {
+        if ui.button(tr("Desplegar todos los grupos")).clicked() {
             self.model.fold_all(false);
         }
-        if ui.button("Mostrar / ocultar selección").clicked() {
+        if ui.button(tr("Mostrar / ocultar selección")).clicked() {
             self.toggle_hidden();
         }
         ui.separator();
-        ui.strong("Propiedades");
-        if ui.button("Ir a las propiedades de la capa").clicked() {
+        ui.strong(tr("Propiedades"));
+        if ui.button(tr("Ir a las propiedades de la capa")).clicked() {
             self.tab = Tab::Props;
         }
-        ui.menu_button("Rotar selección", |ui| self.rotate_menu(ui));
+        ui.menu_button(tr("Rotar selección"), |ui| self.rotate_menu(ui));
         ui.separator();
-        ui.strong("Expresiones");
-        if ui.button("Abrir la pestaña de expresiones").clicked() {
+        ui.strong(tr("Expresiones"));
+        if ui.button(tr("Abrir la pestaña de expresiones")).clicked() {
             self.tab = Tab::Expressions;
         }
         ui.separator();
-        ui.strong("Huesos");
-        if ui.button("Abrir la pestaña de huesos").clicked() {
+        ui.strong(tr("Huesos"));
+        if ui.button(tr("Abrir la pestaña de huesos")).clicked() {
             self.tab = Tab::Bones;
         }
         ui.separator();
-        ui.checkbox(&mut self.testing, "Modo prueba de animación");
+        ui.checkbox(&mut self.testing, tr("Modo prueba de animación"));
     }
 
     fn rename_field(&mut self, ui: &mut egui::Ui) {
@@ -1832,9 +1847,9 @@ impl App {
 
     fn props_tab(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label("Vista del modelo:");
-            ui.selectable_value(&mut self.view, 0, "Frente");
-            ui.selectable_value(&mut self.view, 1, "3/4");
+            ui.label(tr("Vista del modelo:"));
+            ui.selectable_value(&mut self.view, 0, tr("Frente"));
+            ui.selectable_value(&mut self.view, 1, tr("3/4"));
         });
         ui.separator();
         if self.selection.len() > 1 {
@@ -1844,14 +1859,14 @@ impl App {
             let current = marks.first().copied().filter(|&m| marks.iter().all(|&o| o == m));
             let current = current.unwrap_or((Role::None, Side::Both));
             ui.separator();
-            ui.label("Parte del cuerpo de todas:");
+            ui.label(tr("Parte del cuerpo de todas:"));
             if let Some((role, side)) = parts_picker(ui, current) {
                 self.set_roles(role, side);
             }
             return;
         }
         let Some(id) = self.selected() else {
-            ui.label("Selecciona una capa.");
+            ui.label(tr("Selecciona una capa."));
             return;
         };
         let Some(current) = self.model.get(id) else { return };
@@ -1882,10 +1897,10 @@ impl App {
         // Margen holgado: si el contenido fuese más ancho que el panel, este crecería en cada cuadro.
         let field = (ui.available_width() - 170.0).clamp(120.0, 420.0);
         egui::Grid::new("datos_de_la_capa").num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
-            ui.label("Nombre");
+            ui.label(tr("Nombre"));
             ui.add(egui::TextEdit::singleline(&mut l.name).desired_width(field));
             ui.end_row();
-            ui.label("Grupo");
+            ui.label(tr("Grupo"));
             egui::ComboBox::from_id_salt("grupo_de_la_capa").selected_text(path_label(&nodes, group)).width(field).show_ui(ui, |ui| {
                 if ui.selectable_label(group.is_none(), "Ninguna").clicked() {
                     group = None;
@@ -1895,7 +1910,7 @@ impl App {
                 pick_node(ui, &nodes, None, &mut group, false);
             });
             ui.end_row();
-            ui.label("Unida a");
+            ui.label(tr("Unida a"));
             egui::ComboBox::from_id_salt("unida_a").selected_text(label_of(parent)).width(field).show_ui(ui, |ui| {
                 if ui.selectable_label(parent.is_none(), "Ninguna").clicked() {
                     parent = None;
@@ -1910,7 +1925,7 @@ impl App {
                     ui.label(*title);
                     let text = l.images[v].and_then(|i| names.get(i).cloned()).unwrap_or_else(|| "Ninguna".into());
                     egui::ComboBox::from_id_salt(("imagen_de_la_capa", v)).selected_text(text).width(field).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut l.images[v], None, "Ninguna");
+                        ui.selectable_value(&mut l.images[v], None, tr("Ninguna"));
                         for (i, n) in names.iter().enumerate() {
                             ui.selectable_value(&mut l.images[v], Some(i), n.as_str());
                         }
@@ -1921,7 +1936,7 @@ impl App {
         });
         ui.separator();
         let (mut role, mut side) = (l.role, l.side);
-        ui.label("Parte del cuerpo:");
+        ui.label(tr("Parte del cuerpo:"));
         if let Some(picked) = parts_picker(ui, (role, side)) {
             (role, side) = picked;
         }
@@ -1931,28 +1946,28 @@ impl App {
                 l.range = amount;
             }
         }
-        if role.family().is_some() && ui.button("Alinear con su pareja").clicked() {
+        if role.family().is_some() && ui.button(tr("Alinear con su pareja")).clicked() {
             self.align_with_partner();
             return;
         }
         self.extra_props(ui, id, &mut l, role);
         ui.separator();
         if self.editing_expression().is_some() {
-            ui.label("Aquí cambias la capa base, no la expresión.");
+            ui.label(tr("Aquí cambias la capa base, no la expresión."));
         }
         ui.horizontal(|ui| {
-            if ui.button("Duplicar").clicked() {
+            if ui.button(tr("Duplicar")).clicked() {
                 self.duplicate(false);
             }
-            if ui.button("Duplicar en espejo").clicked() {
+            if ui.button(tr("Duplicar en espejo")).clicked() {
                 self.duplicate(true);
             }
         });
         let (mut flip_x, mut flip_y) = (l.flip_x, l.flip_y);
         ui.horizontal(|ui| {
-            ui.label("Reflejar:");
-            ui.checkbox(&mut flip_x, "Horizontal");
-            ui.checkbox(&mut flip_y, "Vertical");
+            ui.label(tr("Reflejar:"));
+            ui.checkbox(&mut flip_x, tr("Horizontal"));
+            ui.checkbox(&mut flip_y, tr("Vertical"));
         });
         if (flip_x, flip_y) != (l.flip_x, l.flip_y) {
             if l.is_group {
@@ -1963,29 +1978,29 @@ impl App {
             }
             l.set_flip(flip_x, flip_y);
         }
-        if !l.warp.is_empty() && ui.button("Quitar deformación").clicked() {
+        if !l.warp.is_empty() && ui.button(tr("Quitar deformación")).clicked() {
             l.warp.clear();
         }
         ui.add(egui::Slider::new(&mut l.opacity, 0.0..=1.0).text("Opacidad"));
         if !l.is_group {
-            ui.collapsing("Color y malla", |ui| {
+            ui.collapsing(tr("Color y malla"), |ui| {
                 ui.horizontal(|ui| {
-                    ui.label("Tinte (multiplica)");
+                    ui.label(tr("Tinte (multiplica)"));
                     ui.color_edit_button_srgb(&mut l.tint);
-                    if l.tint != [255, 255, 255] && ui.small_button("Quitar").clicked() {
+                    if l.tint != [255, 255, 255] && ui.small_button(tr("Quitar")).clicked() {
                         l.tint = [255, 255, 255];
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Colorear");
+                    ui.label(tr("Colorear"));
                     ui.color_edit_button_srgb(&mut l.color);
                 });
                 ui.add(egui::Slider::new(&mut l.colorize, 0.0..=1.0).text("Cantidad"))
-                    .on_hover_text("Cambia el color conservando luces y sombras (para pelo, ropa, ojos...)");
+                    .on_hover_text(tr("Cambia el color conservando luces y sombras (para pelo, ropa, ojos...)"));
                 ui.separator();
                 let auto = sim::grid_for([0, 0], bounds.map_or(v2(480.0, 480.0), |r| r.1));
                 let mut manual = l.grid != [0, 0];
-                if ui.checkbox(&mut manual, "Malla manual").on_hover_text("Más divisiones deforman mejor pero cuestan más").changed() {
+                if ui.checkbox(&mut manual, tr("Malla manual")).on_hover_text(tr("Más divisiones deforman mejor pero cuestan más")).changed() {
                     l.grid = if manual { [auto.0 as u8, auto.1 as u8] } else { [0, 0] };
                 }
                 if manual {
@@ -2006,12 +2021,12 @@ impl App {
             l.rot = degrees.to_radians();
         }
         if !l.clip.is_empty() {
-            ui.checkbox(&mut l.cut, "Recortar del original");
+            ui.checkbox(&mut l.cut, tr("Recortar del original"));
         }
         if !l.is_group {
             ui.separator();
             let mut on = l.physics.is_some();
-            if ui.checkbox(&mut on, "Físicas").changed() {
+            if ui.checkbox(&mut on, tr("Físicas")).changed() {
                 l.physics = match bounds {
                     Some((min, size)) if on => Some(Physics::hanging(l.pivot, min, min + size)),
                     _ => None,
@@ -2021,11 +2036,11 @@ impl App {
                 // Sin gravedad, la pieza conserva su forma y solo reacciona.
                 let mut falls = p.gravity > 0.0;
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(falls, "Gravedad (cae y cuelga)").clicked() && !falls {
+                    if ui.selectable_label(falls, tr("Gravedad (cae y cuelga)")).clicked() && !falls {
                         (p.stiffness, p.damping, p.gravity) = (0.0, 0.1, 2500.0);
                         falls = true;
                     }
-                    if ui.selectable_label(!falls, "Movimiento y viento").clicked() && falls {
+                    if ui.selectable_label(!falls, tr("Movimiento y viento")).clicked() && falls {
                         (p.stiffness, p.damping, p.gravity) = (0.18, 0.4, 0.0);
                         falls = false;
                     }
@@ -2041,19 +2056,19 @@ impl App {
                 ui.add(egui::Slider::new(&mut p.inertia, 0.0..=1.0).text("Inercia"));
                 ui.add(egui::Slider::new(&mut p.speed, 0.2..=3.0).text("Velocidad"));
                 ui.label(format!("Puntos de los que cuelga: {}", p.points.len()));
-                ui.label("Se añaden y mueven con la herramienta Físicas, o se reparten solos por el borde de arriba:");
+                ui.label(tr("Se añaden y mueven con la herramienta Físicas, o se reparten solos por el borde de arriba:"));
                 if let Some((min, size)) = bounds {
                     ui.horizontal(|ui| {
                         for n in [1, 2, 3, 5, 7] {
-                            if ui.button(n.to_string()).on_hover_text("Repartir ese número de anclajes por el borde superior").clicked() {
+                            if ui.button(n.to_string()).on_hover_text(tr("Repartir ese número de anclajes por el borde superior")).clicked() {
                                 p.spread(n, min, min + size, false);
                             }
                         }
                     });
                     ui.horizontal(|ui| {
-                        ui.label("Desde la base (crece hacia arriba):");
+                        ui.label(tr("Desde la base (crece hacia arriba):"));
                         for n in [1, 2, 3] {
-                            if ui.button(n.to_string()).on_hover_text("Anclajes abajo y la punta libre arriba: ahoge, antenas, plumas").clicked() {
+                            if ui.button(n.to_string()).on_hover_text(tr("Anclajes abajo y la punta libre arriba: ahoge, antenas, plumas")).clicked() {
                                 p.spread(n, min, min + size, true);
                             }
                         }
@@ -2063,26 +2078,26 @@ impl App {
             if !l.rest.is_empty() {
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ui.label("Cadena:");
-                    if ui.button("Restablecer pose").clicked() {
+                    ui.label(tr("Cadena:"));
+                    if ui.button(tr("Restablecer pose")).clicked() {
                         l.pose = l.rest.clone();
                     }
-                    if ui.button("Quitar").clicked() {
+                    if ui.button(tr("Quitar")).clicked() {
                         l.rest.clear();
                         l.pose.clear();
                         l.chain_phys = false;
                         l.chain_reach = 0.0;
                     }
                 });
-                ui.checkbox(&mut l.chain_phys, "Los eslabones caen con física (el primero queda fijo)")
-                    .on_hover_text("Cada eslabón cuelga del anterior como un muñeco de trapo. Usa el peso y la inercia de las físicas de la capa, o valores normales si no las tiene.");
+                ui.checkbox(&mut l.chain_phys, tr("Los eslabones caen con física (el primero queda fijo)"))
+                    .on_hover_text(tr("Cada eslabón cuelga del anterior como un muñeco de trapo. Usa el peso y la inercia de las físicas de la capa, o valores normales si no las tiene."));
                 let mut limited = l.chain_reach > 0.0;
-                if ui.checkbox(&mut limited, "Solo mueve lo que está cerca de la cadena").changed() {
+                if ui.checkbox(&mut limited, tr("Solo mueve lo que está cerca de la cadena")).changed() {
                     l.chain_reach = if limited { 80.0 } else { 0.0 };
                 }
                 if limited {
                     ui.add(egui::Slider::new(&mut l.chain_reach, 5.0..=600.0).text("Alcance (px)"));
-                    ui.label("Lo que queda lejos de los eslabones se mantiene fijo.");
+                    ui.label(tr("Lo que queda lejos de los eslabones se mantiene fijo."));
                 }
             }
         }
@@ -2102,10 +2117,10 @@ impl App {
 
     fn files_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if fold_button(ui, !self.files_open).on_hover_text("Plegar o desplegar").clicked() {
+            if fold_button(ui, !self.files_open).on_hover_text(tr("Plegar o desplegar")).clicked() {
                 self.files_open = !self.files_open;
             }
-            ui.strong("Archivos");
+            ui.strong(tr("Archivos"));
         });
         if !self.files_open {
             return;
@@ -2116,7 +2131,7 @@ impl App {
                 .filter(|&i| !self.sources[i].removed || self.model.uses_image(i) > 0)
                 .collect();
             if listed.is_empty() {
-                ui.label("Arrastra aquí tus PNG, JPG o PSD.");
+                ui.label(tr("Arrastra aquí tus PNG, JPG o PSD."));
             }
             for i in listed {
                 let s = &self.sources[i];
@@ -2124,7 +2139,7 @@ impl App {
                 let text = format!("{}{missing}", s.name);
                 let tip = format!("{}\nDoble clic: añadir como capa", s.reference.path);
                 ui.horizontal(|ui| {
-                    if ui.button("x").on_hover_text("Quitar de la lista").clicked() {
+                    if ui.button(tr("x")).on_hover_text(tr("Quitar de la lista")).clicked() {
                         remove = Some(i);
                     }
                     let item = ui.button(text).on_hover_text(tip);
@@ -2132,11 +2147,11 @@ impl App {
                         add = Some(i);
                     }
                     item.context_menu(|ui| {
-                        if ui.button("Añadir como capa").clicked() {
+                        if ui.button(tr("Añadir como capa")).clicked() {
                             ui.close_menu();
                             add = Some(i);
                         }
-                        if ui.button("Quitar de la lista").clicked() {
+                        if ui.button(tr("Quitar de la lista")).clicked() {
                             ui.close_menu();
                             remove = Some(i);
                         }
@@ -3392,7 +3407,7 @@ impl App {
     }
 
     pub(crate) fn rotate_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("Girar", |ui| {
+        ui.menu_button(tr("Girar"), |ui| {
             for (label, quarters) in [("90° a la derecha", 1), ("180°", 2), ("270° (90° a la izquierda)", 3)] {
                 if ui.button(label).clicked() {
                     ui.close_menu();
@@ -3543,6 +3558,50 @@ fn load_scale() -> f32 {
         .and_then(|t| t.trim().parse::<f32>().ok())
         .filter(|s| (1.0..=1.25).contains(s))
         .unwrap_or(1.0)
+}
+
+fn load_language() -> livevt2d::i18n::Language {
+    settings_file("idioma.txt")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| livevt2d::i18n::Language::from_code(&t))
+        .unwrap_or_default()
+}
+
+fn save_language(l: livevt2d::i18n::Language) {
+    if let Some(path) = settings_file("idioma.txt") {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, l.code());
+    }
+}
+
+/// Fuentes del sistema para japonés, chino y coreano (las de egui no traen esos caracteres).
+fn install_fonts(ctx: &egui::Context, lang: livevt2d::i18n::Language) {
+    use livevt2d::i18n::Language;
+    let mut fonts = egui::FontDefinitions::default();
+    let windows = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows")).join("Fonts");
+    let candidates: &[&str] = match lang {
+        Language::Ja => &["YuGothM.ttc", "meiryo.ttc", "msgothic.ttc", "msyh.ttc"],
+        Language::Zh => &["msyh.ttc", "simsun.ttc", "msjh.ttc"],
+        Language::Ko => &["malgun.ttf", "gulim.ttc"],
+        _ => &[],
+    };
+    let extra = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
+    ];
+    let found = candidates.iter().map(|n| windows.join(n)).chain(extra.iter().map(PathBuf::from)).find_map(|p| std::fs::read(p).ok());
+    if let (true, Some(bytes)) = (lang.is_cjk(), found) {
+        fonts.font_data.insert("cjk".into(), egui::FontData::from_owned(bytes).into());
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            if let Some(list) = fonts.families.get_mut(&family) {
+                list.push("cjk".into());
+            }
+        }
+    }
+    ctx.set_fonts(fonts);
 }
 
 fn save_scale(scale: f32) {
@@ -3720,7 +3779,7 @@ impl eframe::App for App {
                     ui.label(format!("Un cuadro cada {:.1} ms (~{:.0} fps)", self.frame_ms, 1000.0 / self.frame_ms.max(1.0)));
                     ui.separator();
                     ui.label(format!("{layers} capas  ·  texturas ≈ {texture_mb:.0} MB"));
-                    ui.weak("(el rastreador es otro proceso y no se cuenta)");
+                    ui.weak(tr("(el rastreador es otro proceso y no se cuenta)"));
                 });
             });
             ctx.request_repaint_after(std::time::Duration::from_millis(1000));
@@ -3733,11 +3792,11 @@ impl eframe::App for App {
                     .show_inside(ui, |ui| self.files_panel(ui));
             }
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Layers, "Capas");
-                ui.selectable_value(&mut self.tab, Tab::Props, "Propiedades");
-                ui.selectable_value(&mut self.tab, Tab::Variations, "Variaciones");
-                ui.selectable_value(&mut self.tab, Tab::Expressions, "Expresiones");
-                ui.selectable_value(&mut self.tab, Tab::Bones, "Huesos");
+                ui.selectable_value(&mut self.tab, Tab::Layers, tr("Capas"));
+                ui.selectable_value(&mut self.tab, Tab::Props, tr("Propiedades"));
+                ui.selectable_value(&mut self.tab, Tab::Variations, tr("Variaciones"));
+                ui.selectable_value(&mut self.tab, Tab::Expressions, tr("Expresiones"));
+                ui.selectable_value(&mut self.tab, Tab::Bones, tr("Huesos"));
             });
             ui.separator();
             self.state_menu(ui);

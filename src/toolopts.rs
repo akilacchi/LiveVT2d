@@ -1,4 +1,5 @@
 //! Menú de la herramienta elegida y selección de varios puntos al deformar.
+use livevt2d::i18n::tr;
 use crate::app::{App, Drag, Tool};
 use eframe::egui::{self, Pos2};
 use livevt2d::math::{v2, V2};
@@ -204,16 +205,16 @@ impl App {
             // Mover vale para capas, grupos y varias a la vez.
             if self.tool == Tool::Select && self.selected().is_some() {
                 self.rotate_menu(ui);
-                if ui.button("Llevar al centro de la pantalla  (Mayús+M)").clicked() {
+                if ui.button(tr("Llevar al centro de la pantalla  (Mayús+M)")).clicked() {
                     ui.close_menu();
                     self.center_selection();
                 }
-                ui.checkbox(&mut self.move_anywhere, "Arrastrar desde cualquier parte  (mantener M)");
-                ui.label("Las flechas del teclado mueven de 1 en 1 (Mayús: de 10 en 10).");
+                ui.checkbox(&mut self.move_anywhere, tr("Arrastrar desde cualquier parte  (mantener M)"));
+                ui.label(tr("Las flechas del teclado mueven de 1 en 1 (Mayús: de 10 en 10)."));
                 ui.separator();
             }
             let Some(id) = self.selected().filter(|&id| self.model.get(id).is_some_and(|l| !l.is_group)) else {
-                ui.label("Selecciona una capa con imagen.");
+                ui.label(tr("Selecciona una capa con imagen."));
                 return;
             };
             let name = |app: &App, id: u32| app.model.get(id).map(|l| l.name.clone()).unwrap_or_default();
@@ -225,11 +226,11 @@ impl App {
                 (other, format!("«{}»{}", name(self, other), group.unwrap_or_default()))
             });
             if from.is_none() && self.tool != Tool::Pen {
-                ui.label("Sin pareja: marca las dos partes del cuerpo para copiar de una a otra.");
+                ui.label(tr("Sin pareja: marca las dos partes del cuerpo para copiar de una a otra."));
             }
             ui.separator();
             if self.editing_target().is_some() && !matches!(self.tool, Tool::Select | Tool::Deform) {
-                ui.label("En una expresión o en la vista 3/4 usa Seleccionar o Deformar.");
+                ui.label(tr("En una expresión o en la vista 3/4 usa Seleccionar o Deformar."));
                 return;
             }
             match self.tool {
@@ -238,7 +239,7 @@ impl App {
                 }
                 Tool::Select => self.select_menu(ui, id, from),
                 Tool::Anchor => {
-                    if ui.button("Centrar el anclaje").clicked() {
+                    if ui.button(tr("Centrar el anclaje")).clicked() {
                         ui.close_menu();
                         if let Some((min, size)) = self.base_rect(id) {
                             if let Some(l) = self.model.get_mut(id) {
@@ -257,13 +258,13 @@ impl App {
                     }
                 }
                 Tool::Chain => {
-                    if ui.button("Volver a la pose de reposo").clicked() {
+                    if ui.button(tr("Volver a la pose de reposo")).clicked() {
                         ui.close_menu();
                         if let Some(l) = self.model.get_mut(id) {
                             l.pose = l.rest.clone();
                         }
                     }
-                    if ui.button("Quitar la cadena").clicked() {
+                    if ui.button(tr("Quitar la cadena")).clicked() {
                         ui.close_menu();
                         if let Some(l) = self.model.get_mut(id) {
                             l.rest.clear();
@@ -283,7 +284,7 @@ impl App {
                     }
                 }
                 Tool::Physics => {
-                    if ui.button("Quitar las físicas").clicked() {
+                    if ui.button(tr("Quitar las físicas")).clicked() {
                         ui.close_menu();
                         if let Some(l) = self.model.get_mut(id) {
                             l.physics = None;
@@ -311,13 +312,13 @@ impl App {
                     }
                 }
                 Tool::Pen => {
-                    ui.checkbox(&mut self.picked.loose, "La parte nueva queda suelta (no unida)");
+                    ui.checkbox(&mut self.picked.loose, tr("La parte nueva queda suelta (no unida)"));
                     self.split_menu(ui);
-                    if ui.button("Cerrar el contorno  (Intro)").clicked() {
+                    if ui.button(tr("Cerrar el contorno  (Intro)")).clicked() {
                         ui.close_menu();
                         self.close_pen();
                     }
-                    if ui.button("Descartar el dibujo  (Esc)").clicked() {
+                    if ui.button(tr("Descartar el dibujo  (Esc)")).clicked() {
                         ui.close_menu();
                         self.cancel_pen();
                     }
@@ -329,19 +330,19 @@ impl App {
     /// Copiar, cortar y pegar sobre la mesa.
     fn clipboard_items(&mut self, ui: &mut egui::Ui, at: V2) {
         let any = !self.selection.is_empty();
-        if any && ui.button("Copiar  (Ctrl+C)").clicked() {
+        if any && ui.button(tr("Copiar  (Ctrl+C)")).clicked() {
             ui.close_menu();
             self.copy_selection(false);
         }
-        if any && ui.button("Cortar  (Ctrl+X)").clicked() {
+        if any && ui.button(tr("Cortar  (Ctrl+X)")).clicked() {
             ui.close_menu();
             self.copy_selection(true);
         }
-        if !self.live_clip().is_empty() && ui.button("Pegar aquí  (Ctrl+V)").clicked() {
+        if !self.live_clip().is_empty() && ui.button(tr("Pegar aquí  (Ctrl+V)")).clicked() {
             ui.close_menu();
             self.paste_at(Some(at));
         }
-        if any && ui.button("Mover aquí").clicked() {
+        if any && ui.button(tr("Mover aquí")).clicked() {
             ui.close_menu();
             self.move_selection_to(at);
         }
@@ -362,6 +363,49 @@ impl App {
         chosen
     }
 
+    /// Variación de la capa elegida (o de lo que la contiene), o el botón para preparar.
+    fn variation_row(&mut self, ui: &mut egui::Ui, id: u32) {
+        let root = self.model.prepared.iter().copied().find(|&r| r == id).or_else(|| {
+            self.model.prepared.iter().copied().find(|&r| self.model.depends_on(id, r))
+        });
+        let Some(root) = root else {
+            ui.horizontal(|ui| {
+                ui.label(tr("Variación"));
+                if ui.button(tr("Preparar para variaciones")).on_hover_text(tr("Te lleva a la pestaña Variaciones")).clicked() {
+                    self.selection = vec![id];
+                    self.prepare_selection_for_variations();
+                }
+            });
+            return;
+        };
+        let active = self.model.active_variation(root);
+        let list = self.model.variations_of(root);
+        let text = active.map_or_else(|| "Base".to_string(), |k| self.model.variations[k].expr.name.clone());
+        let mut chosen: Option<Option<usize>> = None;
+        let mut open = false;
+        ui.horizontal(|ui| {
+            ui.label(tr("Variación"));
+            egui::ComboBox::from_id_salt("variacion_de_capa").selected_text(text).show_ui(ui, |ui| {
+                if ui.selectable_label(active.is_none(), "Base").clicked() {
+                    chosen = Some(None);
+                }
+                for &k in &list {
+                    if ui.selectable_label(active == Some(k), &self.model.variations[k].expr.name).clicked() {
+                        chosen = Some(Some(k));
+                    }
+                }
+            });
+            open = ui.small_button(tr("Abrir")).on_hover_text(tr("Ir a la pestaña Variaciones")).clicked();
+        });
+        if let Some(k) = chosen {
+            self.select_variation(root, k);
+        }
+        if open {
+            self.var_root = Some(root);
+            self.tab = crate::app::Tab::Variations;
+        }
+    }
+
     /// Desplegable para pasar entre los estados de un ojo o de la boca sin salir
     /// de la pestaña: al elegir uno se selecciona su capa y la cara lo muestra.
     pub(crate) fn state_menu(&mut self, ui: &mut egui::Ui) {
@@ -369,6 +413,7 @@ impl App {
             return;
         }
         let Some(id) = self.selected() else { return };
+        self.variation_row(ui, id);
         let (role, side) = self.model.effective(id);
         let images = || self.model.layers.iter().filter(|l| !l.is_group);
         // (texto, capa, forma de boca)
@@ -406,7 +451,7 @@ impl App {
         let mut chosen = None;
         let text = current.map_or_else(|| "—".to_string(), |n| list[n].0.clone());
         ui.horizontal(|ui| {
-            ui.label("Estado");
+            ui.label(tr("Estado"));
             egui::ComboBox::from_id_salt("estado_de_capa").selected_text(text).show_ui(ui, |ui| {
                 for (n, entry) in list.iter().enumerate() {
                     if ui.selectable_label(current == Some(n), &entry.0).clicked() {
@@ -428,7 +473,7 @@ impl App {
     }
 
     fn deform_menu(&mut self, ui: &mut egui::Ui, id: u32, from: Option<(u32, String)>) {
-        ui.checkbox(&mut self.picked.symmetric, "Deformar con simetría (izquierda y derecha)");
+        ui.checkbox(&mut self.picked.symmetric, tr("Deformar con simetría (izquierda y derecha)"));
         // Con la capa volteada, la izquierda de la pantalla es la derecha de la imagen.
         let flipped = self.world(id).flip.x < 0.0;
         for (label, left) in [("Hacer simétrica: copiar izquierda a derecha", true), ("Hacer simétrica: copiar derecha a izquierda", false)] {
@@ -464,14 +509,14 @@ impl App {
             }
         }
         ui.separator();
-        if ui.button("Elegir todos los puntos").clicked() {
+        if ui.button(tr("Elegir todos los puntos")).clicked() {
             ui.close_menu();
             self.picked.attach(id);
             self.picked.points = (0..COUNT).collect();
         }
         let chosen = self.picked.of(id).to_vec();
         if !chosen.is_empty() {
-            if ui.button("Soltar los puntos  (Esc)").clicked() {
+            if ui.button(tr("Soltar los puntos  (Esc)")).clicked() {
                 ui.close_menu();
                 self.picked.clear();
             }
@@ -484,18 +529,18 @@ impl App {
                 self.set_offsets(id, value);
             }
         }
-        if ui.button("Quitar toda la deformación").clicked() {
+        if ui.button(tr("Quitar toda la deformación")).clicked() {
             ui.close_menu();
             self.set_offsets(id, vec![V2::default(); COUNT]);
         }
         ui.separator();
-        ui.label("Ctrl+clic: elegir varios puntos");
-        ui.label("Alt+arrastrar: elegir con un recuadro");
+        ui.label(tr("Ctrl+clic: elegir varios puntos"));
+        ui.label(tr("Alt+arrastrar: elegir con un recuadro"));
     }
 
     fn select_menu(&mut self, ui: &mut egui::Ui, id: u32, from: Option<(u32, String)>) {
         if let Some(t) = self.editing_target() {
-            if ui.button("Quitar los cambios de esta capa aquí").clicked() {
+            if ui.button(tr("Quitar los cambios de esta capa aquí")).clicked() {
                 ui.close_menu();
                 *self.target_pose_mut(t, id) = Default::default();
             }
@@ -525,7 +570,7 @@ impl App {
         if let Some(other) = self.source_menu(ui, id, "Colocar en espejo de otra capa") {
             self.mirror_placement(other, id);
         }
-        if ui.button("Restablecer giro y tamaño").clicked() {
+        if ui.button(tr("Restablecer giro y tamaño")).clicked() {
             ui.close_menu();
             if let Some(l) = self.model.get_mut(id) {
                 (l.rot, l.scale, l.stretch) = (0.0, 1.0, v2(1.0, 1.0));

@@ -1,4 +1,4 @@
-# LiveVT2d — versión 0.21.1
+# LiveVT2d — versión 0.21.2
 
 ## Compilar (Windows)
 En esta carpeta:
@@ -7,6 +7,11 @@ En esta carpeta:
 
 La primera vez descarga las librerías. El ejecutable queda en `target\release\LiveVT2d.exe`.
 Las pruebas de la lógica se corren con `cargo test`.
+
+## Novedades de la 0.21.2
+- **Idiomas** (Opciones > Idioma): español, inglés, japonés, chino, coreano, portugués y francés. Se traducen menús, pestañas, botones y textos de las pantallas (unos 200); los avisos que cambian según la situación siguen en español por ahora. Para japonés, chino y coreano se carga una fuente del sistema (Windows: Yu Gothic, Meiryo, Microsoft YaHei, Malgun Gothic). Las traducciones están en `src/idiomas.tsv`: puedes corregirlas o añadir líneas.
+- **Variaciones**: bajo «Estado» hay una fila «Variación» para elegir la variación de la capa (o «Base»), con botón «Abrir»; si la capa no está preparada, aparece «Preparar para variaciones», que te lleva a la pestaña Variaciones. «Tipo de gesto» solo muestra los gestos de la parte elegida (boca, cejas…).
+- **Pelo en ángulos extremos**: topes más estrictos (giro por eslabón 35°, distancia al sitio 40 %, más amortiguación en el modelo base).
 
 ## Novedades de la 0.21.1 (versión de prueba del pelo)
 - **Físicas reiniciadas al cambiar de pose**: al pasar de frente a 3/4 o 1/4 (y al volver) las cuerdas y cadenas se reinician en su sitio, sin movimiento acumulado. Si con esto el pelo ya no sale lanzado, el fallo venía de la física en el cambio de pose.

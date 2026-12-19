@@ -1,4 +1,5 @@
 //! Pestaña de expresiones: crearlas, editarlas y asignarles teclas.
+use livevt2d::i18n::tr;
 use crate::app::{App, Tool};
 use crate::input;
 use eframe::egui;
@@ -105,14 +106,14 @@ impl App {
     }
 
     pub(crate) fn expressions_tab(&mut self, ui: &mut egui::Ui) {
-        if ui.button("+ Nueva expresión").clicked() {
+        if ui.button(tr("+ Nueva expresión")).clicked() {
             let name = format!("Expresión {}", self.model.expressions.len() + 1);
             self.model.expressions.push(Expression { name, ..Expression::default() });
             self.edit_expression(Some(self.model.expressions.len() - 1));
         }
         if ui
-            .button("Crear expresiones básicas")
-            .on_hover_text("Alegría, enojo, tristeza, sorpresa y miedo, a partir de las cejas y la boca en reposo")
+            .button(tr("Crear expresiones básicas"))
+            .on_hover_text(tr("Alegría, enojo, tristeza, sorpresa y miedo, a partir de las cejas y la boca en reposo"))
             .clicked()
         {
             let sizes = self.drawing_sizes();
@@ -123,15 +124,15 @@ impl App {
             };
         }
         if ui
-            .button("Calibración avanzada…")
-            .on_hover_text("Graba tus ojos abiertos y cerrados, la boca, las cejas y el giro para que el rastreo llegue a todas tus expresiones")
+            .button(tr("Calibración avanzada…"))
+            .on_hover_text(tr("Graba tus ojos abiertos y cerrados, la boca, las cejas y el giro para que el rastreo llegue a todas tus expresiones"))
             .clicked()
         {
             self.show_tracking = true;
             self.open_calibration = true;
         }
         if self.model.expressions.is_empty() {
-            ui.label("Crea una, deforma o mueve las capas y asígnale una tecla.");
+            ui.label(tr("Crea una, deforma o mueve las capas y asígnale una tecla."));
             return;
         }
         ui.separator();
@@ -154,9 +155,9 @@ impl App {
         let Some(index) = self.editing_expression() else { return };
 
         ui.separator();
-        ui.label("Los cambios con Seleccionar y Deformar se guardan en esta expresión.");
+        ui.label(tr("Los cambios con Seleccionar y Deformar se guardan en esta expresión."));
         ui.horizontal(|ui| {
-            ui.label("Nombre");
+            ui.label(tr("Nombre"));
             ui.text_edit_singleline(&mut self.model.expressions[index].name);
         });
         self.expression_variants(ui, index);
@@ -166,7 +167,7 @@ impl App {
             if ui.button(text).clicked() {
                 self.capturing = Some(index);
             }
-            if ui.button("Quitar tecla").clicked() {
+            if ui.button(tr("Quitar tecla")).clicked() {
                 let e = &mut self.model.expressions[index];
                 (e.key, e.mods) = (0, 0);
             }
@@ -179,14 +180,14 @@ impl App {
             let before = self.model.expressions[index].pose(id).and_then(|p| p.visible);
             let mut visible = before;
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut visible, None, "Sin cambio");
-                ui.selectable_value(&mut visible, Some(true), "Mostrar");
-                ui.selectable_value(&mut visible, Some(false), "Ocultar");
+                ui.selectable_value(&mut visible, None, tr("Sin cambio"));
+                ui.selectable_value(&mut visible, Some(true), tr("Mostrar"));
+                ui.selectable_value(&mut visible, Some(false), tr("Ocultar"));
             });
             if visible != before {
                 self.model.expressions[index].pose_mut(id).visible = visible;
             }
-            if self.model.expressions[index].pose(id).is_some() && ui.button("Quitar sus cambios").clicked() {
+            if self.model.expressions[index].pose(id).is_some() && ui.button(tr("Quitar sus cambios")).clicked() {
                 self.model.expressions[index].poses.retain(|p| p.0 != id);
             }
         }
@@ -200,17 +201,17 @@ impl App {
         ui.label(if changed.is_empty() { "Todavía no cambia ninguna capa.".to_string() } else { format!("Cambia: {}", changed.join(", ")) });
 
         ui.horizontal(|ui| {
-            if ui.button("Terminar").clicked() {
+            if ui.button(tr("Terminar")).clicked() {
                 self.edit_expression(None);
             }
-            if ui.button("Duplicar").clicked() {
+            if ui.button(tr("Duplicar")).clicked() {
                 let mut copy = self.model.expressions[index].clone();
                 copy.name += " copia";
                 (copy.key, copy.mods) = (0, 0);
                 self.model.expressions.push(copy);
                 self.edit_expression(Some(self.model.expressions.len() - 1));
             }
-            if ui.button("Eliminar").clicked() {
+            if ui.button(tr("Eliminar")).clicked() {
                 self.model.expressions.remove(index);
                 self.weights.clear();
                 self.active = None;

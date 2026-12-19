@@ -582,6 +582,25 @@ impl VarKind {
         Self::ALL.get(n as usize).copied().unwrap_or_default()
     }
 
+    /// ¿Tiene sentido para una parte con estos roles? Sin roles conocidos, todos.
+    pub fn fits(self, roles: &[Role]) -> bool {
+        if self == VarKind::None {
+            return true;
+        }
+        let mouth = roles.iter().any(|r| matches!(r, Role::MouthClosed | Role::MouthOpen | Role::TeethTop | Role::TeethBottom | Role::Tongue));
+        let brow = roles.contains(&Role::Brow);
+        let eye = roles.iter().any(|r| r.is_eye());
+        if !(mouth || brow || eye) {
+            return true;
+        }
+        match self {
+            VarKind::MouthOpen | VarKind::MouthClosed | VarKind::VowelA | VarKind::VowelE | VarKind::VowelI | VarKind::VowelO | VarKind::VowelU => mouth,
+            VarKind::BrowsUp | VarKind::BrowsDown => brow,
+            VarKind::Smile | VarKind::Sad => true,
+            VarKind::None => true,
+        }
+    }
+
     /// Cuánto se activa (0 a 1) con lo que hace la cara ahora.
     pub fn weight(self, c: &crate::tracking::Controls) -> f32 {
         let ramp = |x: f32, lo: f32, hi: f32| if x.is_finite() { ((x - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 0.0 };

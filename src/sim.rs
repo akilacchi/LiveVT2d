@@ -76,7 +76,7 @@ pub fn hang(shaped: V2, rest: &[[V2; 3]], live: &[[V2; 3]]) -> V2 {
         } else {
             1.0 / (d * d * d * d + 1.0)
         };
-        sum = sum + (skin_limited(shaped, r, l, 1.1) - shaped) * (follow(shaped, r) * w);
+        sum = sum + (skin_limited(shaped, r, l, 0.6) - shaped) * (follow(shaped, r) * w);
         total += w;
         reach = reach.max((r[2] - r[0]).len());
     }
@@ -229,7 +229,7 @@ impl Rope {
             let p = self.pos[i];
             let mut vel = (p - self.prev[i]) * (1.0 - ph.damping * 0.15);
             // El rastreo llega a saltos: una velocidad enorme lanzaría el pelo por los aires.
-            let cap = reach * 0.04;
+            let cap = reach * 0.03;
             if vel.len() > cap {
                 vel = vel * (cap / vel.len());
             }
@@ -246,7 +246,7 @@ impl Rope {
             }
             // El pelo nunca se aleja de su sitio más de una fracción de lo que mide.
             let away = next - target[i];
-            let max_away = reach * 0.7 * (i as f32 / (target.len() - 1) as f32).max(0.35);
+            let max_away = reach * 0.4 * (i as f32 / (target.len() - 1) as f32).max(0.35);
             if ph.gravity < 200.0 && away.len() > max_away {
                 next = target[i] + away * (max_away / away.len());
                 let d = next - self.pos[i - 1];

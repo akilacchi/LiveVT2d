@@ -1,4 +1,5 @@
 //! Búsqueda e instalación de versiones nuevas publicadas en GitHub.
+use livevt2d::i18n::tr;
 use crate::app::{settings_file, App};
 use crate::console::{run, Console};
 use livevt2d::scan::find_file;
@@ -161,7 +162,7 @@ impl App {
             self.status = format!("Actualizado a {tag}. Cierra y vuelve a abrir LiveVT2d.");
             self.restart_asked = Some(tag.clone());
         }
-        ui.menu_button("Ayuda", |ui| {
+        ui.menu_button(tr("Ayuda"), |ui| {
             ui.label(format!("LiveVT2d {CURRENT}"));
             self.shortcut_button(ui);
             ui.separator();
@@ -174,21 +175,21 @@ impl App {
                     }
                 }
                 State::Checking => {
-                    ui.label("Buscando actualizaciones…");
+                    ui.label(tr("Buscando actualizaciones…"));
                 }
                 State::Installing => {
-                    ui.label("Instalando… (mira la consola)");
+                    ui.label(tr("Instalando… (mira la consola)"));
                 }
                 State::Done(tag) => {
                     ui.label(format!("Ya está la {tag}: reinicia el programa."));
                 }
                 other => {
                     match other {
-                        State::UpToDate => ui.label("Tienes la última versión."),
+                        State::UpToDate => ui.label(tr("Tienes la última versión.")),
                         State::Failed(e) => ui.label(format!("No se pudo: {e}")),
-                        _ => ui.label(""),
+                        _ => ui.label(tr("")),
                     };
-                    if ui.button("Buscar actualizaciones").clicked() {
+                    if ui.button(tr("Buscar actualizaciones")).clicked() {
                         self.update_notified = false;
                         self.updater.check(&self.tracker.console, false);
                     }

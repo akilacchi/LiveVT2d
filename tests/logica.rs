@@ -1341,3 +1341,18 @@ fn variacion_en_expresion_existente_y_tipo_de_gesto() {
     assert_eq!(back.variations[a].kind, VarKind::MouthOpen);
     assert_eq!(back.variations[b].kind, VarKind::Smile);
 }
+
+#[test]
+fn idiomas_traducen_y_conservan_atajos() {
+    use livevt2d::i18n::{translate, Language};
+    assert_eq!(translate(Language::Es, "Archivo"), "Archivo");
+    assert_eq!(translate(Language::En, "Archivo"), "File");
+    assert_eq!(translate(Language::Ja, "Capas"), "レイヤー");
+    assert_eq!(translate(Language::Fr, "Guardar  (Ctrl+S)"), "Enregistrer  (Ctrl+S)");
+    assert_eq!(translate(Language::Ko, "texto sin traducir"), "texto sin traducir");
+    assert_eq!(Language::from_code("pt"), Language::Pt);
+    assert_eq!(Language::from_code("??"), Language::Es);
+    for l in Language::ALL {
+        assert!(!translate(l, "Variaciones").is_empty());
+    }
+}

@@ -1,5 +1,6 @@
 //! Pestaña de variaciones: versiones con nombre de una capa o grupo
 //! (un ojo a medio cerrar, una boca en «o»...) para usar en expresiones y rastreo.
+use livevt2d::i18n::tr;
 use crate::app::{App, Tab};
 use eframe::egui;
 use livevt2d::model::{VarUse, VAR0};
@@ -8,19 +9,22 @@ impl App {
     /// Qué expresión facial es la variación: tipo de gesto, expresión nueva o ya creada.
     fn face_options(&mut self, ui: &mut egui::Ui, k: usize) {
         let root = self.model.variations[k].root;
-        ui.label("Elige cómo se usa:");
+        ui.label(tr("Elige cómo se usa:"));
         let mut kind = self.model.variations[k].kind;
-        egui::ComboBox::from_label("Tipo de gesto")
+        let current = kind;
+        let roles: Vec<livevt2d::model::Role> =
+            self.model.layers.iter().filter(|l| self.model.depends_on(l.id, root)).map(|l| self.model.effective(l.id).0).collect();
+        egui::ComboBox::from_label(tr("Tipo de gesto"))
             .selected_text(kind.label())
             .width(200.0)
             .show_ui(ui, |ui| {
-                for c in livevt2d::model::VarKind::ALL {
+                for c in livevt2d::model::VarKind::ALL.into_iter().filter(|c| c.fits(&roles) || *c == current) {
                     ui.selectable_value(&mut kind, c, c.label());
                 }
             });
         self.model.variations[k].kind = kind;
         if kind != livevt2d::model::VarKind::None {
-            ui.weak("Con el rastreo en marcha se activa sola cuando haces ese gesto (y no hay una expresión que elija otra variación).");
+            ui.weak(tr("Con el rastreo en marcha se activa sola cuando haces ese gesto (y no hay una expresión que elija otra variación)."));
         }
         ui.add_space(4.0);
         let using = self.model.expressions_using(k);
@@ -28,7 +32,7 @@ impl App {
             ui.label(format!("✔ Es la variación de «{}» en la expresión «{}».", self.model.get(root).map(|l| l.name.clone()).unwrap_or_default(), self.model.expressions[e].name));
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Crear expresión con este nombre").on_hover_text("Su tecla se elige en la pestaña Expresiones").clicked() {
+            if ui.button(tr("Crear expresión con este nombre")).on_hover_text(tr("Su tecla se elige en la pestaña Expresiones")).clicked() {
                 if let Some(e) = self.model.expression_for_variation(k) {
                     self.status = format!("Expresión «{}» lista: elige su tecla en la pestaña Expresiones.", self.model.expressions[e].name);
                 }
@@ -58,9 +62,9 @@ impl App {
     fn param_section(&mut self, ui: &mut egui::Ui, root: u32) {
         let phases = self.model.phases_of(root).len();
         ui.add_space(4.0);
-        egui::CollapsingHeader::new("Parámetro del rastreo (mezclar fases)").id_salt(("param", root)).show(ui, |ui| {
+        egui::CollapsingHeader::new(tr("Parámetro del rastreo (mezclar fases)")).id_salt(("param", root)).show(ui, |ui| {
             if phases == 0 {
-                ui.label("Primero crea variaciones y, en el paso 2, elige «Por fases». Después podrás atarlas a una medida del rastreo.");
+                ui.label(tr("Primero crea variaciones y, en el paso 2, elige «Por fases». Después podrás atarlas a una medida del rastreo."));
                 return;
             }
             ui.label(format!(
@@ -68,7 +72,7 @@ impl App {
             ));
             let at = self.model.params.iter().position(|p| p.root == root);
             let mut on = at.is_some();
-            if ui.checkbox(&mut on, "Controlar con el rastreo").changed() {
+            if ui.checkbox(&mut on, tr("Controlar con el rastreo")).changed() {
                 if on {
                     self.model.params.push(livevt2d::model::Param { root, ..Default::default() });
                 } else if let Some(i) = at {
@@ -81,7 +85,7 @@ impl App {
                         ui.selectable_value(&mut p.channel, c, c.label());
                     }
                 });
-                ui.checkbox(&mut p.invert, "Invertir (0 ↔ 1)");
+                ui.checkbox(&mut p.invert, tr("Invertir (0 ↔ 1)"));
             }
         });
     }
@@ -105,7 +109,7 @@ impl App {
         }
     }
 
-    fn select_variation(&mut self, root: u32, k: Option<usize>) {
+    pub(crate) fn select_variation(&mut self, root: u32, k: Option<usize>) {
         self.var_root = Some(root);
         self.var_edit = k;
         self.model.set_active_variation(root, k);
@@ -116,7 +120,7 @@ impl App {
         let alive: Vec<u32> = self.model.prepared.iter().copied().filter(|&r| self.model.get(r).is_some()).collect();
         self.model.prepared = alive;
         if self.model.prepared.is_empty() {
-            ui.label("Haz clic derecho sobre una capa o un grupo (en Capas o en el lienzo) y elige «Preparar para variaciones».");
+            ui.label(tr("Haz clic derecho sobre una capa o un grupo (en Capas o en el lienzo) y elige «Preparar para variaciones»."));
             return;
         }
         if !self.var_root.is_some_and(|r| self.model.prepared.contains(&r)) {
@@ -126,7 +130,7 @@ impl App {
         let name_of = |m: &livevt2d::model::Model, id: u32| m.get(id).map(|l| l.name.clone()).unwrap_or_default();
 
         ui.horizontal(|ui| {
-            ui.label("Elemento");
+            ui.label(tr("Elemento"));
             let text = name_of(&self.model, root);
             let mut chosen = None;
             egui::ComboBox::from_id_salt("var_raiz").selected_text(text).width(170.0).show_ui(ui, |ui| {
@@ -139,7 +143,7 @@ impl App {
             if let Some(r) = chosen {
                 self.select_variation(r, self.model.active_variation(r));
             }
-            if ui.button("Quitar").on_hover_text("Deja de preparar este elemento y borra sus variaciones").clicked() {
+            if ui.button(tr("Quitar")).on_hover_text(tr("Deja de preparar este elemento y borra sus variaciones")).clicked() {
                 self.model.unprepare_variations(root);
                 self.var_edit = None;
             }
@@ -147,7 +151,7 @@ impl App {
         ui.separator();
 
         // Variaciones del elemento.
-        ui.strong("Variaciones");
+        ui.strong(tr("Variaciones"));
         let list = self.model.variations_of(root);
         let active = self.model.active_variation(root);
         if ui.selectable_label(active.is_none(), "Base (sin cambios)").clicked() {
@@ -160,13 +164,13 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            if ui.button("+ Nueva variación").on_hover_text("Copia la que estás viendo y la deja lista para editar").clicked() {
+            if ui.button(tr("+ Nueva variación")).on_hover_text(tr("Copia la que estás viendo y la deja lista para editar")).clicked() {
                 let name = format!("Variación {}", list.len() + 1);
                 let k = self.model.add_variation(root, &name, active);
                 self.select_variation(root, Some(k));
             }
             if let Some(k) = active {
-                if ui.button("Borrar").clicked() {
+                if ui.button(tr("Borrar")).clicked() {
                     self.model.remove_variation(k);
                     self.var_edit = None;
                 }
@@ -174,37 +178,37 @@ impl App {
         });
         self.param_section(ui, root);
         let Some(k) = active.filter(|&k| k < self.model.variations.len()) else {
-            ui.label("Elige o crea una variación para editarla. Lo que muevas, escales, deformes o ocultes se guarda en ella.");
+            ui.label(tr("Elige o crea una variación para editarla. Lo que muevas, escales, deformes o ocultes se guarda en ella."));
             self.variation_layers(ui, root, None);
             return;
         };
         ui.add_space(4.0);
-        ui.strong("Paso 1 · Edita la variación");
+        ui.strong(tr("Paso 1 · Edita la variación"));
         ui.horizontal(|ui| {
-            ui.label("Nombre");
+            ui.label(tr("Nombre"));
             ui.text_edit_singleline(&mut self.model.variations[k].expr.name);
         });
-        ui.label("Usa Seleccionar y Deformar en el lienzo, o los valores de abajo. Lo que cambies se guarda en esta variación.");
+        ui.label(tr("Usa Seleccionar y Deformar en el lienzo, o los valores de abajo. Lo que cambies se guarda en esta variación."));
         self.variation_layers(ui, root, Some(k));
         ui.separator();
         self.variation_quick_props(ui, k);
         ui.separator();
 
-        ui.strong("Paso 2 · ¿Para qué sirve?");
+        ui.strong(tr("Paso 2 · ¿Para qué sirve?"));
         let function = self.model.variations[k].function;
         let mut chosen = function;
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut chosen, VarUse::Face, "Expresión facial")
-                .on_hover_text("Crea una expresión con este nombre que usa esta variación (su tecla se elige en Expresiones).");
-            ui.selectable_value(&mut chosen, VarUse::Phase, "Parte del cuerpo por fases")
-                .on_hover_text("Un paso más de algo que cambia por etapas: ojo abierto, entrecerrado, cerrado; boca, etc.");
+            ui.selectable_value(&mut chosen, VarUse::Face, tr("Expresión facial"))
+                .on_hover_text(tr("Crea una expresión con este nombre que usa esta variación (su tecla se elige en Expresiones)."));
+            ui.selectable_value(&mut chosen, VarUse::Phase, tr("Parte del cuerpo por fases"))
+                .on_hover_text(tr("Un paso más de algo que cambia por etapas: ojo abierto, entrecerrado, cerrado; boca, etc."));
         });
         if chosen != function {
             self.model.set_variation_use(k, chosen);
         }
         match self.model.variations[k].function {
             VarUse::None => {
-                ui.weak("Elige una función para poder mostrarla como capa.");
+                ui.weak(tr("Elige una función para poder mostrarla como capa."));
             }
             VarUse::Face => self.face_options(ui, k),
             VarUse::Phase => {
@@ -215,7 +219,7 @@ impl App {
         }
         ui.separator();
 
-        ui.strong("Paso 3 · Mostrar como capa");
+        ui.strong(tr("Paso 3 · Mostrar como capa"));
         let is_group = self.model.get(root).is_some_and(|l| l.is_group);
         let label = if is_group { "Mostrar variación como nuevo grupo" } else { "Mostrar variación como nueva capa" };
         let ready = self.model.variations[k].function != VarUse::None;
@@ -236,7 +240,7 @@ impl App {
 
     /// Capas del elemento con su ojo: oculta las que no sirven en esta variación.
     fn variation_layers(&mut self, ui: &mut egui::Ui, root: u32, editing: Option<usize>) {
-        ui.strong("Capas incluidas");
+        ui.strong(tr("Capas incluidas"));
         let rows: Vec<(u32, usize)> = self.model.tree().into_iter().filter(|&(id, _)| self.model.depends_on(id, root)).collect();
         let base = rows.iter().find(|r| r.0 == root).map_or(0, |r| r.1);
         egui::ScrollArea::vertical().id_salt("var_capas").max_height(170.0).show(ui, |ui| {
@@ -247,7 +251,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.add_space(depth.saturating_sub(base) as f32 * 14.0);
                     let eye = if seen { "👁" } else { "—" };
-                    if ui.small_button(eye).on_hover_text("Mostrar u ocultar en esta variación").clicked() {
+                    if ui.small_button(eye).on_hover_text(tr("Mostrar u ocultar en esta variación")).clicked() {
                         match editing {
                             Some(k) => {
                                 let pose = self.target_pose_mut(VAR0 + k, id);
@@ -273,42 +277,42 @@ impl App {
 
     /// Valores de la capa elegida, como una versión corta de Propiedades.
     fn variation_quick_props(&mut self, ui: &mut egui::Ui, k: usize) {
-        ui.strong("Propiedades rápidas");
+        ui.strong(tr("Propiedades rápidas"));
         let Some(id) = self.selected().filter(|&id| self.model.depends_on(id, self.model.variations[k].root)) else {
-            ui.label("Elige una capa de la lista para ajustarla aquí.");
+            ui.label(tr("Elige una capa de la lista para ajustarla aquí."));
             return;
         };
         let pose = self.target_pose_mut(VAR0 + k, id);
         egui::Grid::new("var_props").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
-            ui.label("Mover");
+            ui.label(tr("Mover"));
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut pose.pos.x).speed(0.5).prefix("x "));
                 ui.add(egui::DragValue::new(&mut pose.pos.y).speed(0.5).prefix("y "));
             });
             ui.end_row();
-            ui.label("Girar (°)");
+            ui.label(tr("Girar (°)"));
             let mut degrees = pose.rot.to_degrees();
             if ui.add(egui::DragValue::new(&mut degrees).speed(0.5)).changed() {
                 pose.rot = degrees.to_radians();
             }
             ui.end_row();
-            ui.label("Escala");
+            ui.label(tr("Escala"));
             ui.add(egui::DragValue::new(&mut pose.scale).speed(0.01).range(0.05..=10.0));
             ui.end_row();
-            ui.label("Estirar");
+            ui.label(tr("Estirar"));
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut pose.stretch.x).speed(0.01).range(0.05..=10.0).prefix("↔ "));
                 ui.add(egui::DragValue::new(&mut pose.stretch.y).speed(0.01).range(0.05..=10.0).prefix("↕ "));
             });
             ui.end_row();
         });
-        if ui.button("Quitar los cambios de esta capa").clicked() {
+        if ui.button(tr("Quitar los cambios de esta capa")).clicked() {
             self.model.variations[k].expr.poses.retain(|p| p.0 != id);
         }
         ui.separator();
         if let Some(l) = self.model.get(id) {
             let current = (l.role, l.side);
-            ui.label("Parte del cuerpo:");
+            ui.label(tr("Parte del cuerpo:"));
             if let Some((role, side)) = crate::app::parts_picker(ui, current) {
                 self.set_roles(role, side);
             }
@@ -322,7 +326,7 @@ impl App {
             return;
         }
         ui.separator();
-        ui.strong("Variaciones que usa");
+        ui.strong(tr("Variaciones que usa"));
         egui::Grid::new("expr_variaciones").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             for root in prepared {
                 let name = self.model.get(root).map(|l| l.name.clone()).unwrap_or_default();

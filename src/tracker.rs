@@ -1,4 +1,5 @@
 //! Rastreo facial: recibe datos de un programa externo y los aplica al modelo.
+use livevt2d::i18n::tr;
 use crate::app::{settings_file, App};
 use crate::console::{self, Console, Download};
 use crate::manage::Jobs;
@@ -688,24 +689,24 @@ impl App {
             if ui.button(label).clicked() {
                 self.tracker.manager = true;
             }
-            if ui.button("Consola").clicked() {
+            if ui.button(tr("Consola")).clicked() {
                 self.show_console = true;
             }
         });
         if self.tracker.download.is_some() {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label("Descargando… (mira la consola)");
+                ui.label(tr("Descargando… (mira la consola)"));
             });
         }
     }
 
     pub(crate) fn console_window(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if ui.button("Limpiar").clicked() {
+            if ui.button(tr("Limpiar")).clicked() {
                 self.tracker.console.clear();
             }
-            ui.label("Pliega esta ventana con la flecha del título.");
+            ui.label(tr("Pliega esta ventana con la flecha del título."));
         });
         egui::ScrollArea::vertical().id_salt("consola").max_height(260.0).stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             for line in self.tracker.console.lines() {
@@ -718,11 +719,11 @@ impl App {
     pub(crate) fn tracking_status(&mut self, ui: &mut egui::Ui) {
         let time = ui.input(|i| i.time);
         let (text, color) = self.tracker.status(time);
-        if ui.button("Rastreo…").clicked() {
+        if ui.button(tr("Rastreo…")).clicked() {
             self.show_tracking = true;
         }
         ui.colored_label(color, text);
-        if self.tracker.source != Source::Off && ui.button("Calibrar").clicked() {
+        if self.tracker.source != Source::Off && ui.button(tr("Calibrar")).clicked() {
             self.tracker.calibration.restart();
         }
     }
@@ -730,19 +731,19 @@ impl App {
     /// Graba poses concretas (ojos cerrados, boca abierta...) para que el rastreo
     /// sepa hasta dónde llegas en cada movimiento.
     fn advanced_calibration(&mut self, ui: &mut egui::Ui) {
-        let mut header = egui::CollapsingHeader::new("Calibración avanzada");
+        let mut header = egui::CollapsingHeader::new(tr("Calibración avanzada"));
         if std::mem::take(&mut self.open_calibration) {
             header = header.open(Some(true));
         }
         header.show(ui, |ui| {
-            ui.label("Primero calibra con la cara relajada. Luego elige una pose, pulsa «Grabar» y mantenla un par de segundos: el rastreo usará ese punto como el movimiento completo. Cada ojo va por separado: «abierto» es su reposo y «cerrado» su cierre total; los pasos intermedios del ojo se reparten entre ambos (abierto hasta 20 %, cerrado desde 80 %).");
+            ui.label(tr("Primero calibra con la cara relajada. Luego elige una pose, pulsa «Grabar» y mantenla un par de segundos: el rastreo usará ese punto como el movimiento completo. Cada ojo va por separado: «abierto» es su reposo y «cerrado» su cierre total; los pasos intermedios del ojo se reparten entre ambos (abierto hasta 20 %, cerrado desde 80 %)."));
             if let Some(s) = self.tracker.last_sample {
                 ui.label(format!("Ahora: ojos {:.2} / {:.2}   boca {:.2}   sonrisa {:+.2}", s.eye_r, s.eye_l, s.mouth_open, s.smile));
             }
             if let Some(n) = self.tracker.calibration.neutral {
                 ui.label(format!("En reposo: ojos {:.2} / {:.2}", n.eye_r, n.eye_l));
             } else {
-                ui.label("Falta la calibración en reposo (mira al frente, cara relajada).");
+                ui.label(tr("Falta la calibración en reposo (mira al frente, cara relajada)."));
             }
             let mut changed = false;
             for (n, (name, help)) in tracking::CAL_POSES.iter().enumerate() {
@@ -752,16 +753,16 @@ impl App {
                     match &self.tracker.recorder {
                         Some(r) if r.pose == n => {
                             ui.add(egui::ProgressBar::new(r.progress()).desired_width(90.0));
-                            if ui.button("Cancelar").clicked() {
+                            if ui.button(tr("Cancelar")).clicked() {
                                 self.tracker.recorder = None;
                             }
                         }
                         _ => {
                             let ready = self.tracker.calibration.neutral.is_some() && self.tracker.recorder.is_none();
-                            if ui.add_enabled(ready, egui::Button::new("Grabar")).on_hover_text(*help).clicked() {
+                            if ui.add_enabled(ready, egui::Button::new(tr("Grabar"))).on_hover_text(*help).clicked() {
                                 self.tracker.recorder = Some(Recorder::new(n));
                             }
-                            if done && ui.button("Borrar").clicked() {
+                            if done && ui.button(tr("Borrar")).clicked() {
                                 self.tracker.extremes.poses[n] = None;
                                 changed = true;
                             }
@@ -769,7 +770,7 @@ impl App {
                     }
                 });
             }
-            if self.tracker.extremes.any() && ui.button("Borrar toda la calibración avanzada").clicked() {
+            if self.tracker.extremes.any() && ui.button(tr("Borrar toda la calibración avanzada")).clicked() {
                 self.tracker.extremes = Extremes::default();
                 changed = true;
             }
@@ -783,7 +784,7 @@ impl App {
         let before = self.tracker.settings();
         let mirror = self.tracker.mirror;
         let mut source = self.tracker.source;
-        egui::ComboBox::from_label("Rastreador").selected_text(source.name()).show_ui(ui, |ui| {
+        egui::ComboBox::from_label(tr("Rastreador")).selected_text(source.name()).show_ui(ui, |ui| {
             for s in [Source::Off, Source::OpenSeeFace, Source::MediaPipe] {
                 ui.selectable_value(&mut source, s, s.name());
             }
@@ -792,14 +793,14 @@ impl App {
             self.tracker.select(source);
         }
         if source == Source::Off {
-            ui.label("Elige cómo seguir tu cara. Necesitas una webcam.");
+            ui.label(tr("Elige cómo seguir tu cara. Necesitas una webcam."));
         } else {
             let slot = (source == Source::MediaPipe) as usize;
             let file = if slot == 0 { "facetracker.exe" } else { "LiveVT2d-mediapipe.exe" };
             ui.label(format!("Programa: {file}"));
             ui.horizontal(|ui| {
                 ui.text_edit_singleline(&mut self.tracker.programs[slot]);
-                if ui.button("Elegir…").clicked() {
+                if ui.button(tr("Elegir…")).clicked() {
                     if let Some(path) = rfd::FileDialog::new().add_filter("Programa", &["exe"]).pick_file() {
                         self.tracker.programs[slot] = path.to_string_lossy().into_owned();
                     }
@@ -810,27 +811,27 @@ impl App {
             self.download_controls(ui, slot);
             ui.horizontal(|ui| {
                 if self.tracker.child.is_none() {
-                    if ui.button("Iniciar rastreador").clicked() {
+                    if ui.button(tr("Iniciar rastreador")).clicked() {
                         self.tracker.old_helper = false;
                         self.tracker.start_program();
                     }
-                } else if ui.button("Detener rastreador").clicked() {
+                } else if ui.button(tr("Detener rastreador")).clicked() {
                     self.tracker.stop_program();
                 }
-                if ui.button("Calibrar").clicked() {
+                if ui.button(tr("Calibrar")).clicked() {
                     self.tracker.calibration.restart();
                 }
             });
             self.advanced_calibration(ui);
-            ui.checkbox(&mut self.tracker.mirror, "Como un espejo");
-            ui.checkbox(&mut self.tracker.join_eyes, "Parpadear con los dos ojos a la vez (salvo guiño claro)");
-            ui.checkbox(&mut self.tracker.track_body, "Seguir también brazos y manos (solo MediaPipe, al iniciar)")
-                .on_hover_text("Los brazos del modelo (rol Brazo y Mano) copian los tuyos. Necesita pose_landmarker.task junto al ayudante.");
-            ui.checkbox(&mut self.tracker.preview, "Abrir además la ventana de la cámara (al iniciar)");
+            ui.checkbox(&mut self.tracker.mirror, tr("Como un espejo"));
+            ui.checkbox(&mut self.tracker.join_eyes, tr("Parpadear con los dos ojos a la vez (salvo guiño claro)"));
+            ui.checkbox(&mut self.tracker.track_body, tr("Seguir también brazos y manos (solo MediaPipe, al iniciar)"))
+                .on_hover_text(tr("Los brazos del modelo (rol Brazo y Mano) copian los tuyos. Necesita pose_landmarker.task junto al ayudante."));
+            ui.checkbox(&mut self.tracker.preview, tr("Abrir además la ventana de la cámara (al iniciar)"));
             ui.add(egui::Slider::new(&mut self.tracker.smoothing, 0.0..=1.0).text("Suavizado"));
             ui.add(egui::Slider::new(&mut self.tracker.strength, 0.3..=2.0).text("Intensidad"));
             if source == Source::OpenSeeFace {
-                ui.label("Opciones extra de facetracker (avanzado):");
+                ui.label(tr("Opciones extra de facetracker (avanzado):"));
                 ui.text_edit_singleline(&mut self.tracker.extra);
             }
             let time = ui.input(|i| i.time);
@@ -844,7 +845,7 @@ impl App {
             ui.label(format!("Giro {:+.2}  Cabeceo {:+.2}  Inclinación {:+.2}", c.turn, c.nod, c.roll));
             ui.label(format!("Ojos cerrados {:.1} / {:.1}  Boca {:.2}", c.eyes[0], c.eyes[1], c.mouth));
             ui.label(format!("Cejas {:+.1} / {:+.1}  Sonrisa {:+.1}", c.brows[0], c.brows[1], c.smile));
-            ui.label("El modelo lo sigue en el modo de prueba (F5).");
+            ui.label(tr("El modelo lo sigue en el modo de prueba (F5)."));
             if !self.tracker.error.is_empty() {
                 ui.colored_label(Color32::from_rgb(240, 110, 110), &self.tracker.error);
             }

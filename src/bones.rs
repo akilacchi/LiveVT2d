@@ -1,4 +1,5 @@
 //! Pestaña de huesos: los controles que moverá el rastreo facial.
+use livevt2d::i18n::tr;
 use crate::app::{App, Drag};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use livevt2d::math::{v2, V2};
@@ -97,7 +98,7 @@ impl App {
     }
 
     pub(crate) fn bones_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label("Son los controles que moverá el rastreo facial. Por ahora se prueban con los deslizadores.");
+        ui.label(tr("Son los controles que moverá el rastreo facial. Por ahora se prueban con los deslizadores."));
         let create = if self.model.bones.is_empty() { "Crear desde las partes marcadas" } else { "Volver a crear" };
         ui.horizontal_wrapped(|ui| {
             if ui.button(create).clicked() {
@@ -110,7 +111,7 @@ impl App {
                     self.selected_bone = None;
                 }
             }
-            if ui.button("+ Hueso libre").clicked() {
+            if ui.button(tr("+ Hueso libre")).clicked() {
                 let layers: Vec<u32> = self.selection.clone();
                 let center = self
                     .layer_rects()
@@ -126,7 +127,7 @@ impl App {
                 });
                 self.selected_bone = Some(self.model.bones.len() - 1);
             }
-            if ui.button("Restablecer").clicked() {
+            if ui.button(tr("Restablecer")).clicked() {
                 self.bone_values.clear();
             }
         });
@@ -145,12 +146,12 @@ impl App {
         let Some(n) = self.selected_bone.filter(|&n| n < self.model.bones.len()) else { return };
         ui.separator();
         ui.horizontal(|ui| {
-            ui.label("Nombre");
+            ui.label(tr("Nombre"));
             ui.text_edit_singleline(&mut self.model.bones[n].name);
         });
         let kind = &mut self.model.bones[n].kind;
         ui.horizontal(|ui| {
-            ui.label("Tipo");
+            ui.label(tr("Tipo"));
             egui::ComboBox::from_id_salt("tipo_de_hueso").selected_text(kind.name()).show_ui(ui, |ui| {
                 for k in BoneKind::ALL {
                     ui.selectable_value(kind, k, k.name());
@@ -158,14 +159,14 @@ impl App {
             });
         });
         if self.model.bones[n].kind == BoneKind::Jaw {
-            ui.label("La zona que baja se marca en la capa Cara, con su botón de pluma.");
+            ui.label(tr("La zona que baja se marca en la capa Cara, con su botón de pluma."));
         } else {
-            ui.label("Mueve estas capas:");
+            ui.label(tr("Mueve estas capas:"));
             let mut remove = None;
             for &id in &self.model.bones[n].layers {
                 let name = self.model.get(id).map(|l| l.name.clone()).unwrap_or_default();
                 ui.horizontal(|ui| {
-                    if ui.button("x").clicked() {
+                    if ui.button(tr("x")).clicked() {
                         remove = Some(id);
                     }
                     ui.label(name);
@@ -174,7 +175,7 @@ impl App {
             if let Some(id) = remove {
                 self.model.bones[n].layers.retain(|&x| x != id);
             }
-            if ui.button("Añadir las capas elegidas").clicked() {
+            if ui.button(tr("Añadir las capas elegidas")).clicked() {
                 for id in self.selection.clone() {
                     if !self.model.bones[n].layers.contains(&id) {
                         self.model.bones[n].layers.push(id);
@@ -182,7 +183,7 @@ impl App {
                 }
             }
         }
-        if ui.button("Eliminar hueso").clicked() {
+        if ui.button(tr("Eliminar hueso")).clicked() {
             self.model.bones.remove(n);
             self.bone_values.clear();
             self.selected_bone = None;

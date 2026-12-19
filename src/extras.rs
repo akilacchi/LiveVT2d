@@ -1,4 +1,5 @@
 //! Zona de la pupila, mandíbula, formas de boca y máscaras.
+use livevt2d::i18n::tr;
 use crate::app::{App, Drag, Tool};
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use livevt2d::math::{v2, V2};
@@ -274,9 +275,9 @@ impl App {
 
         if role == Role::Pupil {
             ui.separator();
-            ui.label("Zona segura (elipse celeste), con Seleccionar: cuadrado = mover, círculos = tamaño, blanco = girar.");
-            ui.checkbox(&mut self.preview_look, "Previsualizar recorrido");
-            if l.safe.is_some() && ui.button("Zona automática").clicked() {
+            ui.label(tr("Zona segura (elipse celeste), con Seleccionar: cuadrado = mover, círculos = tamaño, blanco = girar."));
+            ui.checkbox(&mut self.preview_look, tr("Previsualizar recorrido"));
+            if l.safe.is_some() && ui.button(tr("Zona automática")).clicked() {
                 l.safe = None;
             }
         }
@@ -288,19 +289,19 @@ impl App {
                 }
             });
             ui.horizontal(|ui| {
-                if !l.is_group && ui.button("Pluma: marcar mandíbula").clicked() {
+                if !l.is_group && ui.button(tr("Pluma: marcar mandíbula")).clicked() {
                     self.cancel_pen();
                     self.tool = Tool::Pen;
                     self.jaw_pen = Some(id);
                 }
-                if !l.jaw_area.is_empty() && ui.button("Volver a automático").clicked() {
+                if !l.jaw_area.is_empty() && ui.button(tr("Volver a automático")).clicked() {
                     l.jaw_area.clear();
                 }
             });
         } else if role != Role::FaceStill {
-            ui.checkbox(&mut l.jaw_follow, "Sigue la mandíbula (dientes, lengua)");
+            ui.checkbox(&mut l.jaw_follow, tr("Sigue la mandíbula (dientes, lengua)"));
         }
-        if self.view == 1 && self.model.turn.pose(id).is_some() && ui.button("Quitar su ajuste de la vista 3/4").clicked() {
+        if self.view == 1 && self.model.turn.pose(id).is_some() && ui.button(tr("Quitar su ajuste de la vista 3/4")).clicked() {
             self.model.turn.poses.retain(|p| p.0 != id);
         }
         if l.is_group {
@@ -312,7 +313,7 @@ impl App {
 
         if matches!(role, Role::MouthClosed | Role::MouthOpen) || !l.shapes.is_empty() {
             ui.separator();
-            ui.label("Formas de boca:");
+            ui.label(tr("Formas de boca:"));
             let editing = self.shape_edit().map(|e| e.1);
             ui.horizontal_wrapped(|ui| {
                 for (kind, (name, _)) in SHAPES.iter().enumerate() {
@@ -330,7 +331,7 @@ impl App {
                     }
                 }
             });
-            if ui.button("Generar A, E, I, O, U básicas").clicked() {
+            if ui.button(tr("Generar A, E, I, O, U básicas")).clicked() {
                 if let Some((_, size)) = self.base_rect(id) {
                     let basic = [(Preset::Open, 1.0), (Preset::Wide, 0.5), (Preset::Wide, 1.0), (Preset::Round, 1.0), (Preset::Pucker, 1.0)];
                     for (kind, (preset, amount)) in basic.into_iter().enumerate() {
@@ -351,9 +352,9 @@ impl App {
                     .map(|n| n.1.clone())
                     .unwrap_or_else(|| "El de la capa".into());
                 ui.horizontal(|ui| {
-                    ui.label("Dibujo");
+                    ui.label(tr("Dibujo"));
                     egui::ComboBox::from_id_salt("dibujo_de_forma").selected_text(text).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut shape.image, None, "El de la capa");
+                        ui.selectable_value(&mut shape.image, None, tr("El de la capa"));
                         for (i, n) in &names {
                             ui.selectable_value(&mut shape.image, Some(*i), n.as_str());
                         }
@@ -361,11 +362,11 @@ impl App {
                 });
                 let mut remove = false;
                 ui.horizontal(|ui| {
-                    if ui.button("Quitar deformación").clicked() {
+                    if ui.button(tr("Quitar deformación")).clicked() {
                         shape.warp.clear();
                     }
-                    remove = ui.button("Borrar forma").clicked();
-                    if ui.button("Terminar").clicked() {
+                    remove = ui.button(tr("Borrar forma")).clicked();
+                    if ui.button(tr("Terminar")).clicked() {
                         self.editing_shape = None;
                     }
                 });
@@ -381,7 +382,7 @@ impl App {
             self.model.layers.iter().filter(|o| o.id != id).map(|o| (o.id, o.name.clone(), o.is_group, o.group)).collect();
         let listed: Vec<(u32, String)> =
             self.model.layers.iter().filter(|o| o.id != id && o.is_mask).map(|o| (o.id, o.name.clone())).collect();
-        ui.checkbox(&mut l.is_mask, "Usar como máscara (la añade a la lista de máscaras)");
+        ui.checkbox(&mut l.is_mask, tr("Usar como máscara (la añade a la lista de máscaras)"));
         let text = match &l.mask {
             None => "Ninguna".into(),
             Some(Mask::Draw(_)) => "Dibujada a mano".into(),
@@ -390,23 +391,23 @@ impl App {
         };
         let mut choice = l.mask.clone();
         ui.horizontal(|ui| {
-            ui.label("Máscara");
+            ui.label(tr("Máscara"));
             egui::ComboBox::from_id_salt("mascara_de_la_capa").selected_text(text).width(200.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut choice, None, "Ninguna");
+                ui.selectable_value(&mut choice, None, tr("Ninguna"));
                 let drawn = matches!(choice, Some(Mask::Draw(_)));
-                if ui.selectable_label(drawn, "Dibujar a mano").clicked() && !drawn {
+                if ui.selectable_label(drawn, tr("Dibujar a mano")).clicked() && !drawn {
                     choice = Some(Mask::Draw(Vec::new()));
                 }
                 ui.separator();
-                ui.label("Lista de máscaras:");
+                ui.label(tr("Lista de máscaras:"));
                 if listed.is_empty() {
-                    ui.weak("(marca una capa con «Usar como máscara»)");
+                    ui.weak(tr("(marca una capa con «Usar como máscara»)"));
                 }
                 for o in &listed {
                     ui.selectable_value(&mut choice, Some(Mask::Layer(o.0)), o.1.as_str());
                 }
                 ui.separator();
-                ui.menu_button("Cualquier otra capa o grupo", |ui| {
+                ui.menu_button(tr("Cualquier otra capa o grupo"), |ui| {
                     let mut other = None;
                     pick_other(ui, &nodes, &mut other);
                     if let Some(t) = other {
@@ -414,7 +415,7 @@ impl App {
                     }
                 });
                 if !names.is_empty() {
-                    ui.menu_button("Archivo importado", |ui| {
+                    ui.menu_button(tr("Archivo importado"), |ui| {
                         for (i, n) in &names {
                             if ui.selectable_label(choice == Some(Mask::File(*i)), n.as_str()).clicked() {
                                 choice = Some(Mask::File(*i));
@@ -431,7 +432,7 @@ impl App {
             l.mask = choice;
         }
         if l.mask.is_some() {
-            ui.checkbox(&mut l.mask_invert, "Invertir (ocultar lo de dentro)");
+            ui.checkbox(&mut l.mask_invert, tr("Invertir (ocultar lo de dentro)"));
         }
         if let Some(Mask::Draw(polys)) = &mut l.mask {
             let drawing = self.drawing_mask == Some(id);
@@ -439,7 +440,7 @@ impl App {
                 if ui.button(if drawing { "Terminar dibujo" } else { "Dibujar" }).clicked() {
                     self.drawing_mask = (!drawing).then_some(id);
                 }
-                if ui.button("Borrar dibujo").clicked() {
+                if ui.button(tr("Borrar dibujo")).clicked() {
                     polys.clear();
                 }
             });
@@ -489,8 +490,8 @@ impl App {
         if defined.is_empty() {
             return;
         }
-        ui.label("Forma:");
-        ui.selectable_value(&mut self.forced_shape, None, "Micrófono");
+        ui.label(tr("Forma:"));
+        ui.selectable_value(&mut self.forced_shape, None, tr("Micrófono"));
         for k in defined {
             ui.selectable_value(&mut self.forced_shape, Some(k), SHAPES[k as usize].0);
         }
