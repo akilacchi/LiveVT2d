@@ -16,7 +16,7 @@ jobs:
       - run: cargo test --release
       - run: cargo build --release
       - name: Comprimir
-        run: Compress-Archive -Path target/release/LiveVT2d.exe, LEEME.md -DestinationPath LiveVT2d-windows.zip
+        run: Compress-Archive -Path target/release/LiveVT2d.exe, target/release/LiveVT2d-Visor.exe, LEEME.md -DestinationPath LiveVT2d-windows.zip
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}

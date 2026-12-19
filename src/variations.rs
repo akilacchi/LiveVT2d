@@ -1,5 +1,6 @@
 //! Pestaña de variaciones: versiones con nombre de una capa o grupo
 //! (un ojo a medio cerrar, una boca en «o»...) para usar en expresiones y rastreo.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::{App, Tab};
 use eframe::egui;
@@ -29,12 +30,12 @@ impl App {
         ui.add_space(4.0);
         let using = self.model.expressions_using(k);
         for &e in &using {
-            ui.label(format!("✔ Es la variación de «{}» en la expresión «{}».", self.model.get(root).map(|l| l.name.clone()).unwrap_or_default(), self.model.expressions[e].name));
+            ui.label(trf!("✔ Es la variación de «{}» en la expresión «{}».", self.model.get(root).map(|l| l.name.clone()).unwrap_or_default(), self.model.expressions[e].name));
         }
         ui.horizontal_wrapped(|ui| {
             if ui.button(tr("Crear expresión con este nombre")).on_hover_text(tr("Su tecla se elige en la pestaña Expresiones")).clicked() {
                 if let Some(e) = self.model.expression_for_variation(k) {
-                    self.status = format!("Expresión «{}» lista: elige su tecla en la pestaña Expresiones.", self.model.expressions[e].name);
+                    self.status = trf!("Expresión «{}» lista: elige su tecla en la pestaña Expresiones.", self.model.expressions[e].name);
                 }
             }
         });
@@ -42,8 +43,8 @@ impl App {
             let name = self.model.get(root).map(|l| l.name.clone()).unwrap_or_default();
             let mut pick = None;
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!("Guardar «{name}» en la expresión"));
-                egui::ComboBox::from_id_salt(("var_expr", k)).selected_text("elige…").show_ui(ui, |ui| {
+                ui.label(trf!("Guardar «{}» en la expresión", name));
+                egui::ComboBox::from_id_salt(("var_expr", k)).selected_text(tr("elige…")).show_ui(ui, |ui| {
                     for (e, ex) in self.model.expressions.iter().enumerate() {
                         if ui.selectable_label(false, &ex.name).clicked() {
                             pick = Some(e);
@@ -165,7 +166,7 @@ impl App {
         }
         ui.horizontal(|ui| {
             if ui.button(tr("+ Nueva variación")).on_hover_text(tr("Copia la que estás viendo y la deja lista para editar")).clicked() {
-                let name = format!("Variación {}", list.len() + 1);
+                let name = trf!("Variación {}", list.len() + 1);
                 let k = self.model.add_variation(root, &name, active);
                 self.select_variation(root, Some(k));
             }
@@ -213,7 +214,7 @@ impl App {
             VarUse::Face => self.face_options(ui, k),
             VarUse::Phase => {
                 if let Some((n, total)) = self.model.phase_of(k) {
-                    ui.label(format!("Fase {n} de {total} (la base es la fase 1; el orden es el de la lista)."));
+                    ui.label(trf!("Fase {} de {} (la base es la fase 1; el orden es el de la lista).", n, total));
                 }
             }
         }
@@ -224,14 +225,14 @@ impl App {
         let label = if is_group { "Mostrar variación como nuevo grupo" } else { "Mostrar variación como nueva capa" };
         let ready = self.model.variations[k].function != VarUse::None;
         let hint = if ready { "Crea una copia con los cambios aplicados y la deja en la lista de capas" } else { "Primero elige para qué sirve (paso 2)" };
-        if ui.add_enabled(ready, egui::Button::new(label)).on_hover_text(hint).clicked() {
+        if ui.add_enabled(ready, egui::Button::new(tr(label))).on_hover_text(tr(hint)).clicked() {
             match self.model.variation_as_layers(k) {
                 Some(new) => {
                     // La capa original vuelve a verse como base.
                     self.select_variation(root, None);
                     self.selection = vec![new];
                     let name = self.model.get(new).map(|l| l.name.clone()).unwrap_or_default();
-                    self.status = format!("«{name}» añadida a la lista de capas.");
+                    self.status = trf!("«{}» añadida a la lista de capas.", name);
                 }
                 None => self.status = "No se pudo crear la copia de la variación.".into(),
             }

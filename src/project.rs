@@ -1,4 +1,5 @@
 //! Guardado del modelo en texto (.livevt). Las imágenes se referencian por ruta.
+use crate::trf;
 use crate::math::{v2, V2};
 use crate::rig::{Bone, BoneKind};
 use crate::model::{Expression, Layer, Mask, Model, MouthShape, Physics, Pose, Role, Side, SourceRef};
@@ -48,7 +49,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t15\n");
+    let mut s = String::from("livevt2d\t16\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -112,6 +113,11 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
         s += &format!("var\t{}\t{}\t{}\t{}\n", v.root, clean(&v.expr.name), v.function.code(), v.kind.code());
         poses(&mut s, &v.expr.poses);
     }
+    for l in &model.layers {
+        if let Some(e) = &l.erased {
+            s += &format!("erase\t{}\t{}\t{}\t{}\n", l.id, e.w, e.h, e.text());
+        }
+    }
     for p in &model.params {
         s += &format!("param\t{}\t{}\t{}\n", p.root, p.channel.code(), p.invert as u8);
     }
@@ -127,7 +133,7 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
 }
 
 fn num<T: std::str::FromStr>(s: &str) -> Result<T, String> {
-    s.parse().map_err(|_| format!("valor inválido: {s}"))
+    s.parse().map_err(|_| trf!("valor inválido: {}", s))
 }
 fn maybe<T: std::str::FromStr>(s: &str) -> Result<Option<T>, String> {
     if s == "-" { Ok(None) } else { num(s).map(Some) }
@@ -198,6 +204,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t13") => 13,
         Some("livevt2d\t14") => 14,
         Some("livevt2d\t15") => 15,
+        Some("livevt2d\t16") => 16,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
@@ -299,6 +306,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                         None => 0.0,
                     },
                     is_mask: extra.get(19) == Some(&"1"),
+                    erased: None,
                     grid: [byte(extra.get(20)), byte(extra.get(21))],
                     tint: if extra.len() > 24 { [byte(extra.get(22)), byte(extra.get(23)), byte(extra.get(24))] } else { [255, 255, 255] },
                     colorize: match extra.get(25) {
@@ -336,6 +344,13 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                 channel: crate::tracking::Channel::from_code(num(channel)?),
                 invert: *invert == "1",
             }),
+            ["erase", id, w, h, runs] => {
+                let id: u32 = num(id)?;
+                let erased = crate::magic::Erased::parse(num(w)?, num(h)?, runs).ok_or("borrado inválido")?;
+                if let Some(l) = model.get_mut(id) {
+                    l.erased = Some(erased);
+                }
+            }
             ["varsel", root, k] => model.var_active.push((num(root)?, num(k)?)),
             ["pose", id, x, y, rot, scale, visible, warp, stretch @ ..] if stretch.len() == 0 || stretch.len() == 2 => {
                 let pose = Pose {

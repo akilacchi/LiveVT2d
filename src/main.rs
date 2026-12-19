@@ -11,12 +11,14 @@ mod toolopts;
 mod gizmo;
 mod pixel;
 mod split;
+mod smart;
 mod tracker;
 mod expressions;
 mod extras;
 mod input;
 mod turn;
 mod variations;
+mod viewer;
 
 fn main() -> eframe::Result<()> {
     if std::env::args().any(|a| a == "--tras-actualizar") {

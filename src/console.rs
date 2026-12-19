@@ -1,5 +1,7 @@
 //! Consola interna: recoge lo que escriben los programas externos y descarga
 //! los rastreadores sin abrir ventanas de terminal.
+use livevt2d::i18n::tr;
+use livevt2d::trf;
 use crate::app::settings_file;
 use livevt2d::scan::find_file;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -99,6 +101,12 @@ pub(crate) fn run(console: &Console, command: &mut Command) -> Result<(), String
     if status.success() { Ok(()) } else { Err(format!("{:?} terminó con error ({status})", command.get_program())) }
 }
 
+/// Como `run`, pero sin escribir nada en la consola (para intentos que pueden fallar).
+pub(crate) fn run_silent(command: &mut Command) -> bool {
+    quiet(command).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    command.status().map(|s| s.success()).unwrap_or(false)
+}
+
 /// Carpeta donde se instalan los rastreadores: junto al programa si se puede
 /// escribir ahí, y si no, en los ajustes del usuario.
 pub(crate) fn install_root() -> Option<PathBuf> {
@@ -184,7 +192,7 @@ pub(crate) fn start_download(console: &Console, slot: usize, root: PathBuf) -> D
     std::thread::spawn(move || {
         let outcome = download(&log, &PACKAGES[slot], &root);
         if let Err(e) = &outcome {
-            log.push(format!("ERROR: {e}"));
+            log.push(trf!("ERROR: {}", e));
         }
         if let Ok(mut r) = done.lock() {
             *r = Some(outcome);
@@ -241,7 +249,8 @@ pub(crate) fn fetch_license(console: &Console, slot: usize) -> LicenseText {
             let mut last = String::from("sin dirección");
             let mut found = None;
             for url in PACKAGES[slot].license_raw {
-                match run(&log, Command::new("curl").args(["-fsSL", "-o", &file.to_string_lossy(), url])) {
+                let _ = &log;
+                match run_silent(Command::new("curl").args(["-fsSL", "-o", &file.to_string_lossy(), url])).then_some(()).ok_or_else(|| tr("No se encontró el texto de la licencia.")) {
                     Ok(_) => {
                         found = std::fs::read_to_string(&file).ok();
                         if found.is_some() {
@@ -270,21 +279,21 @@ fn download(console: &Console, package: &Package, root: &Path) -> Result<(PathBu
     let (info, zip) = (work.join("release.json"), work.join("paquete.zip"));
     let text = |p: &Path| p.to_string_lossy().into_owned();
 
-    console.push(format!("Buscando {} en GitHub…", package.title));
+    console.push(trf!("Buscando {} en GitHub…", package.title));
     run(console, Command::new("curl").args(["-fsSL", "-H", "User-Agent: LiveVT2d", "-o", &text(&info), package.api]))
-        .map_err(|e| format!("{e}. Si es el ayudante de MediaPipe, ¿ya se publicó el «release» ayudante en el repositorio?"))?;
+        .map_err(|e| trf!("{}. Si es el ayudante de MediaPipe, ¿ya se publicó el «release» ayudante en el repositorio?", e))?;
     let json = std::fs::read_to_string(&info).map_err(|e| e.to_string())?;
     let url = livevt2d::update::zip_link(&json).ok_or("El release no tiene ningún archivo .zip.")?;
     let mut tag = livevt2d::update::json_string(&json, "tag_name").unwrap_or_default();
 
-    console.push(format!("Descargando {url}"));
-    console.push("Puede tardar unos minutos (MediaPipe pesa cientos de MB)…");
+    console.push(trf!("Descargando {}", url));
+    console.push(tr("Puede tardar unos minutos (MediaPipe pesa cientos de MB)…"));
     run(console, Command::new("curl").args(["-fsSL", "-o", &text(&zip), &url]))?;
 
-    console.push("Descomprimiendo…");
+    console.push(tr("Descomprimiendo…"));
     run(console, Command::new("tar").args(["-xf", &text(&zip), "-C", &text(&files)]))?;
     let _ = std::fs::remove_file(&zip);
-    find_file(&files, package.exe).ok_or_else(|| format!("El paquete no contiene {}.", package.exe))?;
+    find_file(&files, package.exe).ok_or_else(|| trf!("El paquete no contiene {}.", package.exe))?;
     // El ayudante de MediaPipe lleva su número de versión dentro del paquete (su etiqueta es siempre «ayudante»).
     if package.version_url.is_some() {
         if let Some(v) = find_file(&files, "version.txt").and_then(|p| std::fs::read_to_string(p).ok()) {
@@ -297,19 +306,27 @@ fn download(console: &Console, package: &Package, root: &Path) -> Result<(PathBu
     // Todo bien: ahora sí se reemplaza lo anterior.
     let target = base.join("archivos");
     std::fs::remove_dir_all(&target).or_else(|e| if target.exists() { Err(e) } else { Ok(()) }).map_err(|e| {
-        format!("No se pudo reemplazar la versión anterior ({e}). Detén el rastreador y vuelve a intentarlo.")
+        trf!("No se pudo reemplazar la versión anterior ({}). Detén el rastreador y vuelve a intentarlo.", e)
     })?;
     std::fs::rename(&files, &target).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::write(base.join("version.txt"), &tag);
     // La licencia se guarda junto al programa.
     for url in package.license_raw {
-        if run(console, Command::new("curl").args(["-fsSL", "-o", &text(&base.join("LICENCIA.txt")), url])).is_ok() {
+        if run_silent(Command::new("curl").args(["-fsSL", "-o", &text(&base.join("LICENCIA.txt")), url])) {
             break;
         }
     }
+    if !base.join("LICENCIA.txt").exists() {
+        for name in ["LICENSE", "LICENSE.txt", "LICENCIA.txt"] {
+            if let Some(f) = find_file(&target, name) {
+                let _ = std::fs::copy(f, base.join("LICENCIA.txt"));
+                break;
+            }
+        }
+    }
     let exe = find_file(&target, package.exe).ok_or("No se encuentra el programa instalado.")?;
-    console.push(format!("Listo: {}", exe.display()));
+    console.push(trf!("Listo: {}", exe.display()));
     Ok((exe, tag))
 }
 

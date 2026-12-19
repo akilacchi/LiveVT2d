@@ -1,3 +1,4 @@
+use crate::trf;
 use crate::math::{mirror, v2, V2, Xf};
 use crate::rig::{Bone, Transient, LIVE};
 
@@ -342,6 +343,8 @@ pub struct Layer {
     pub chain_reach: f32,
     /// Aparece en la lista de máscaras para aplicarla a otras capas.
     pub is_mask: bool,
+    /// Píxeles de la imagen que se han borrado (fondo quitado), sin tocar el archivo.
+    pub erased: Option<crate::magic::Erased>,
     /// Divisiones de la malla (columnas, filas); 0 = automática.
     pub grid: [u8; 2],
     /// Tinte que multiplica los colores (blanco = sin cambio).
@@ -734,6 +737,7 @@ impl Model {
             chain_phys: false,
             chain_reach: 0.0,
             is_mask: false,
+            erased: None,
             grid: [0, 0],
             tint: [255, 255, 255],
             colorize: 0.0,
@@ -1176,7 +1180,7 @@ impl Model {
         if let Some(l) = self.get_mut(group) {
             l.name = match role {
                 r if r == Role::MouthClosed || r == Role::MouthOpen => r.name().to_string(),
-                r => format!("{} · {}", side.eye_name(), r.name().to_lowercase()),
+                r => trf!("{} · {}", side.eye_name(), r.name().to_lowercase()),
             };
         }
         self.assign_role(group, role, side);
@@ -1638,7 +1642,7 @@ impl Model {
     pub fn variation_as_layers(&mut self, k: usize) -> Option<u32> {
         let var = self.variations.get(k)?.clone();
         let name = var.expr.name.trim().to_string();
-        let name = if name.is_empty() { format!("Variación {}", k + 1) } else { name };
+        let name = if name.is_empty() { trf!("Variación {}", k + 1) } else { name };
         self.get(var.root)?;
         let old: Vec<u32> = self.layers.iter().filter(|l| self.depends_on(l.id, var.root)).map(|l| l.id).collect();
         let at = self.world(var.root);
@@ -1692,7 +1696,7 @@ impl Model {
         l.is_mask = true;
         l.visible = false;
         l.cut = false;
-        l.name = format!("Máscara {n}");
+        l.name = trf!("Máscara {}", n);
         Some(id)
     }
 

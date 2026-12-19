@@ -1,4 +1,5 @@
 //! Rastreo facial: recibe datos de un programa externo y los aplica al modelo.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::{settings_file, App};
 use crate::console::{self, Console, Download};
@@ -281,6 +282,15 @@ impl Tracker {
         }
     }
 
+    /// ¿Hay un programa de rastreo elegido que se pueda iniciar solo?
+    pub(crate) fn can_autostart(&self) -> bool {
+        if self.source == Source::Off {
+            return false;
+        }
+        let slot = (self.source == Source::MediaPipe) as usize;
+        std::path::Path::new(self.programs[slot].trim().trim_matches('"')).is_file()
+    }
+
     pub(crate) fn start_program(&mut self) {
         self.stop_program();
         let slot = (self.source == Source::MediaPipe) as usize;
@@ -334,7 +344,7 @@ impl Tracker {
         // Lo que escriba el programa va a la consola interna y a un archivo.
         self.console.restart_log();
         console::quiet(&mut command).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        self.console.push(format!("> {}", path.display()));
+        self.console.push(trf!("> {}", path.display()));
         match command.spawn() {
             Ok(mut child) => {
                 if let Some(out) = child.stdout.take() {
@@ -348,7 +358,7 @@ impl Tracker {
                 self.calibration.restart();
                 self.outline = None;
             }
-            Err(e) => self.error = format!("No se pudo abrir el programa: {e}"),
+            Err(e) => self.error = trf!("No se pudo abrir el programa: {}", e),
         }
     }
 
@@ -391,6 +401,47 @@ impl Tracker {
         for n in 0..o.points.len() {
             painter.circle_filled(at(n), if n >= 66 { 3.0 } else { 1.5 }, Color32::WHITE);
         }
+    }
+
+    /// Los brazos tal como los ve la cámara: hombro, codo y muñeca de cada lado.
+    pub(crate) fn draw_body(&self, ui: &mut egui::Ui, time: f64) {
+        let (area, _) = ui.allocate_exact_size(egui::vec2(280.0, 210.0), egui::Sense::hover());
+        let painter = ui.painter_at(area);
+        painter.rect_filled(area, 4.0, Color32::BLACK);
+        let fresh = time - self.body_received < 0.5;
+        let Some(body) = self.body.filter(|_| fresh) else {
+            let text = if self.track_body { tr("Sin datos de brazos") } else { tr("Brazos desactivados") };
+            painter.text(area.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(14.0), Color32::GRAY);
+            return;
+        };
+        // El paquete trae píxeles de la imagen de la cámara.
+        let (cw, ch) = (self.width.max(1) as f32, self.height.max(1) as f32);
+        let scale = (area.width() / cw).min(area.height() / ch);
+        let size = egui::vec2(cw * scale, ch * scale);
+        let corner = area.center() - size * 0.5;
+        painter.rect_stroke(egui::Rect::from_min_size(corner, size), 0.0, egui::Stroke::new(1.0, Color32::GRAY));
+        let at = |p: livevt2d::math::V2| {
+            let x = if self.mirror { cw - p.x } else { p.x };
+            corner + egui::vec2(x * scale, p.y * scale)
+        };
+        let colors = [Color32::from_rgb(90, 200, 255), Color32::from_rgb(255, 170, 80)];
+        for (n, arm) in body.arms.iter().enumerate() {
+            let alpha = if body.seen[n] { 255 } else { 70 };
+            let color = Color32::from_rgba_unmultiplied(colors[n].r(), colors[n].g(), colors[n].b(), alpha);
+            let points = arm.map(at);
+            painter.line_segment([points[0], points[1]], egui::Stroke::new(3.0, color));
+            painter.line_segment([points[1], points[2]], egui::Stroke::new(3.0, color));
+            for (k, point) in points.iter().enumerate() {
+                painter.circle_filled(*point, if k == 2 { 6.0 } else { 4.0 }, color);
+            }
+        }
+        painter.text(
+            area.left_top() + egui::vec2(6.0, 4.0),
+            egui::Align2::LEFT_TOP,
+            trf!("Brazos vistos: {} / {}", body.seen[0] as u8, body.seen[1] as u8),
+            egui::FontId::proportional(12.0),
+            Color32::WHITE,
+        );
     }
 
     fn status(&self, time: f64) -> (&'static str, Color32) {
@@ -479,10 +530,10 @@ impl App {
             if t.source == Source::MediaPipe && !t.old_helper && tail.contains("unrecognized arguments") {
                 // Ayudante anterior a la 0.16: se reintenta sin pedir resolución ni cuadros.
                 t.old_helper = true;
-                t.console.push("El ayudante MediaPipe instalado es antiguo y no admite resolución; se inicia sin ella. Actualízalo desde Rastreadores para usarla.");
+                t.console.push(tr("El ayudante MediaPipe instalado es antiguo y no admite resolución; se inicia sin ella. Actualízalo desde Rastreadores para usarla."));
                 t.start_program();
             } else {
-                t.error = format!("El programa de rastreo se cerró. Revisa la cámara y la ruta.{}", tail);
+                t.error = trf!("El programa de rastreo se cerró. Revisa la cámara y la ruta.{}", tail);
             }
         }
         let shape = t.now.shape;
@@ -749,7 +800,7 @@ impl App {
             for (n, (name, help)) in tracking::CAL_POSES.iter().enumerate() {
                 ui.horizontal(|ui| {
                     let done = self.tracker.extremes.poses[n].is_some();
-                    ui.label(if done { format!("✔ {}", tr(name)) } else { format!("— {}", tr(name)) }).on_hover_text(tr(help));
+                    ui.label(if done { trf!("✔ {}", tr(name)) } else { trf!("— {}", tr(name)) }).on_hover_text(tr(help));
                     match &self.tracker.recorder {
                         Some(r) if r.pose == n => {
                             ui.add(egui::ProgressBar::new(r.progress()).desired_width(90.0));
@@ -797,7 +848,7 @@ impl App {
         } else {
             let slot = (source == Source::MediaPipe) as usize;
             let file = if slot == 0 { "facetracker.exe" } else { "LiveVT2d-mediapipe.exe" };
-            ui.label(format!("Programa: {file}"));
+            ui.label(trf!("Programa: {}", file));
             ui.horizontal(|ui| {
                 ui.text_edit_singleline(&mut self.tracker.programs[slot]);
                 if ui.button(tr("Elegir…")).clicked() {
@@ -841,6 +892,10 @@ impl App {
                 ui.label(format!("{:.0} datos por segundo", 1.0 / self.tracker.interval));
             }
             self.tracker.draw_outline(ui, time);
+            if self.tracker.track_body {
+                self.tracker.draw_body(ui, time);
+                ui.label(tr("Los círculos grandes son las muñecas: es lo que mueve la mano del modelo."));
+            }
             let c = self.tracker.now;
             ui.label(format!("Giro {:+.2}  Cabeceo {:+.2}  Inclinación {:+.2}", c.turn, c.nod, c.roll));
             ui.label(format!("Ojos cerrados {:.1} / {:.1}  Boca {:.2}", c.eyes[0], c.eyes[1], c.mouth));

@@ -1,4 +1,5 @@
 //! Menú de la herramienta elegida y selección de varios puntos al deformar.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::{App, Drag, Tool};
 use eframe::egui::{self, Pos2};
@@ -51,6 +52,7 @@ fn tool_name(tool: Tool) -> &'static str {
         Tool::Physics => "Físicas",
         Tool::Pen => "Pluma",
         Tool::Deform => "Deformar",
+        Tool::Magic => "Varita",
     }
 }
 
@@ -188,7 +190,7 @@ impl App {
     }
 
     pub(crate) fn tool_menu(&mut self, ui: &mut egui::Ui) {
-        let title = format!("Herramienta: {}", tool_name(self.tool));
+        let title = trf!("Herramienta: {}", tool_name(self.tool));
         ui.menu_button(title, |ui| {
             let at = self.view_center;
             self.tool_items(ui, at);
@@ -218,7 +220,7 @@ impl App {
                 return;
             };
             let name = |app: &App, id: u32| app.model.get(id).map(|l| l.name.clone()).unwrap_or_default();
-            ui.label(format!("Capa: {}", name(self, id)));
+            ui.label(trf!("Capa: {}", name(self, id)));
             // La pareja: la misma parte al otro lado de la cara.
             let pair = self.model.pair_of(id, &self.layer_rects());
             let from = pair.map(|other| {
@@ -248,7 +250,7 @@ impl App {
                         }
                     }
                     if let Some((other, label)) = from {
-                        if ui.button(format!("Copiar de {label} en espejo")).clicked() {
+                        if ui.button(trf!("Copiar de {} en espejo", label)).clicked() {
                             ui.close_menu();
                             let pivot = self.model.get(other).and_then(|l| self.transfer(other, id, l.pivot, true));
                             if let (Some(q), Some(l)) = (pivot, self.model.get_mut(id)) {
@@ -272,7 +274,7 @@ impl App {
                         }
                     }
                     if let Some((other, label)) = from {
-                        if ui.button(format!("Copiar de {label} en espejo")).clicked() {
+                        if ui.button(trf!("Copiar de {} en espejo", label)).clicked() {
                             ui.close_menu();
                             let Some(source) = self.model.get(other) else { return };
                             let map = |points: &[V2]| points.iter().filter_map(|&p| self.transfer(other, id, p, true)).collect::<Vec<_>>();
@@ -292,7 +294,7 @@ impl App {
                         self.ropes.remove(&id);
                     }
                     if let Some((other, label)) = from {
-                        if ui.button(format!("Copiar de {label} en espejo")).clicked() {
+                        if ui.button(trf!("Copiar de {} en espejo", label)).clicked() {
                             ui.close_menu();
                             let mut physics = self.model.get(other).and_then(|l| l.physics.clone());
                             if let Some(ph) = &mut physics {
@@ -311,6 +313,7 @@ impl App {
                         }
                     }
                 }
+                Tool::Magic => self.smart_menu(ui, id),
                 Tool::Pen => {
                     ui.checkbox(&mut self.picked.loose, tr("La parte nueva queda suelta (no unida)"));
                     self.split_menu(ui);
@@ -430,7 +433,7 @@ impl App {
             for l in images() {
                 let (r, s) = self.model.effective(l.id);
                 if r == state && (mouth || s == side) {
-                    list.push((format!("{} — {}", tr(state.name()), l.name), l.id, None));
+                    list.push((trf!("{} — {}", tr(state.name()), l.name), l.id, None));
                 }
             }
         }
@@ -485,11 +488,11 @@ impl App {
         }
         ui.separator();
         if let Some((other, label)) = from {
-            if ui.button(format!("Copiar deformación de {label} en espejo")).clicked() {
+            if ui.button(trf!("Copiar deformación de {} en espejo", label)).clicked() {
                 ui.close_menu();
                 self.copy_warp(other, id, true);
             }
-            if ui.button(format!("Copiar deformación de {label} tal cual")).clicked() {
+            if ui.button(trf!("Copiar deformación de {} tal cual", label)).clicked() {
                 ui.close_menu();
                 self.copy_warp(other, id, false);
             }
@@ -520,7 +523,7 @@ impl App {
                 ui.close_menu();
                 self.picked.clear();
             }
-            if ui.button(format!("Restablecer los {} puntos elegidos", chosen.len())).clicked() {
+            if ui.button(trf!("Restablecer los {} puntos elegidos", chosen.len())).clicked() {
                 ui.close_menu();
                 let mut value = self.offsets(id);
                 for n in chosen {
@@ -558,11 +561,11 @@ impl App {
         ui.separator();
         let pupil = self.model.effective(id).0 == Role::Pupil;
         if let Some((other, label)) = from {
-            if ui.button(format!("Colocar en espejo de {label}")).clicked() {
+            if ui.button(trf!("Colocar en espejo de {}", label)).clicked() {
                 ui.close_menu();
                 self.mirror_placement(other, id);
             }
-            if pupil && ui.button(format!("Copiar zona segura de {label} en espejo")).clicked() {
+            if pupil && ui.button(trf!("Copiar zona segura de {} en espejo", label)).clicked() {
                 ui.close_menu();
                 self.copy_safe(other, id);
             }

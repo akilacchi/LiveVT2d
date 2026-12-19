@@ -389,3 +389,181 @@ Buscando actualizaciones de MediaPipe…|Checking for MediaPipe updates…|Media
 Actualizar MediaPipe a|Update MediaPipe to|MediaPipeを更新:|将 MediaPipe 更新到|MediaPipe 업데이트:|Atualizar o MediaPipe para|Mettre à jour MediaPipe vers
 MediaPipe está al día.|MediaPipe is up to date.|MediaPipeは最新です。|MediaPipe 已是最新。|MediaPipe가 최신입니다.|O MediaPipe está atualizado.|MediaPipe est à jour.
 Buscar actualización de MediaPipe|Check for MediaPipe update|MediaPipeのアップデートを確認|检查 MediaPipe 更新|MediaPipe 업데이트 확인|Buscar atualização do MediaPipe|Rechercher une mise à jour de MediaPipe
+Ojos|Eyes|目|眼睛|눈|Olhos|Yeux
+Pelo corto (secciones)|Short hair (sections)|短い髪(部位別)|短发(分区)|짧은 머리(구역)|Cabelo curto (seções)|Cheveux courts (sections)
+Cuerpo|Body|体|身体|몸|Corpo|Corps
+Accesorios|Accessories|アクセサリー|配饰|액세서리|Acessórios|Accessoires
+Cara|Face|顔|脸|얼굴|Rosto|Visage
+Pelo|Hair|髪|头发|머리카락|Cabelo|Cheveux
+Boca|Mouth|口|嘴|입|Boca|Bouche
+Rastreadores|Trackers|トラッカー|追踪器|트래커|Rastreadores|Traqueurs
+Rastreo facial|Face tracking|フェイストラッキング|面部追踪|얼굴 트래킹|Rastreamento facial|Suivi du visage
+Consola|Console|コンソール|控制台|콘솔|Console|Console
+Licencia|License|ライセンス|许可证|라이선스|Licença|Licence
+Cambios sin guardar|Unsaved changes|未保存の変更|未保存的更改|저장되지 않은 변경|Alterações não salvas|Modifications non enregistrées
+Borrar rastreador|Delete tracker|トラッカーを削除|删除追踪器|트래커 삭제|Apagar rastreador|Supprimer le traqueur
+Quitar archivo|Remove file|ファイルを削除|移除文件|파일 제거|Remover arquivo|Retirer le fichier
+Actualización instalada|Update installed|アップデートをインストールしました|更新已安装|업데이트 설치됨|Atualização instalada|Mise à jour installée
+Actualización instalada. Reinicia LiveVT2d.|Update installed. Restart LiveVT2d.|アップデートをインストールしました。LiveVT2dを再起動してください。|更新已安装。请重启 LiveVT2d。|업데이트가 설치되었습니다. LiveVT2d를 다시 시작하세요.|Atualização instalada. Reinicie o LiveVT2d.|Mise à jour installée. Redémarrez LiveVT2d.
+Actualizado a {}. Cierra y vuelve a abrir LiveVT2d.|Updated to {}. Close and reopen LiveVT2d.|{}に更新しました。LiveVT2dを閉じて開き直してください。|已更新到 {}。请关闭并重新打开 LiveVT2d。|{}(으)로 업데이트되었습니다. LiveVT2d를 닫고 다시 여세요.|Atualizado para {}. Feche e abra o LiveVT2d novamente.|Mis à jour vers {}. Fermez et rouvrez LiveVT2d.
+Actualizar a {}|Update to {}|{}に更新|更新到 {}|{}(으)로 업데이트|Atualizar para {}|Mettre à jour vers {}
+Hay una versión nueva ({}). Ayuda > Actualizar.|There is a new version ({}). Help > Update.|新しいバージョン({})があります。ヘルプ > 更新。|有新版本({})。帮助 > 更新。|새 버전({})이 있습니다. 도움말 > 업데이트.|Há uma nova versão ({}). Ajuda > Atualizar.|Une nouvelle version ({}) est disponible. Aide > Mettre à jour.
+Hay una versión nueva del ayudante de MediaPipe ({}). Ayuda > Actualizar MediaPipe.|There is a new MediaPipe helper version ({}). Help > Update MediaPipe.|MediaPipeヘルパーの新バージョン({})があります。ヘルプ > MediaPipeを更新。|MediaPipe 辅助程序有新版本({})。帮助 > 更新 MediaPipe。|MediaPipe 도우미의 새 버전({})이 있습니다. 도움말 > MediaPipe 업데이트.|Há uma nova versão do ajudante MediaPipe ({}). Ajuda > Atualizar MediaPipe.|Une nouvelle version de l'assistant MediaPipe ({}) est disponible. Aide > Mettre à jour MediaPipe.
+Hay una versión nueva: {}|There is a new version: {}|新しいバージョンがあります: {}|有新版本:{}|새 버전이 있습니다: {}|Há uma nova versão: {}|Une nouvelle version est disponible : {}
+Versión instalada: {}|Installed version: {}|インストール済みバージョン: {}|已安装版本:{}|설치된 버전: {}|Versão instalada: {}|Version installée : {}
+Ya está la {}: reinicia el programa.|{} is ready: restart the program.|{}の準備ができました。プログラムを再起動してください。|{} 已就绪:请重启程序。|{} 준비 완료: 프로그램을 다시 시작하세요.|A {} está pronta: reinicie o programa.|La {} est prête : redémarrez le programme.
+LiveVT2d se actualizó a {}. ¿Quieres reiniciarlo ahora?|LiveVT2d was updated to {}. Restart it now?|LiveVT2dが{}に更新されました。今すぐ再起動しますか?|LiveVT2d 已更新到 {}。要现在重启吗?|LiveVT2d가 {}(으)로 업데이트되었습니다. 지금 다시 시작할까요?|O LiveVT2d foi atualizado para {}. Quer reiniciá-lo agora?|LiveVT2d a été mis à jour vers {}. Le redémarrer maintenant ?
+No se pudo: {}|Failed: {}|失敗しました: {}|失败:{}|실패: {}|Não foi possível: {}|Échec : {}
+No se pudo guardar: {}|Could not save: {}|保存できませんでした: {}|无法保存:{}|저장할 수 없습니다: {}|Não foi possível salvar: {}|Impossible d'enregistrer : {}
+No se pudo abrir: {}|Could not open: {}|開けませんでした: {}|无法打开:{}|열 수 없습니다: {}|Não foi possível abrir: {}|Impossible d'ouvrir : {}
+No se pudo abrir el programa: {}|Could not open the program: {}|プログラムを開けませんでした: {}|无法打开程序:{}|프로그램을 열 수 없습니다: {}|Não foi possível abrir o programa: {}|Impossible d'ouvrir le programme : {}
+No se pudo descargar: {}|Could not download: {}|ダウンロードできませんでした: {}|无法下载:{}|다운로드할 수 없습니다: {}|Não foi possível baixar: {}|Impossible de télécharger : {}
+No se pudo crear el acceso directo: {}|Could not create the shortcut: {}|ショートカットを作成できませんでした: {}|无法创建快捷方式:{}|바로가기를 만들 수 없습니다: {}|Não foi possível criar o atalho: {}|Impossible de créer le raccourci : {}
+Guardado en {}|Saved to {}|{}に保存しました|已保存到 {}|{}에 저장됨|Salvo em {}|Enregistré dans {}
+Faltan {} imágenes (¿se movieron?).|{} images are missing (were they moved?).|画像が{}枚見つかりません(移動しましたか?)。|缺少 {} 张图像(是否被移动了?)。|이미지 {}개가 없습니다(옮기셨나요?).|Faltam {} imagens (foram movidas?).|{} images manquent (déplacées ?).
+Capas importadas: {}|Imported layers: {}|読み込んだレイヤー: {}|已导入图层:{}|가져온 레이어: {}|Camadas importadas: {}|Calques importés : {}
+Copiadas {} capas.|Copied {} layers.|{}枚のレイヤーをコピーしました。|已复制 {} 个图层。|레이어 {}개를 복사했습니다.|{} camadas copiadas.|{} calques copiés.
+Dividida en {} capas.|Split into {} layers.|{}枚のレイヤーに分割しました。|已拆分为 {} 个图层。|레이어 {}개로 나누었습니다.|Dividida em {} camadas.|Divisé en {} calques.
+{} capas seleccionadas|{} layers selected|{}枚のレイヤーを選択中|已选择 {} 个图层|레이어 {}개 선택됨|{} camadas selecionadas|{} calques sélectionnés
+{} borrado.|{} deleted.|{}を削除しました。|已删除 {}。|{}이(가) 삭제되었습니다.|{} apagado.|{} supprimé.
+{} listo para iniciar.|{} ready to start.|{}を開始できます。|{} 已可启动。|{} 시작 준비 완료.|{} pronto para iniciar.|{} prêt à démarrer.
+Herramienta: {}|Tool: {}|ツール: {}|工具:{}|도구: {}|Ferramenta: {}|Outil : {}
+Hueso {}|Bone {}|ボーン {}|骨骼 {}|뼈 {}|Osso {}|Os {}
+Variación {}|Variation {}|バリエーション {}|变体 {}|변형 {}|Variação {}|Variante {}
+Expresión {}|Expression {}|表情 {}|表情 {}|표정 {}|Expressão {}|Expression {}
+Máscara {}|Mask {}|マスク {}|蒙版 {}|마스크 {}|Máscara {}|Masque {}
+Capa: {}|Layer: {}|レイヤー: {}|图层:{}|레이어: {}|Camada: {}|Calque : {}
+Archivo: {}|File: {}|ファイル: {}|文件:{}|파일: {}|Arquivo: {}|Fichier : {}
+Programa: {}|Program: {}|プログラム: {}|程序:{}|프로그램: {}|Programa: {}|Programme : {}
+En: {}|At: {}|場所: {}|位置:{}|위치: {}|Em: {}|Dans : {}
+Encontrado: {}|Found: {}|見つかりました: {}|找到:{}|찾음: {}|Encontrado: {}|Trouvé : {}
+Licencia: {}|License: {}|ライセンス: {}|许可证:{}|라이선스: {}|Licença: {}|Licence : {}
+Carpeta de instalación: {}|Install folder: {}|インストール先: {}|安装文件夹:{}|설치 폴더: {}|Pasta de instalação: {}|Dossier d'installation : {}
+Se borrará la carpeta {} y todo lo que tiene dentro.|The folder {} and everything inside it will be deleted.|フォルダ {} とその中身がすべて削除されます。|将删除文件夹 {} 及其中所有内容。|{} 폴더와 그 안의 모든 것이 삭제됩니다.|A pasta {} e tudo o que há nela será apagado.|Le dossier {} et tout son contenu seront supprimés.
+Buscando {} en GitHub…|Looking for {} on GitHub…|GitHubで{}を検索中…|正在 GitHub 上查找 {}…|GitHub에서 {} 찾는 중…|Procurando {} no GitHub…|Recherche de {} sur GitHub…
+Descargando {}|Downloading {}|{}をダウンロード中|正在下载 {}|{} 다운로드 중|Baixando {}|Téléchargement de {}
+Descomprimiendo…|Unzipping…|展開中…|正在解压…|압축 푸는 중…|Descompactando…|Décompression…
+Listo: {}|Done: {}|完了: {}|完成:{}|완료: {}|Pronto: {}|Terminé : {}
+— Descarga de {} —|— Download of {} —|— {}のダウンロード —|— 下载 {} —|— {} 다운로드 —|— Download de {} —|— Téléchargement de {} —
+Puede tardar unos minutos (MediaPipe pesa cientos de MB)…|It may take a few minutes (MediaPipe weighs hundreds of MB)…|数分かかる場合があります(MediaPipeは数百MBあります)…|可能需要几分钟(MediaPipe 有数百 MB)…|몇 분 걸릴 수 있습니다(MediaPipe는 수백 MB입니다)…|Pode levar alguns minutos (o MediaPipe tem centenas de MB)…|Cela peut prendre quelques minutes (MediaPipe pèse des centaines de Mo)…
+El paquete no contiene {}.|The package does not contain {}.|パッケージに{}が含まれていません。|软件包中不包含 {}。|패키지에 {}이(가) 없습니다.|O pacote não contém {}.|Le paquet ne contient pas {}.
+El programa de rastreo se cerró. Revisa la cámara y la ruta.{}|The tracking program closed. Check the camera and the path.{}|トラッキングプログラムが終了しました。カメラとパスを確認してください。{}|追踪程序已关闭。请检查摄像头和路径。{}|트래킹 프로그램이 종료되었습니다. 카메라와 경로를 확인하세요.{}|O programa de rastreamento fechou. Verifique a câmera e o caminho.{}|Le programme de suivi s'est fermé. Vérifiez la caméra et le chemin.{}
+Sin micrófono ({}). Pestañeo y mirada siguen funcionando.|No microphone ({}). Blinking and gaze keep working.|マイクがありません({})。まばたきと視線は動作します。|没有麦克风({})。眨眼和视线仍可使用。|마이크 없음({}). 깜빡임과 시선은 계속 작동합니다.|Sem microfone ({}). Piscar e olhar continuam funcionando.|Pas de microphone ({}). Clignement et regard fonctionnent toujours.
+Expresiones creadas: {}. Asígnales una tecla.|Expressions created: {}. Assign them a key.|作成した表情: {}。キーを割り当ててください。|已创建表情:{}。请为它们指定按键。|만든 표정: {}. 키를 지정하세요.|Expressões criadas: {}. Atribua uma tecla a elas.|Expressions créées : {}. Attribuez-leur une touche.
+Expresión «{}» lista: elige su tecla en la pestaña Expresiones.|Expression "{}" ready: choose its key in the Expressions tab.|表情「{}」の準備ができました。キーは表情タブで選びます。|表情「{}」已就绪:在表情标签页选择其按键。|표정 "{}" 준비됨: 표정 탭에서 키를 고르세요.|Expressão «{}» pronta: escolha sua tecla na aba Expressões.|Expression « {} » prête : choisissez sa touche dans l'onglet Expressions.
+✔ Es la variación de «{}» en la expresión «{}».|✔ It is the variation of "{}" in the expression "{}".|✔ 表情「{}」での「{}」のバリエーションです。|✔ 它是表情「{}」中「{}」的变体。|✔ 표정 "{}"에서 "{}"의 변형입니다.|✔ É a variação de «{}» na expressão «{}».|✔ C'est la variante de « {} » dans l'expression « {} ».
+Guardar «{}» en la expresión|Save "{}" in the expression|「{}」を表情に保存|将「{}」保存到表情|"{}"을(를) 표정에 저장|Salvar «{}» na expressão|Enregistrer « {} » dans l'expression
+En «{}», «{}» usará esta variación en lugar de la que tenía.|In "{}", "{}" will use this variation instead of the one it had.|「{}」では「{}」が元のものの代わりにこのバリエーションを使います。|在「{}」中,「{}」将使用此变体取代原来的。|"{}"에서 "{}"은(는) 기존 대신 이 변형을 사용합니다.|Em «{}», «{}» usará esta variação no lugar da que tinha.|Dans « {} », « {} » utilisera cette variante à la place de l'ancienne.
+Fase {} de {} (la base es la fase 1; el orden es el de la lista).|Phase {} of {} (the base is phase 1; the order is the list order).|段階 {}/{}(ベースが1段階目、順序は一覧の順)。|第 {} 阶段,共 {}(基础为第 1 阶段;顺序同列表)。|{}/{} 단계(기본이 1단계, 순서는 목록 순서).|Fase {} de {} (a base é a fase 1; a ordem é a da lista).|Phase {} sur {} (la base est la phase 1 ; l'ordre est celui de la liste).
+Marcada como {}.|Marked as {}.|{}として指定しました。|已标记为 {}。|{}(으)로 지정됨.|Marcada como {}.|Marquée comme {}.
+Marcada como {} · {}.|Marked as {} · {}.|{} · {}として指定しました。|已标记为 {} · {}。|{} · {}(으)로 지정됨.|Marcada como {} · {}.|Marquée comme {} · {}.
+Marcada como {}: sigue la mandíbula.|Marked as {}: follows the jaw.|{}として指定:あごに追従します。|已标记为 {}:跟随下颌。|{}(으)로 지정됨: 턱을 따라갑니다.|Marcada como {}: segue a mandíbula.|Marquée comme {} : suit la mâchoire.
+{} capas marcadas: {}.|{} layers marked: {}.|{}枚のレイヤーを指定: {}。|已标记 {} 个图层:{}。|레이어 {}개 지정: {}.|{} camadas marcadas: {}.|{} calques marqués : {}.
+«{}» añadida a la lista de capas.|"{}" added to the layer list.|「{}」をレイヤー一覧に追加しました。|「{}」已添加到图层列表。|"{}"을(를) 레이어 목록에 추가했습니다.|«{}» adicionada à lista de camadas.|« {} » ajouté à la liste des calques.
+Puntos de los que cuelga: {}|Points it hangs from: {}|ぶら下がる点: {}|悬挂点:{}|매달리는 점: {}|Pontos de que pende: {}|Points d'accroche : {}
+Restablecer los {} puntos elegidos|Reset the {} chosen points|選んだ{}個の点をリセット|重置所选的 {} 个点|선택한 점 {}개 초기화|Redefinir os {} pontos escolhidos|Réinitialiser les {} points choisis
+Colocar en espejo de {}|Place mirrored from {}|{}の鏡像に配置|按 {} 的镜像放置|{}의 거울상으로 배치|Colocar em espelho de {}|Placer en miroir de {}
+Copiar de {} en espejo|Copy from {} mirrored|{}から鏡像でコピー|从 {} 镜像复制|{}에서 거울 복사|Copiar de {} em espelho|Copier de {} en miroir
+Copiar deformación de {} en espejo|Copy deformation from {} mirrored|{}の変形を鏡像でコピー|从 {} 镜像复制变形|{}의 변형을 거울 복사|Copiar deformação de {} em espelho|Copier la déformation de {} en miroir
+Copiar deformación de {} tal cual|Copy deformation from {} as is|{}の変形をそのままコピー|原样复制 {} 的变形|{}의 변형을 그대로 복사|Copiar deformação de {} tal qual|Copier la déformation de {} telle quelle
+Copiar zona segura de {} en espejo|Copy safe zone from {} mirrored|{}のセーフゾーンを鏡像でコピー|从 {} 镜像复制安全区|{}의 안전 영역을 거울 복사|Copiar zona segura de {} em espelho|Copier la zone sûre de {} en miroir
+Deformación rápida, en «{}»:|Quick deformation, in "{}":|クイック変形、「{}」内:|快速变形,在「{}」中:|빠른 변형, "{}"에서:|Deformação rápida, em «{}»:|Déformation rapide, dans « {} » :
+Deformación rápida, en la forma «{}»:|Quick deformation, in the shape "{}":|クイック変形、形状「{}」内:|快速变形,在形状「{}」中:|빠른 변형, "{}" 모양에서:|Deformação rápida, na forma «{}»:|Déformation rapide, dans la forme « {} » :
+Editando «{}»: deforma con la rejilla o elige otro dibujo.|Editing "{}": deform with the grid or choose another drawing.|「{}」を編集中:グリッドで変形するか別の絵を選びます。|正在编辑「{}」:用网格变形或选择其他绘制。|"{}" 편집 중: 격자로 변형하거나 다른 그림을 고르세요.|Editando «{}»: deforme com a grade ou escolha outro desenho.|Édition de « {} » : déformez avec la grille ou choisissez un autre dessin.
+Automática: {} × {} divisiones|Automatic: {} × {} divisions|自動: {} × {} 分割|自动:{} × {} 分割|자동: {} × {} 분할|Automática: {} × {} divisões|Automatique : {} × {} divisions
+Lo usan {} capas. Las que no tengan otra imagen se eliminarán. ¿Continuar?|{} layers use it. Those without another image will be removed. Continue?|{}枚のレイヤーが使用中です。ほかの画像がないものは削除されます。続けますか?|有 {} 个图层在使用它。没有其他图像的将被删除。要继续吗?|레이어 {}개가 사용 중입니다. 다른 이미지가 없는 것은 삭제됩니다. 계속할까요?|{} camadas a usam. As que não tiverem outra imagem serão removidas. Continuar?|{} calques l'utilisent. Ceux sans autre image seront supprimés. Continuer ?
+El ayudante MediaPipe instalado es antiguo y no admite resolución; se inicia sin ella. Actualízalo desde Rastreadores para usarla.|The installed MediaPipe helper is old and does not support resolution; it starts without it. Update it from Trackers to use it.|インストール済みのMediaPipeヘルパーは古く、解像度指定に対応していません。指定なしで起動します。使うにはトラッカー画面から更新してください。|已安装的 MediaPipe 辅助程序较旧,不支持分辨率;将不带分辨率启动。请在追踪器中更新后使用。|설치된 MediaPipe 도우미가 오래되어 해상도를 지원하지 않습니다. 해상도 없이 시작합니다. 쓰려면 트래커에서 업데이트하세요.|O ajudante MediaPipe instalado é antigo e não admite resolução; inicia sem ela. Atualize-o em Rastreadores para usá-la.|L'assistant MediaPipe installé est ancien et ne gère pas la résolution ; il démarre sans. Mettez-le à jour depuis Traqueurs pour l'utiliser.
+Cámara {} (no aparece)|Camera {} (not listed)|カメラ {}(一覧にありません)|摄像头 {}(未列出)|카메라 {}(목록에 없음)|Câmera {} (não aparece)|Caméra {} (absente)
+3/4|3/4|3/4|3/4|3/4|3/4|3/4
+A: reflejar solo posiciones|A: mirror positions only|A: 位置のみ反転|A:仅镜像位置|A: 위치만 반전|A: espelhar só posições|A : refléter seulement les positions
+Cambia: {}|Changes: {}|変更: {}|更改:{}|변경: {}|Muda: {}|Change : {}
+Ocultar o mostrar (H)|Hide or show (H)|非表示/表示 (H)|隐藏或显示 (H)|숨기기/표시 (H)|Ocultar ou mostrar (H)|Masquer ou afficher (H)
+{} (este grupo)|{} (this group)|{}(このグループ)|{}(此分组)|{}(이 그룹)|{} (este grupo)|{} (ce groupe)
+MediaPipe: {}|MediaPipe: {}|MediaPipe: {}|MediaPipe:{}|MediaPipe: {}|MediaPipe: {}|MediaPipe : {}
+{} ya la usa la prueba de animación.|{} is already used by the animation test.|{}はすでにアニメーションテストで使われています。|{} 已被动画测试使用。|{}은(는) 이미 애니메이션 테스트에서 사용 중입니다.|{} já é usada pelo teste de animação.|{} est déjà utilisée par le test d'animation.
+Gestionar rastreadores…|Manage trackers…|トラッカーを管理…|管理追踪器…|트래커 관리…|Gerenciar rastreadores…|Gérer les traqueurs…
+Descargar o buscar rastreador…|Download or find tracker…|トラッカーをダウンロードまたは検索…|下载或查找追踪器…|트래커 다운로드 또는 찾기…|Baixar ou procurar rastreador…|Télécharger ou chercher un traqueur…
+Actualizar|Update|更新|更新|업데이트|Atualizar|Mettre à jour
+Descargar|Download|ダウンロード|下载|다운로드|Baixar|Télécharger
+Ver licencia|View license|ライセンスを見る|查看许可证|라이선스 보기|Ver licença|Voir la licence
+Página del proyecto|Project page|プロジェクトのページ|项目页面|프로젝트 페이지|Página do projeto|Page du projet
+Abrir carpeta del programa|Open program folder|プログラムのフォルダを開く|打开程序文件夹|프로그램 폴더 열기|Abrir pasta do programa|Ouvrir le dossier du programme
+Usar este|Use this one|これを使う|使用这个|이것 사용|Usar este|Utiliser celui-ci
+Elegir otro archivo…|Choose another file…|別のファイルを選ぶ…|选择其他文件…|다른 파일 선택…|Escolher outro arquivo…|Choisir un autre fichier…
+Ayudante MediaPipe|MediaPipe helper|MediaPipeヘルパー|MediaPipe 助手|MediaPipe 도우미|Auxiliar MediaPipe|Assistant MediaPipe
+BSD de 2 cláusulas|BSD 2-clause|BSD 2条項|BSD 二条款|BSD 2조항|BSD de 2 cláusulas|BSD à 2 clauses
+MIT (el ayudante) y licencias de terceros|MIT (the helper) and third-party licenses|MIT(ヘルパー)とサードパーティのライセンス|MIT(助手)及第三方许可证|MIT(도우미) 및 서드파티 라이선스|MIT (o auxiliar) e licenças de terceiros|MIT (l'assistant) et licences tierces
+Programa de Emiliana (OpenSeeFace). Incluye además componentes de terceros con sus propias licencias; vienen en la carpeta «Licenses» del paquete y en https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses.|Program by Emiliana (OpenSeeFace). It also includes third-party components with their own licenses; they come in the package's "Licenses" folder and at https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses.|Emiliana氏のプログラム(OpenSeeFace)。独自のライセンスを持つサードパーティ製コンポーネントも含まれ、パッケージの「Licenses」フォルダと https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses にあります。|Emiliana 的程序(OpenSeeFace)。还包含带有各自许可证的第三方组件,位于软件包的“Licenses”文件夹以及 https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses。|Emiliana의 프로그램(OpenSeeFace). 자체 라이선스를 가진 서드파티 구성 요소도 포함하며, 패키지의 "Licenses" 폴더와 https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses 에 있습니다.|Programa de Emiliana (OpenSeeFace). Inclui também componentes de terceiros com licenças próprias; estão na pasta «Licenses» do pacote e em https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses.|Programme d'Emiliana (OpenSeeFace). Il inclut aussi des composants tiers avec leurs propres licences ; ils se trouvent dans le dossier « Licenses » du paquet et sur https://github.com/emilianavt/OpenSeeFace/tree/master/Licenses.
+El paquete incluye componentes de terceros con sus propias licencias, entre ellos MediaPipe y su modelo de cara, OpenCV (Apache 2.0), NumPy (BSD) y pygrabber (MIT). Los avisos completos vienen en el archivo AVISOS.txt del paquete.|The package includes third-party components with their own licenses, including MediaPipe and its face model, OpenCV (Apache 2.0), NumPy (BSD) and pygrabber (MIT). Full notices are in the package's AVISOS.txt file.|パッケージには、MediaPipeとその顔モデル、OpenCV(Apache 2.0)、NumPy(BSD)、pygrabber(MIT)など、独自のライセンスを持つサードパーティ製コンポーネントが含まれます。完全な表示はパッケージのAVISOS.txtにあります。|软件包包含带有各自许可证的第三方组件,包括 MediaPipe 及其人脸模型、OpenCV(Apache 2.0)、NumPy(BSD)和 pygrabber(MIT)。完整声明见软件包中的 AVISOS.txt 文件。|패키지에는 MediaPipe와 얼굴 모델, OpenCV(Apache 2.0), NumPy(BSD), pygrabber(MIT) 등 자체 라이선스를 가진 서드파티 구성 요소가 포함됩니다. 전체 고지는 패키지의 AVISOS.txt 파일에 있습니다.|O pacote inclui componentes de terceiros com licenças próprias, entre eles o MediaPipe e seu modelo de rosto, OpenCV (Apache 2.0), NumPy (BSD) e pygrabber (MIT). Os avisos completos estão no arquivo AVISOS.txt do pacote.|Le paquet inclut des composants tiers avec leurs propres licences, dont MediaPipe et son modèle de visage, OpenCV (Apache 2.0), NumPy (BSD) et pygrabber (MIT). Les avis complets se trouvent dans le fichier AVISOS.txt du paquet.
+elige…|choose…|選択…|选择…|선택…|escolher…|choisir…
+Crea una copia con los cambios aplicados y la deja en la lista de capas|Creates a copy with the changes applied and puts it in the layer list|変更を適用したコピーを作成してレイヤー一覧に追加します|创建应用了更改的副本并放入图层列表|변경 사항을 적용한 복사본을 만들어 레이어 목록에 넣습니다|Cria uma cópia com as alterações aplicadas e a coloca na lista de camadas|Crée une copie avec les changements appliqués et la place dans la liste des calques
+Primero elige para qué sirve (paso 2)|First choose what it is for (step 2)|まず用途を選んでください(手順2)|请先选择用途(第2步)|먼저 용도를 선택하세요(2단계)|Primeiro escolha para que serve (passo 2)|Choisissez d'abord son usage (étape 2)
+No se encontró el texto de la licencia.|License text not found.|ライセンス文が見つかりません。|未找到许可证文本。|라이선스 텍스트를 찾을 수 없습니다.|Texto da licença não encontrado.|Texte de la licence introuvable.
+Sin datos de brazos|No arm data|腕のデータなし|没有手臂数据|팔 데이터 없음|Sem dados dos braços|Pas de données des bras
+Brazos desactivados|Arms off|腕は無効|手臂已关闭|팔 꺼짐|Braços desativados|Bras désactivés
+Brazos vistos: {} / {}|Arms seen: {} / {}|検出した腕: {} / {}|检测到的手臂: {} / {}|감지된 팔: {} / {}|Braços vistos: {} / {}|Bras vus : {} / {}
+Los círculos grandes son las muñecas: es lo que mueve la mano del modelo.|The big circles are the wrists: they move the model's hand.|大きい丸は手首です。モデルの手を動かします。|大圆圈是手腕,用来带动模型的手。|큰 원은 손목이며 모델의 손을 움직입니다.|Os círculos grandes são os pulsos: movem a mão do modelo.|Les grands cercles sont les poignets : ils bougent la main du modèle.
+Clic: selecciona por color y contraste · Mayús suma · Alt resta|Click: select by color and contrast · Shift adds · Alt subtracts|クリック:色とコントラストで選択 · Shiftで追加 · Altで除外|单击:按颜色和对比度选择 · Shift 添加 · Alt 减去|클릭: 색상과 대비로 선택 · Shift 추가 · Alt 제외|Clique: seleciona por cor e contraste · Shift soma · Alt subtrai|Clic : sélectionne par couleur et contraste · Maj ajoute · Alt retire
+Tolerancia de color|Color tolerance|色の許容差|颜色容差|색상 허용치|Tolerância de cor|Tolérance de couleur
+Detenerse en los bordes (contraste)|Stop at edges (contrast)|エッジ(コントラスト)で止める|在边缘(对比度)处停止|가장자리(대비)에서 멈춤|Parar nas bordas (contraste)|S'arrêter aux bords (contraste)
+Salto de contraste que frena|Contrast jump that stops it|止まるコントラスト差|阻止的对比度跳变|멈추는 대비 차이|Salto de contraste que freia|Écart de contraste qui arrête
+Solo la zona conectada|Connected area only|つながった部分のみ|仅相连区域|연결된 영역만|Somente a área conectada|Zone connectée seulement
+Ajustar la selección|Adjust selection|選択範囲を調整|调整选区|선택 영역 조정|Ajustar a seleção|Ajuster la sélection
+Expandir|Expand|拡大|扩展|확장|Expandir|Agrandir
+Contraer|Contract|縮小|收缩|축소|Contrair|Réduire
+Suavizar|Smooth|滑らかにする|平滑|부드럽게|Suavizar|Lisser
+Rellenar huecos pequeños|Fill small holes|小さな穴を埋める|填补小孔|작은 구멍 채우기|Preencher buracos pequenos|Combler les petits trous
+Invertir|Invert|反転|反选|반전|Inverter|Inverser
+Quitar selección|Deselect|選択解除|取消选择|선택 해제|Remover seleção|Désélectionner
+Borrar lo seleccionado de la capa|Erase selection from the layer|選択範囲をレイヤーから消去|从图层中擦除选区|선택 영역을 레이어에서 지우기|Apagar a seleção da camada|Effacer la sélection du calque
+Dejar solo lo seleccionado|Keep only the selection|選択範囲のみ残す|仅保留选区|선택 영역만 남기기|Manter somente a seleção|Ne garder que la sélection
+Crear capa nueva con la selección|New layer from selection|選択範囲から新規レイヤー|用选区创建新图层|선택 영역으로 새 레이어 만들기|Nova camada com a seleção|Nouveau calque depuis la sélection
+Usar la selección como máscara de la capa|Use selection as layer mask|選択範囲をレイヤーマスクにする|将选区用作图层蒙版|선택 영역을 레이어 마스크로 사용|Usar a seleção como máscara da camada|Utiliser la sélection comme masque du calque
+Quitar el fondo de la capa|Remove the layer background|レイヤーの背景を削除|移除图层背景|레이어 배경 제거|Remover o fundo da camada|Supprimer le fond du calque
+Tolerancia del fondo|Background tolerance|背景の許容差|背景容差|배경 허용치|Tolerância do fundo|Tolérance du fond
+Píxeles extra junto al borde|Extra pixels at the edge|縁の追加ピクセル|边缘额外像素|가장자리 추가 픽셀|Pixels extras na borda|Pixels en plus au bord
+Quitar también ese color donde quede encerrado|Also remove that color where enclosed|囲まれた部分の同じ色も削除|同色被包围处也一并移除|둘러싸인 같은 색도 제거|Remover também essa cor onde estiver cercada|Supprimer aussi cette couleur si elle est enfermée
+Quitar el fondo|Remove background|背景を削除|移除背景|배경 제거|Remover o fundo|Supprimer le fond
+Devolver lo borrado|Restore erased|消去を元に戻す|恢复已擦除|지운 것 복원|Devolver o apagado|Restaurer l'effacé
+Varita|Wand|魔法の杖|魔棒|마술봉|Varinha|Baguette
+Herramienta: Varita|Tool: Wand|ツール: 魔法の杖|工具:魔棒|도구: 마술봉|Ferramenta: Varinha|Outil : Baguette
+Seleccionados {} píxeles.|{} pixels selected.|{} ピクセルを選択しました。|已选择 {} 个像素。|{}픽셀 선택됨.|{} pixels selecionados.|{} pixels sélectionnés.
+Fondo quitado ({} píxeles).|Background removed ({} pixels).|背景を削除しました({} ピクセル)。|已移除背景({} 个像素)。|배경을 제거했습니다({}픽셀).|Fundo removido ({} pixels).|Fond supprimé ({} pixels).
+No se seleccionó nada.|Nothing was selected.|何も選択されませんでした。|没有选中任何内容。|선택된 것이 없습니다.|Nada foi selecionado.|Rien n'a été sélectionné.
+No se encontró fondo que quitar.|No background found to remove.|削除する背景が見つかりません。|没有可移除的背景。|제거할 배경이 없습니다.|Nenhum fundo para remover.|Aucun fond à supprimer.
+La varita necesita una capa con imagen.|The wand needs a layer with an image.|魔法の杖には画像のあるレイヤーが必要です。|魔棒需要带图像的图层。|마술봉에는 이미지가 있는 레이어가 필요합니다.|A varinha precisa de uma camada com imagem.|La baguette nécessite un calque avec une image.
+Elige una capa con imagen.|Choose a layer with an image.|画像のあるレイヤーを選んでください。|请选择带图像的图层。|이미지가 있는 레이어를 선택하세요.|Escolha uma camada com imagem.|Choisissez un calque avec une image.
+Borrado. «Devolver lo borrado» lo recupera.|Erased. “Restore erased” brings it back.|消去しました。「消去を元に戻す」で復元できます。|已擦除。“恢复已擦除”可找回。|지웠습니다. “지운 것 복원”으로 되돌릴 수 있습니다.|Apagado. «Devolver o apagado» recupera.|Effacé. « Restaurer l'effacé » le récupère.
+Selección convertida en una capa nueva.|Selection turned into a new layer.|選択範囲を新規レイヤーにしました。|选区已转为新图层。|선택 영역이 새 레이어가 되었습니다.|Seleção convertida em nova camada.|Sélection convertie en nouveau calque.
+La selección ahora es la máscara de la capa (Capas > Máscara).|The selection is now the layer's mask (Layers > Mask).|選択範囲がレイヤーマスクになりました(レイヤー > マスク)。|选区现在是该图层的蒙版(图层 > 蒙版)。|선택 영역이 레이어 마스크가 되었습니다(레이어 > 마스크).|A seleção agora é a máscara da camada (Camadas > Máscara).|La sélection est maintenant le masque du calque (Calques > Masque).
+Clic selecciona por color y contraste · Mayús suma · Alt resta · el menú de la herramienta quita el fondo|Click selects by color and contrast · Shift adds · Alt subtracts · the tool menu removes the background|クリックで色とコントラストを選択 · Shiftで追加 · Altで除外 · ツールメニューで背景を削除|单击按颜色和对比度选择 · Shift 添加 · Alt 减去 · 工具菜单可移除背景|클릭으로 색상과 대비 선택 · Shift 추가 · Alt 제외 · 도구 메뉴에서 배경 제거|Clique seleciona por cor e contraste · Shift soma · Alt subtrai · o menu da ferramenta remove o fundo|Clic sélectionne par couleur et contraste · Maj ajoute · Alt retire · le menu de l'outil supprime le fond
+Abrir otro modelo…|Open another model…|別のモデルを開く…|打开其他模型…|다른 모델 열기…|Abrir outro modelo…|Ouvrir un autre modèle…
+Azul croma|Chroma blue|クロマブルー|蓝色抠像|크로마 파랑|Azul croma|Bleu chroma
+Verde croma|Chroma green|クロマグリーン|绿幕|크로마 초록|Verde croma|Vert chroma
+Gris|Gray|グレー|灰色|회색|Cinza|Gris
+Imagen|Image|画像|图像|이미지|Imagem|Image
+Transparente (alfa)|Transparent (alpha)|透明(アルファ)|透明(Alpha)|투명(알파)|Transparente (alfa)|Transparent (alpha)
+Fondo|Background|背景|背景|배경|Fundo|Fond
+Elegir imagen…|Choose image…|画像を選択…|选择图像…|이미지 선택…|Escolher imagem…|Choisir une image…
+Falta elegir la imagen|No image chosen yet|画像が未選択です|尚未选择图像|이미지를 선택하지 않았습니다|Falta escolher a imagem|Aucune image choisie
+Sin bordes|Borderless|枠なし|无边框|테두리 없음|Sem bordas|Sans bordure
+Siempre encima|Always on top|常に手前に表示|始终置顶|항상 위에|Sempre no topo|Toujours au premier plan
+Ocultar interfaz (H)|Hide interface (H)|UIを隠す (H)|隐藏界面 (H)|인터페이스 숨기기 (H)|Ocultar interface (H)|Masquer l'interface (H)
+Mostrar interfaz (H)|Show interface (H)|UIを表示 (H)|显示界面 (H)|인터페이스 표시 (H)|Mostrar interface (H)|Afficher l'interface (H)
+← Modelos|← Models|← モデル一覧|← 模型列表|← 모델 목록|← Modelos|← Modèles
+Elegir otro modelo|Choose another model|別のモデルを選ぶ|选择其他模型|다른 모델 선택|Escolher outro modelo|Choisir un autre modèle
+LiveVT2d Visor|LiveVT2d Viewer|LiveVT2d ビューア|LiveVT2d 查看器|LiveVT2d 뷰어|LiveVT2d Visor|LiveVT2d Visionneuse
+El editor está abierto con este modelo.|The editor is open with this model.|このモデルはエディタで開かれています。|编辑器正打开着这个模型。|편집기에서 이 모델이 열려 있습니다.|O editor está aberto com este modelo.|L'éditeur est ouvert avec ce modèle.
+Descárgalo aquí para editarlo y guardarlo sin conflictos.|Unload it here so you can edit and save without conflicts.|競合なく編集・保存するには、ここで読み込みを解除してください。|请在此卸载,以便无冲突地编辑和保存。|충돌 없이 편집하고 저장하려면 여기서 내려놓으세요.|Descarregue-o aqui para editar e salvar sem conflitos.|Déchargez-le ici pour l'éditer et l'enregistrer sans conflit.
+Descargar el modelo|Unload the model|モデルを解除|卸载模型|모델 내려놓기|Descarregar o modelo|Décharger le modèle
+Seguir de todos modos|Continue anyway|このまま続ける|仍然继续|그래도 계속|Continuar mesmo assim|Continuer quand même
+El editor está abierto. Edita y guarda tranquilo: el visor no tiene ningún modelo cargado.|The editor is open. Edit and save freely: the viewer has no model loaded.|エディタが開いています。ビューアにはモデルが読み込まれていないので、安心して編集・保存できます。|编辑器已打开。放心编辑和保存:查看器没有加载任何模型。|편집기가 열려 있습니다. 뷰어에 로드된 모델이 없으니 안심하고 편집·저장하세요.|O editor está aberto. Edite e salve à vontade: o visor não tem nenhum modelo carregado.|L'éditeur est ouvert. Éditez et enregistrez sans souci : la visionneuse n'a aucun modèle chargé.
+El modelo cambió y se volvió a cargar.|The model changed and was reloaded.|モデルが変更されたため再読み込みしました。|模型已更改并重新加载。|모델이 변경되어 다시 불러왔습니다.|O modelo mudou e foi recarregado.|Le modèle a changé et a été rechargé.
+Modelos recientes (clic derecho para quitar de la lista):|Recent models (right-click to remove from the list):|最近のモデル(右クリックで一覧から削除):|最近的模型(右键可从列表移除):|최근 모델(오른쪽 클릭으로 목록에서 제거):|Modelos recentes (clique direito para remover da lista):|Modèles récents (clic droit pour retirer de la liste) :
+Todavía no hay modelos. Elige el archivo .livevt que guardaste en el editor.|No models yet. Choose the .livevt file you saved in the editor.|モデルがありません。エディタで保存した .livevt ファイルを選んでください。|还没有模型。请选择你在编辑器中保存的 .livevt 文件。|아직 모델이 없습니다. 편집기에서 저장한 .livevt 파일을 선택하세요.|Ainda não há modelos. Escolha o arquivo .livevt que você salvou no editor.|Aucun modèle pour l'instant. Choisissez le fichier .livevt enregistré dans l'éditeur.
+Volver a abrir «{}»|Reopen “{}”|「{}」を再度開く|重新打开“{}”|“{}” 다시 열기|Reabrir «{}»|Rouvrir « {} »
+sin miniatura|no thumbnail|サムネイルなし|无缩略图|미리보기 없음|sem miniatura|pas de miniature
+{} (no encontrado)|{} (not found)|{}(見つかりません)|{}(未找到)|{}(찾을 수 없음)|{} (não encontrado)|{} (introuvable)
+Quitar de la lista|Remove from list|一覧から削除|从列表移除|목록에서 제거|Remover da lista|Retirer de la liste
+Elige una capa con imagen.|Choose a layer with an image.|画像のあるレイヤーを選んでください。|请选择带图像的图层。|이미지가 있는 레이어를 선택하세요.|Escolha uma camada com imagem.|Choisissez un calque avec une image.
+El visor tiene este modelo abierto: descárgalo allí para editar y guardar sin conflictos.|The viewer has this model open: unload it there to edit and save without conflicts.|ビューアでこのモデルが開かれています。競合なく編集・保存するには、ビューア側で解除してください。|查看器正打开着此模型:请在那边卸载,以便无冲突地编辑和保存。|뷰어에서 이 모델이 열려 있습니다. 충돌 없이 편집·저장하려면 뷰어에서 내려놓으세요.|O visor tem este modelo aberto: descarregue-o lá para editar e salvar sem conflitos.|La visionneuse a ce modèle ouvert : déchargez-le là-bas pour éditer et enregistrer sans conflit.

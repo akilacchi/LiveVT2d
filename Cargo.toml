@@ -1,11 +1,15 @@
 [package]
 name = "livevt2d"
-version = "0.21.3"
+version = "0.22.0"
 edition = "2021"
 
 [[bin]]
 name = "LiveVT2d"
 path = "src/main.rs"
+
+[[bin]]
+name = "LiveVT2d-Visor"
+path = "src/visor.rs"
 
 [dependencies]
 eframe = "0.29"

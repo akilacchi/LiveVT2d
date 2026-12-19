@@ -1,4 +1,5 @@
 //! Pestaña de huesos: los controles que moverá el rastreo facial.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::{App, Drag};
 use eframe::egui::{self, Color32, Pos2, Stroke};
@@ -124,7 +125,7 @@ impl App {
                     .find(|r| layers.contains(&r.0))
                     .map_or(v2(0.0, 0.0), |r| (r.1 + r.2) * 0.5);
                 self.model.bones.push(Bone {
-                    name: format!("Hueso {}", self.model.bones.len() + 1),
+                    name: trf!("Hueso {}", self.model.bones.len() + 1),
                     kind: BoneKind::Free,
                     joint: center,
                     tip: center - v2(0.0, 100.0),

@@ -374,6 +374,32 @@ Para ver las físicas: Ver > Probar movimiento.
 `.livevt` guarda el modelo y la ruta de cada imagen, no la imagen misma.
 Si mueves o renombras las imágenes, el proyecto no las encontrará.
 
+## Varita inteligente y quitar fondo (0.22)
+
+Herramienta **Varita** (tecla W). Haz clic en la capa: selecciona los píxeles parecidos
+en color y que no cruzan un salto fuerte de contraste (así se detiene en las líneas del
+dibujo). Mayús suma, Alt resta. En el menú de la herramienta: tolerancia, contraste que
+frena, «solo zona conectada», expandir/contraer/suavizar/rellenar huecos/invertir, y
+qué hacer con la selección: borrarla de la capa, dejar solo lo seleccionado, sacarla como
+capa nueva o usarla como máscara.
+
+**Quitar el fondo** borra lo que se parece al color del borde de la imagen y está
+conectado con él (con la opción de quitar también ese color donde quede encerrado).
+Es no destructivo: el archivo de imagen no cambia y «Devolver lo borrado» lo recupera.
+Se guarda en el proyecto (formato 16).
+
+## Visor (0.22)
+
+`LiveVT2d-Visor.exe` (junto al editor) solo hace seguimiento. La primera vez pregunta el
+modelo; después muestra los recientes con miniatura. Fondo gris, verde o azul croma,
+imagen, o **transparente** (ventana con alfa: en OBS usa «Captura de ventana» con
+«Permitir transparencia»). `H` o doble clic oculta la interfaz; clic derecho la devuelve.
+«Sin bordes» y «Siempre encima» ayudan al capturar.
+
+Si el editor está abierto con el mismo modelo, el visor avisa y ofrece **Descargar el
+modelo** para que edites y guardes sin conflictos; si el archivo cambia, el visor lo
+recarga solo. El editor también avisa si el visor tiene abierto el modelo.
+
 ## Límites de esta versión
 - El recorte de la pupila no tiene en cuenta deformaciones del ojo.
 - La pluma no rellena lo que queda bajo una zona: al moverla se ve el hueco.

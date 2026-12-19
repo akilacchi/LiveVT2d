@@ -122,3 +122,26 @@ pub fn translate(lang: Language, es: &str) -> String {
 pub fn tr(es: &str) -> String {
     translate(language(), es)
 }
+
+/// Traduce una plantilla con huecos `{}` y los rellena en orden.
+pub fn tr_fmt(template: &str, args: &[String]) -> String {
+    let text = tr(template);
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut it = args.iter();
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find("{}") {
+        out.push_str(&rest[..at]);
+        out.push_str(it.next().map(String::as_str).unwrap_or(""));
+        rest = &rest[at + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Como `format!`, pero la plantilla (con `{}`) se traduce al idioma elegido.
+#[macro_export]
+macro_rules! trf {
+    ($template:literal $(, $arg:expr)* $(,)?) => {
+        $crate::i18n::tr_fmt($template, &[$(($arg).to_string()),*])
+    };
+}

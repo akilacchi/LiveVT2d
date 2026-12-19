@@ -1,4 +1,5 @@
 //! Gestión de los rastreadores: instalar, actualizar, borrar y buscar en carpetas.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::App;
 use crate::console::{self, installed_version, Latest, LicenseText, PACKAGES};
@@ -68,9 +69,9 @@ impl App {
                     t.cameras_tried = false;
                     t.cameras.clear();
                     t.save();
-                    self.status = format!("{} listo para iniciar.", PACKAGES[slot].title);
+                    self.status = trf!("{} listo para iniciar.", PACKAGES[slot].title);
                 }
-                Err(e) => t.error = format!("No se pudo descargar: {e}"),
+                Err(e) => t.error = trf!("No se pudo descargar: {}", e),
             }
         }
         if let Some(job) = &t.jobs.check {
@@ -89,10 +90,10 @@ impl App {
                     let mine: Vec<&PathBuf> = found.iter().filter(|f| f.0 == slot).map(|f| &f.1).collect();
                     if let Some(first) = mine.first() {
                         t.programs[slot] = first.to_string_lossy().into_owned();
-                        note.push(format!("{}: {}{}", PACKAGES[slot].title, first.display(), if mine.len() > 1 { format!(" (y {} más)", mine.len() - 1) } else { String::new() }));
+                        note.push(trf!("{}: {}{}", PACKAGES[slot].title, first.display(), if mine.len() > 1 { trf!(" (y {} más)", mine.len() - 1) } else { String::new() }));
                     }
                 }
-                t.scan_note = if note.is_empty() { "No se encontró ningún rastreador en esa carpeta.".into() } else { format!("Encontrado: {}", note.join(" · ")) };
+                t.scan_note = if note.is_empty() { "No se encontró ningún rastreador en esa carpeta.".into() } else { trf!("Encontrado: {}", note.join(" · ")) };
                 t.cameras_tried = false;
                 t.save();
             }
@@ -156,10 +157,10 @@ impl App {
                 ui.add(egui::DragValue::new(&mut number).prefix("Cámara número "));
                 camera = number.clamp(0.0, 20.0).round() as u32;
             } else {
-                let name = list.iter().find(|c| c.0 == camera).map_or(format!("Cámara {camera} (no aparece)"), |c| c.1.clone());
+                let name = list.iter().find(|c| c.0 == camera).map_or(trf!("Cámara {} (no aparece)", camera), |c| c.1.clone());
                 egui::ComboBox::from_id_salt("camara").selected_text(name).show_ui(ui, |ui| {
                     for (n, name) in &list {
-                        ui.selectable_value(&mut camera, *n, format!("{n}: {name}"));
+                        ui.selectable_value(&mut camera, *n, trf!("{}: {}", n, name));
                     }
                 });
             }
@@ -208,15 +209,15 @@ impl App {
             self.tracker.stop_program();
         }
         self.show_console = true;
-        self.tracker.console.push(format!("— Descarga de {} —", PACKAGES[slot].title));
+        self.tracker.console.push(trf!("— Descarga de {} —", PACKAGES[slot].title));
         self.tracker.download = Some(console::start_download(&self.tracker.console, slot, root));
     }
 
     fn remove_tracker(&mut self, slot: usize) {
         let Some(dir) = self.managed_dir(slot) else { return };
         let ask = rfd::MessageDialog::new()
-            .set_title("Borrar rastreador")
-            .set_description(format!("Se borrará la carpeta {} y todo lo que tiene dentro.", dir.display()))
+            .set_title(tr("Borrar rastreador"))
+            .set_description(trf!("Se borrará la carpeta {} y todo lo que tiene dentro.", dir.display()))
             .set_buttons(rfd::MessageButtons::YesNo)
             .show();
         if ask != rfd::MessageDialogResult::Yes {
@@ -229,7 +230,7 @@ impl App {
                 self.tracker.cameras.clear();
                 self.tracker.cameras_tried = false;
                 self.tracker.save();
-                self.status = format!("{} borrado.", PACKAGES[slot].title);
+                self.status = trf!("{} borrado.", PACKAGES[slot].title);
             }
             Err(e) => self.tracker.error = format!("No se pudo borrar {}: {e}", dir.display()),
         }
@@ -254,13 +255,13 @@ impl App {
     pub(crate) fn manager_windows(&mut self, ctx: &egui::Context) {
         if self.tracker.manager {
             let mut open = true;
-            egui::Window::new("Rastreadores").open(&mut open).default_width(460.0).show(ctx, |ui| self.manager_window(ui));
+            egui::Window::new(tr("Rastreadores")).open(&mut open).default_width(460.0).show(ctx, |ui| self.manager_window(ui));
             self.tracker.manager = open;
         }
         if self.tracker.jobs.license.is_some() {
             let mut open = true;
             let mut choice = None;
-            egui::Window::new("Licencia").open(&mut open).default_width(480.0).show(ctx, |ui| choice = self.license_window(ui));
+            egui::Window::new(tr("Licencia")).open(&mut open).default_width(480.0).show(ctx, |ui| choice = self.license_window(ui));
             match choice {
                 Some(true) => {
                     if let Some(d) = self.tracker.jobs.license.take() {
@@ -280,9 +281,9 @@ impl App {
     fn license_window(&mut self, ui: &mut egui::Ui) -> Option<bool> {
         let d = self.tracker.jobs.license.as_ref()?;
         let package = &PACKAGES[d.slot];
-        ui.strong(package.title);
-        ui.label(format!("Licencia: {}", package.license));
-        ui.label(package.notice);
+        ui.strong(tr(package.title));
+        ui.label(trf!("Licencia: {}", tr(package.license)));
+        ui.label(tr(package.notice));
         ui.hyperlink_to("Abrir la página del proyecto", package.page);
         ui.separator();
         match &d.text {
@@ -293,7 +294,7 @@ impl App {
                 });
             }
             Some(Err(e)) => {
-                ui.colored_label(Color32::from_rgb(240, 110, 110), format!("No se pudo leer la licencia ({e}). Léela en la página del proyecto antes de aceptar."));
+                ui.colored_label(Color32::from_rgb(240, 110, 110), trf!("No se pudo leer la licencia ({}). Léela en la página del proyecto antes de aceptar.", e));
             }
             Some(Ok(text)) => {
                 egui::ScrollArea::vertical().id_salt("licencia").max_height(240.0).auto_shrink([false, false]).show(ui, |ui| {
@@ -333,11 +334,11 @@ impl App {
             let managed = self.managed_dir(slot).filter(|_| present);
             let version = managed.as_ref().and_then(|d| d.parent().and_then(|root| installed_version(root, slot)));
             ui.group(|ui| {
-                ui.strong(package.title);
+                ui.strong(tr(package.title));
                 if present {
-                    ui.label(format!("En: {}", path.display()));
+                    ui.label(trf!("En: {}", path.display()));
                     if let Some(v) = &version {
-                        ui.label(format!("Versión instalada: {v}"));
+                        ui.label(trf!("Versión instalada: {}", v));
                     } else if managed.is_none() {
                         ui.label(tr("Es una copia tuya (el programa no la administra)."));
                     }
@@ -346,7 +347,7 @@ impl App {
                 }
                 if let (Some(latest), true) = (&self.tracker.latest[slot], managed.is_some()) {
                     if version.as_deref() != Some(latest.as_str()) {
-                        ui.colored_label(Color32::from_rgb(230, 180, 60), format!("Hay una versión nueva: {latest}"));
+                        ui.colored_label(Color32::from_rgb(230, 180, 60), trf!("Hay una versión nueva: {}", latest));
                     } else {
                         ui.label(tr("Está al día."));
                     }
@@ -357,7 +358,7 @@ impl App {
                         ui.label(tr("Descargando… (mira la consola)"));
                     } else {
                         let label = if managed.is_some() { "Actualizar" } else { "Descargar" };
-                        if ui.button(label).clicked() {
+                        if ui.button(tr(label)).clicked() {
                             self.request_download(slot);
                         }
                     }
@@ -381,7 +382,7 @@ impl App {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("Licencia: {}", package.license));
+                    ui.label(trf!("Licencia: {}", tr(package.license)));
                     if ui.small_button(tr("Leer")).clicked() {
                         self.open_license(slot, false);
                     }
@@ -407,11 +408,11 @@ impl App {
             }
         });
         if !self.tracker.scan_note.is_empty() {
-            ui.label(&self.tracker.scan_note);
+            ui.label(tr(&self.tracker.scan_note));
         }
         if let Some(root) = root {
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!("Carpeta de instalación: {}", root.display()));
+                ui.label(trf!("Carpeta de instalación: {}", root.display()));
                 if ui.small_button(tr("Abrir")).clicked() {
                     let _ = std::fs::create_dir_all(&root);
                     open_folder(&root);

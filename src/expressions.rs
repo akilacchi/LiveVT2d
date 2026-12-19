@@ -1,4 +1,5 @@
 //! Pestaña de expresiones: crearlas, editarlas y asignarles teclas.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::{App, Tool};
 use crate::input;
@@ -78,7 +79,7 @@ impl App {
         };
         let mods = m.ctrl as u8 * keys::CTRL + m.shift as u8 * keys::SHIFT + m.alt as u8 * keys::ALT;
         if keys::reserved(code, mods) {
-            self.status = format!("{} ya la usa la prueba de animación.", keys::label(code, mods));
+            self.status = trf!("{} ya la usa la prueba de animación.", keys::label(code, mods));
             return true;
         }
         // Una combinación solo puede tener una expresión.
@@ -89,7 +90,7 @@ impl App {
         }
         if let Some(e) = self.model.expressions.get_mut(index) {
             (e.key, e.mods) = (code, mods);
-            self.status = format!("«{}» asignada a {}.", e.name, keys::label(code, mods));
+            self.status = trf!("«{}» asignada a {}.", e.name, keys::label(code, mods));
         }
         self.capturing = None;
         true
@@ -107,7 +108,7 @@ impl App {
 
     pub(crate) fn expressions_tab(&mut self, ui: &mut egui::Ui) {
         if ui.button(tr("+ Nueva expresión")).clicked() {
-            let name = format!("Expresión {}", self.model.expressions.len() + 1);
+            let name = trf!("Expresión {}", self.model.expressions.len() + 1);
             self.model.expressions.push(Expression { name, ..Expression::default() });
             self.edit_expression(Some(self.model.expressions.len() - 1));
         }
@@ -120,7 +121,7 @@ impl App {
             let rects = self.layer_rects();
             self.status = match self.model.add_preset_expressions(&sizes, &rects) {
                 0 => "Marca antes las cejas o la boca cerrada (o ya estaban creadas).".into(),
-                n => format!("Expresiones creadas: {n}. Asígnales una tecla."),
+                n => trf!("Expresiones creadas: {}. Asígnales una tecla.", n),
             };
         }
         if ui
@@ -139,7 +140,7 @@ impl App {
         let current = if self.testing { self.active } else { self.editing };
         let mut chosen = None;
         for (n, e) in self.model.expressions.iter().enumerate() {
-            let text = format!("{}   [{}]", e.name, keys::label(e.key, e.mods));
+            let text = trf!("{}   [{}]", e.name, keys::label(e.key, e.mods));
             if ui.selectable_label(current == Some(n), text).clicked() {
                 chosen = Some(n);
             }
@@ -176,7 +177,7 @@ impl App {
         if let Some(id) = self.selected() {
             let name = self.model.get(id).map(|l| l.name.clone()).unwrap_or_default();
             ui.separator();
-            ui.label(format!("Capa: {name}"));
+            ui.label(trf!("Capa: {}", name));
             let before = self.model.expressions[index].pose(id).and_then(|p| p.visible);
             let mut visible = before;
             ui.horizontal(|ui| {
@@ -198,7 +199,7 @@ impl App {
             .filter_map(|p| self.model.get(p.0).map(|l| l.name.clone()))
             .collect();
         ui.separator();
-        ui.label(if changed.is_empty() { "Todavía no cambia ninguna capa.".to_string() } else { format!("Cambia: {}", changed.join(", ")) });
+        ui.label(if changed.is_empty() { "Todavía no cambia ninguna capa.".to_string() } else { trf!("Cambia: {}", changed.join(", ")) });
 
         ui.horizontal(|ui| {
             if ui.button(tr("Terminar")).clicked() {

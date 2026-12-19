@@ -1,4 +1,5 @@
 //! Dividir el dibujo de una capa en varias capas.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::App;
 use eframe::egui;
@@ -95,7 +96,7 @@ impl App {
         let count = pieces.len();
         let ids = self.model.split_layer(id, pieces);
         self.selection = ids;
-        self.status = format!("Dividida en {count} capas.");
+        self.status = trf!("Dividida en {} capas.", count);
     }
 
     fn start_pen_split(&mut self) {

@@ -1,5 +1,7 @@
 //! Lector mínimo de PSD: RGB o grises de 8 bits, sin comprimir o RLE.
 
+use crate::trf;
+
 pub struct PsdLayer {
     pub name: String,
     pub left: i32,
@@ -79,7 +81,7 @@ fn channel(data: &[u8], w: usize, h: usize) -> Result<Vec<u8>, String> {
             }
             Ok(out)
         }
-        c => Err(format!("compresión {c} no soportada (usa RLE)")),
+        c => Err(trf!("compresión {} no soportada (usa RLE)", c)),
     }
 }
 

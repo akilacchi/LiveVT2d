@@ -1,4 +1,5 @@
 //! Acceso directo al escritorio (Windows), creado con PowerShell sin ventana.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::App;
 use crate::console::run;
@@ -29,7 +30,7 @@ impl App {
             });
             self.status = match result {
                 Ok(()) => "Acceso directo creado en el escritorio.".into(),
-                Err(e) => format!("No se pudo crear el acceso directo: {e}"),
+                Err(e) => trf!("No se pudo crear el acceso directo: {}", e),
             };
         }
     }

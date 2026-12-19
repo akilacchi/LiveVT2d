@@ -1,4 +1,5 @@
 //! Búsqueda e instalación de versiones nuevas publicadas en GitHub.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::{settings_file, App};
 use crate::console::{run, Console};
@@ -58,7 +59,7 @@ impl Updater {
             Ok(Some((tag, url))) if update::newer(&tag, CURRENT) => me.set(State::Available { tag, url }),
             Ok(_) => me.set(State::UpToDate),
             Err(e) if silent => {
-                log.push(format!("(No se pudo buscar actualizaciones: {e})"));
+                log.push(trf!("(No se pudo buscar actualizaciones: {})", e));
                 me.set(State::Idle);
             }
             Err(e) => me.set(State::Failed(e)),
@@ -71,7 +72,7 @@ impl Updater {
         std::thread::spawn(move || match install(&log, &url) {
             Ok(()) => me.set(State::Done(tag)),
             Err(e) => {
-                log.push(format!("ERROR: {e}"));
+                log.push(trf!("ERROR: {}", e));
                 me.set(State::Failed(e));
             }
         });
@@ -101,22 +102,32 @@ fn install(console: &Console, url: &str) -> Result<(), String> {
     let dir = work_dir()?;
     let (zip, files) = (dir.join("paquete.zip"), dir.join("archivos"));
     std::fs::create_dir_all(&files).map_err(|e| e.to_string())?;
-    console.push(format!("Descargando {url}"));
+    console.push(trf!("Descargando {}", url));
     run(console, Command::new("curl").args(["-fsSL", "-o", &zip.to_string_lossy(), url]))?;
-    console.push("Descomprimiendo…");
+    console.push(tr("Descomprimiendo…"));
     run(console, Command::new("tar").args(["-xf", &zip.to_string_lossy(), "-C", &files.to_string_lossy()]))?;
-    let new = find_file(&files, EXE).ok_or_else(|| format!("El paquete no contiene {EXE}."))?;
+    let new = find_file(&files, EXE).ok_or_else(|| trf!("El paquete no contiene {}.", EXE))?;
     let current = std::env::current_exe().map_err(|e| e.to_string())?;
     // Un programa en marcha no se puede sobrescribir, pero sí renombrar.
     let old = old_path(&current);
     let _ = std::fs::remove_file(&old);
-    std::fs::rename(&current, &old).map_err(|e| format!("No se pudo apartar el programa actual: {e}"))?;
+    std::fs::rename(&current, &old).map_err(|e| trf!("No se pudo apartar el programa actual: {}", e))?;
     if let Err(e) = std::fs::copy(&new, &current) {
         let _ = std::fs::rename(&old, &current);
-        return Err(format!("No se pudo copiar la versión nueva: {e}"));
+        return Err(trf!("No se pudo copiar la versión nueva: {}", e));
+    }
+    // El visor viaja en el mismo paquete: se pone al lado del editor.
+    if let (Some(visor), Some(folder)) = (find_file(&files, "LiveVT2d-Visor.exe"), current.parent()) {
+        let target = folder.join("LiveVT2d-Visor.exe");
+        let old = old_path(&target);
+        let _ = std::fs::remove_file(&old);
+        let _ = std::fs::rename(&target, &old);
+        if std::fs::copy(&visor, &target).is_err() {
+            let _ = std::fs::rename(&old, &target);
+        }
     }
     let _ = std::fs::remove_dir_all(&dir);
-    console.push("Actualización instalada. Reinicia LiveVT2d.");
+    console.push(tr("Actualización instalada. Reinicia LiveVT2d."));
     Ok(())
 }
 
@@ -141,6 +152,9 @@ pub(crate) fn relaunch() -> bool {
 pub(crate) fn clean_old() {
     if let Ok(current) = std::env::current_exe() {
         let _ = std::fs::remove_file(old_path(&current));
+        if let Some(folder) = current.parent() {
+            let _ = std::fs::remove_file(old_path(&folder.join("LiveVT2d-Visor.exe")));
+        }
     }
 }
 
@@ -155,11 +169,11 @@ impl App {
         let state = self.updater.get();
         if let (State::Available { tag, .. }, false) = (&state, self.update_notified) {
             self.update_notified = true;
-            self.status = format!("Hay una versión nueva ({tag}). Ayuda > Actualizar.");
+            self.status = trf!("Hay una versión nueva ({}). Ayuda > Actualizar.", tag);
         }
         if let (State::Done(tag), false) = (&state, self.update_done_notified) {
             self.update_done_notified = true;
-            self.status = format!("Actualizado a {tag}. Cierra y vuelve a abrir LiveVT2d.");
+            self.status = trf!("Actualizado a {}. Cierra y vuelve a abrir LiveVT2d.", tag);
             self.restart_asked = Some(tag.clone());
         }
         // Aviso de MediaPipe: se busca una vez al empezar si está instalado.
@@ -171,17 +185,17 @@ impl App {
         }
         if let (Some(latest), false) = (self.mediapipe_update(), self.mp_notified) {
             self.mp_notified = true;
-            self.status = format!("Hay una versión nueva del ayudante de MediaPipe ({latest}). Ayuda > Actualizar MediaPipe.");
+            self.status = trf!("Hay una versión nueva del ayudante de MediaPipe ({}). Ayuda > Actualizar MediaPipe.", latest);
         }
         ui.menu_button(tr("Ayuda"), |ui| {
-            ui.label(format!("LiveVT2d {CURRENT}"));
+            ui.label(trf!("LiveVT2d {}", CURRENT));
             self.shortcut_button(ui);
             ui.separator();
             self.mediapipe_help(ui);
             ui.separator();
             match &state {
                 State::Available { tag, url } => {
-                    if ui.button(format!("Actualizar a {tag}")).clicked() {
+                    if ui.button(trf!("Actualizar a {}", tag)).clicked() {
                         ui.close_menu();
                         self.show_console = true;
                         self.updater.install(&self.tracker.console, tag.clone(), url.clone());
@@ -194,12 +208,12 @@ impl App {
                     ui.label(tr("Instalando… (mira la consola)"));
                 }
                 State::Done(tag) => {
-                    ui.label(format!("Ya está la {tag}: reinicia el programa."));
+                    ui.label(trf!("Ya está la {}: reinicia el programa.", tag));
                 }
                 other => {
                     match other {
                         State::UpToDate => ui.label(tr("Tienes la última versión.")),
-                        State::Failed(e) => ui.label(format!("No se pudo: {e}")),
+                        State::Failed(e) => ui.label(trf!("No se pudo: {}", e)),
                         _ => ui.label(tr("")),
                     };
                     if ui.button(tr("Buscar actualizaciones")).clicked() {
@@ -215,7 +229,7 @@ impl App {
     fn mediapipe_help(&mut self, ui: &mut eframe::egui::Ui) {
         let installed = self.mediapipe_installed();
         match &installed {
-            Some(v) => ui.label(format!("MediaPipe: {v}")),
+            Some(v) => ui.label(trf!("MediaPipe: {}", v)),
             None => ui.label(tr("MediaPipe: no instalado")),
         };
         if self.tracker.jobs.check.is_some() {

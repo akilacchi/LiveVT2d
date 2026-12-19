@@ -1369,3 +1369,15 @@ fn traducciones_completas_y_sin_huecos() {
     }
     assert!(count > 350);
 }
+
+#[test]
+fn lo_borrado_de_una_capa_se_guarda() {
+    let mut m = Model::default();
+    let id = m.add("fondo quitado", false);
+    let mask: Vec<bool> = (0..60).map(|i| i % 7 < 3).collect();
+    m.get_mut(id).unwrap().erased = livevt2d::magic::Erased::from_mask(&mask, 10, 6);
+    let (m2, _) = project::load(&project::save(&m, &[])).unwrap();
+    let e = m2.get(id).unwrap().erased.as_ref().expect("se conserva");
+    assert_eq!((e.w, e.h), (10, 6));
+    assert_eq!(e.to_mask(), mask);
+}

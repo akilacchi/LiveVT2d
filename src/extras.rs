@@ -1,4 +1,5 @@
 //! Zona de la pupila, mandíbula, formas de boca y máscaras.
+use livevt2d::trf;
 use livevt2d::i18n::tr;
 use crate::app::{App, Drag, Tool};
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
@@ -344,7 +345,7 @@ impl App {
             }
             if let Some(kind) = editing {
                 let name = SHAPES[kind as usize].0;
-                ui.label(format!("Editando «{name}»: deforma con la rejilla o elige otro dibujo."));
+                ui.label(trf!("Editando «{}»: deforma con la rejilla o elige otro dibujo.", name));
                 let shape = l.shape_mut(kind);
                 let text = shape
                     .image
@@ -387,7 +388,7 @@ impl App {
             None => "Ninguna".into(),
             Some(Mask::Draw(_)) => "Dibujada a mano".into(),
             Some(Mask::Layer(t)) => crate::app::path_label(&nodes, Some(*t)),
-            Some(Mask::File(i)) => names.iter().find(|n| n.0 == *i).map(|n| format!("Archivo: {}", n.1)).unwrap_or_default(),
+            Some(Mask::File(i)) => names.iter().find(|n| n.0 == *i).map(|n| trf!("Archivo: {}", n.1)).unwrap_or_default(),
         };
         let mut choice = l.mask.clone();
         ui.horizontal(|ui| {
@@ -459,8 +460,8 @@ impl App {
         let expression = self.editing_expression();
         ui.separator();
         ui.label(match (shape, expression) {
-            (Some(k), _) => format!("Deformación rápida, en la forma «{}»:", SHAPES[k as usize].0),
-            (None, Some(e)) => format!("Deformación rápida, en «{}»:", self.model.expressions[e].name),
+            (Some(k), _) => trf!("Deformación rápida, en la forma «{}»:", SHAPES[k as usize].0),
+            (None, Some(e)) => trf!("Deformación rápida, en «{}»:", self.model.expressions[e].name),
             _ => "Deformación rápida, en la capa base:".to_string(),
         });
         let mut chosen = None;
