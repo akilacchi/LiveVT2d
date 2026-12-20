@@ -12,14 +12,15 @@ Tipos\n\
 • Cabeza: inclina la cara. Arrastra solas todas las partes marcadas como cara; el cuello, el torso y los accesorios del cuerpo la acompañan menos.\n\
 • Ceja: sube y baja hacia la punta del hueso.\n\
 • Mandíbula: abre la boca (la zona que baja se marca en la capa Cara).\n\
-• Libre: gira las capas de su lista alrededor de su articulación.\n\n\
+• Libre: gira las capas de su lista alrededor de su articulación.\n\
+• Rastreo: se desliza de la articulación a la punta según la boca abierta o la sonrisa de la cámara. Sirve para labios y comisuras; con «Deformar solo cerca de la articulación» curva la capa en vez de moverla entera. Para separar una boca en labios usa Dividir en capas.\n\n\
 Partes de un hueso\n\
 • Articulación (círculo grande): el punto alrededor del que gira.\n\
 • Punta (círculo pequeño): hacia dónde apunta. Ambas se arrastran en el lienzo.\n\
 • «Mueve estas capas»: añade las capas elegidas. Lo que cuelga de ellas las sigue.\n\n\
 Esqueleto\n\
-• «Hueso padre»: si el padre se mueve, el hijo lo acompaña (hombro → codo → mano). Cada hueso gira además con los suyos.\n\
-• La lista se sangra según la jerarquía. Usa ↑ y ↓ para ordenarla y el cuadro de color para reconocerlos en el lienzo.\n\n\
+• «Hueso padre»: si el padre se mueve, el hijo lo acompaña (hombro, codo, mano). Cada hueso gira además con los suyos.\n\
+• La lista se sangra según la jerarquía. Usa los botones ^ y v para ordenarla y el cuadro de color para reconocerlos en el lienzo.\n\n\
 Evitar un hueso en una capa\n\
 • En Propiedades, marca «Ignorar huesos»: ningún hueso moverá esa capa.\n\n\
 Para probar, mueve los deslizadores; «Restablecer» los deja a cero.",
@@ -28,14 +29,15 @@ Types\n\
 • Head: tilts the face. It drags every part tagged as face by itself; the neck, torso and body accessories follow it less.\n\
 • Brow: moves up and down toward the bone's tip.\n\
 • Jaw: opens the mouth (the part that drops is marked on the Face layer).\n\
-• Free: rotates the layers in its list around its joint.\n\n\
+• Free: rotates the layers in its list around its joint.\n\
+• Tracking: slides from the joint toward the tip with the camera's mouth opening or smile. Use it for lips and mouth corners; \"Deform only near the joint\" bends the layer instead of moving it whole. To split a mouth into lips use Split into layers.\n\n\
 Parts of a bone\n\
 • Joint (big circle): the point it rotates around.\n\
 • Tip (small circle): where it points. Drag both on the canvas.\n\
 • \"Moves these layers\": add the selected layers. Anything attached to them follows.\n\n\
 Skeleton\n\
-• \"Parent bone\": when the parent moves, the child comes along (shoulder → elbow → hand). Each bone also rotates its own layers.\n\
-• The list is indented by hierarchy. Use ↑ and ↓ to reorder it and the color square to tell them apart on the canvas.\n\n\
+• \"Parent bone\": when the parent moves, the child comes along (shoulder, elbow, hand). Each bone also rotates its own layers.\n\
+• The list is indented by hierarchy. Use the ^ and v buttons to reorder it and the color square to tell them apart on the canvas.\n\n\
 Keeping a layer out of the bones\n\
 • In Properties, tick \"Ignore bones\": no bone will move that layer.\n\n\
 To test, move the sliders; \"Reset\" sets them back to zero.",

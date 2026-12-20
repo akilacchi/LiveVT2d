@@ -153,6 +153,28 @@ impl App {
                     layers,
                     parent: None,
                     color: 4,
+                    channel: 0,
+                    reach: 0.0,
+                });
+                self.selected_bone = Some(self.model.bones.len() - 1);
+            }
+            if ui.button(crate::dec::dec("+ Hueso de rastreo")).on_hover_text(tr("Para labios y comisuras: se deforma con la boca o la sonrisa de la cámara.")).clicked() {
+                let layers: Vec<u32> = self.selection.clone();
+                let center = self
+                    .layer_rects()
+                    .iter()
+                    .find(|r| layers.contains(&r.0))
+                    .map_or(v2(0.0, 0.0), |r| (r.1 + r.2) * 0.5);
+                self.model.bones.push(Bone {
+                    name: trf!("Rastreo {}", self.model.bones.len() + 1),
+                    kind: BoneKind::Track,
+                    joint: center,
+                    tip: center + v2(0.0, 30.0),
+                    layers,
+                    parent: None,
+                    color: 2,
+                    channel: 0,
+                    reach: 0.0,
                 });
                 self.selected_bone = Some(self.model.bones.len() - 1);
             }
@@ -177,12 +199,13 @@ impl App {
                 if ui.selectable_label(self.selected_bone == Some(n), name).clicked() {
                     self.selected_bone = Some(n);
                 }
-                let low = if self.model.bones[n].kind == BoneKind::Jaw { 0.0 } else { -1.0 };
+                let bone = &self.model.bones[n];
+                let low = if bone.kind == BoneKind::Jaw || (bone.kind == BoneKind::Track && bone.channel == 0) { 0.0 } else { -1.0 };
                 ui.add(egui::Slider::new(&mut self.bone_values[n], low..=1.0));
-                if n > 0 && ui.small_button("↑").on_hover_text(tr("Subir en la lista")).clicked() {
+                if n > 0 && ui.small_button("^").on_hover_text(tr("Subir en la lista")).clicked() {
                     swap = Some((n, n - 1));
                 }
-                if n + 1 < count && ui.small_button("↓").on_hover_text(tr("Bajar en la lista")).clicked() {
+                if n + 1 < count && ui.small_button("v").on_hover_text(tr("Bajar en la lista")).clicked() {
                     swap = Some((n, n + 1));
                 }
             });
@@ -211,6 +234,27 @@ impl App {
                 }
             });
         });
+        if self.model.bones[n].kind == BoneKind::Track {
+            let bone = &mut self.model.bones[n];
+            ui.horizontal(|ui| {
+                ui.label(tr("Lo mueve"));
+                egui::ComboBox::from_id_salt("canal_de_hueso")
+                    .selected_text(tr(livevt2d::rig::TRACK_CHANNELS[bone.channel as usize % 2]))
+                    .show_ui(ui, |ui| {
+                        for (i, name) in livevt2d::rig::TRACK_CHANNELS.iter().enumerate() {
+                            ui.selectable_value(&mut bone.channel, i as u8, tr(name));
+                        }
+                    });
+            });
+            let mut soft = bone.reach > 0.0;
+            if ui.checkbox(&mut soft, tr("Deformar solo cerca de la articulación")).changed() {
+                bone.reach = if soft { (bone.tip - bone.joint).len() * 2.0 + 20.0 } else { 0.0 };
+            }
+            if soft {
+                ui.add(egui::Slider::new(&mut bone.reach, 10.0..=600.0).text(tr("Radio")));
+            }
+            ui.label(tr("Arrastra la punta a donde debe llegar la parte con el valor máximo."));
+        }
         let parent_name = match self.model.bones[n].parent.and_then(|p| self.model.bones.get(p)) {
             Some(p) => tr(&p.name),
             None => tr("Ninguno"),

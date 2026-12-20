@@ -388,11 +388,18 @@ conectado con él (con la opción de quitar también ese color donde quede encer
 Es no destructivo: el archivo de imagen no cambia y «Devolver lo borrado» lo recupera.
 Se guarda en el proyecto (formato 16).
 
+## Novedades de la 0.24.1
+
+- **Huesos de rastreo** (*Huesos > + Hueso de rastreo*): para labios y comisuras. Se deslizan
+  de la articulación a la punta según la *boca abierta* o la *sonrisa* de la cámara, sin
+  cambiar de sprite. Con «Deformar solo cerca de la articulación» la capa se curva alrededor
+  de ese punto. Para separar una boca en labios, usa *Dividir en capas* y pon un hueso por labio.
+
 ## Novedades de la 0.24
 
 - **Huesos con esqueleto.** Cada hueso puede tener un *Hueso padre*: si el padre se mueve,
   el hijo (y sus capas) lo acompaña. La lista se sangra según la jerarquía, se ordena con
-  ↑ y ↓ y cada hueso tiene un color (clic en el cuadrado) que también se ve en el lienzo.
+  los botones ^ y v y cada hueso tiene un color (clic en el cuadrado) que también se ve en el lienzo.
 - **Ignorar huesos.** En *Propiedades* de una capa, la casilla «Ignorar huesos» evita que
   cualquier hueso la mueva.
 - **Ayuda contextual.** *Ayuda > Ayuda de esta pestaña y herramienta* (o **F1**) explica la

@@ -157,11 +157,13 @@ pub enum BoneKind {
     Brow,
     Jaw,
     Free,
+    /// Se desliza hacia su punta según una medida del rastreo (labios, comisuras).
+    Track,
 }
 
 impl BoneKind {
     /// El orden fija los números del archivo de proyecto.
-    pub const ALL: [BoneKind; 4] = [BoneKind::Head, BoneKind::Brow, BoneKind::Jaw, BoneKind::Free];
+    pub const ALL: [BoneKind; 5] = [BoneKind::Head, BoneKind::Brow, BoneKind::Jaw, BoneKind::Free, BoneKind::Track];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -169,6 +171,7 @@ impl BoneKind {
             BoneKind::Brow => "Ceja (sube y baja)",
             BoneKind::Jaw => "Mandíbula (abre)",
             BoneKind::Free => "Libre (gira)",
+            BoneKind::Track => "Rastreo (se desliza)",
         }
     }
 }
@@ -185,7 +188,15 @@ pub struct Bone {
     pub parent: Option<usize>,
     /// Color de la lista (índice de `BONE_COLORS`).
     pub color: u8,
+    /// Solo para `Track`: qué medida del rastreo lo mueve (`TRACK_CHANNELS`).
+    pub channel: u8,
+    /// Solo para `Track`: radio alrededor de la articulación donde deforma, que se
+    /// desvanece hacia fuera. 0 = mueve la capa entera.
+    pub reach: f32,
 }
+
+/// Medidas del rastreo que pueden mover un hueso de rastreo.
+pub const TRACK_CHANNELS: [&str; 2] = ["Boca abierta", "Sonrisa"];
 
 /// Colores para reconocer los huesos de un vistazo.
 pub const BONE_COLORS: [[u8; 3]; 8] = [
@@ -208,6 +219,15 @@ impl Bone {
             BoneKind::Free => turn(0.8),
             BoneKind::Brow => p + (self.tip - self.joint) * (value * 0.5),
             BoneKind::Jaw => p,
+            BoneKind::Track => {
+                let w = if self.reach > 0.0 {
+                    let t = (1.0 - (p - self.joint).len() / self.reach).clamp(0.0, 1.0);
+                    t * t * (3.0 - 2.0 * t)
+                } else {
+                    1.0
+                };
+                p + (self.tip - self.joint) * (value * w)
+            }
         }
     }
 }
@@ -365,12 +385,14 @@ impl Model {
             layers: head.0,
             parent: None,
             color: 1,
+            channel: 0,
+            reach: 0.0,
         });
         for (side, name) in [(Side::Left, "Ceja izquierda"), (Side::Right, "Ceja derecha"), (Side::Both, "Cejas")] {
             if let (ids, Some((a, b))) = pick(&|r, s| r == Role::Brow && s == side) {
                 let joint = (a + b) * 0.5;
                 let tip = joint - v2(0.0, height * 0.1);
-                out.push(Bone { name: name.into(), kind: BoneKind::Brow, joint, tip, layers: ids, parent: Some(0), color: 3 });
+                out.push(Bone { name: name.into(), kind: BoneKind::Brow, joint, tip, layers: ids, parent: Some(0), color: 3, channel: 0, reach: 0.0 });
             }
         }
         out.push(Bone {
@@ -381,6 +403,8 @@ impl Model {
             layers: Vec::new(),
             parent: Some(0),
             color: 5,
+            channel: 0,
+            reach: 0.0,
         });
         out
     }

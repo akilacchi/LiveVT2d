@@ -131,7 +131,10 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
         let kind = BoneKind::ALL.iter().position(|&k| k == b.kind).unwrap_or(3);
         let ids = b.layers.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";");
         let parent = b.parent.map_or(-1, |p| p as i64);
-        s += &format!("bone\t{}\t{kind}\t{}\t{}\t{}\t{}\t{ids}\t{parent}\t{}\n", clean(&b.name), b.joint.x, b.joint.y, b.tip.x, b.tip.y, b.color);
+        s += &format!(
+            "bone\t{}\t{kind}\t{}\t{}\t{}\t{}\t{ids}\t{parent}\t{}\t{}\t{}\n",
+            clean(&b.name), b.joint.x, b.joint.y, b.tip.x, b.tip.y, b.color, b.channel, b.reach
+        );
     }
     s
 }
@@ -379,7 +382,9 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
             ["turn"] => mode = 1,
             ["fold", ids] => model.folded.0 = ids.split(';').map(num).collect::<Result<_, _>>()?,
             ["nobones", ids] => model.no_bones = ids.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<_, _>>()?,
-            ["bone", name, kind, jx, jy, tx, ty, ids, extra @ ..] if extra.len() <= 2 => model.bones.push(Bone {
+            ["bone", name, kind, jx, jy, tx, ty, ids, extra @ ..] if extra.len() <= 4 => model.bones.push(Bone {
+                channel: extra.get(2).and_then(|c| c.parse().ok()).unwrap_or(0),
+                reach: extra.get(3).and_then(|c| c.parse().ok()).unwrap_or(0.0),
                 parent: extra.first().and_then(|p| p.parse::<i64>().ok()).filter(|&p| p >= 0).map(|p| p as usize),
                 color: extra.get(1).and_then(|c| c.parse().ok()).unwrap_or(0),
                 name: name.to_string(),

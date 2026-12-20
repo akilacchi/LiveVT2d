@@ -606,3 +606,13 @@ Ignorar huesos|Ignore bones|ボーンを無視|忽略骨骼|본 무시|Ignorar o
 Ninguno|None|なし|无|없음|Nenhum|Aucun
 Ningún hueso mueve esta capa.|No bone moves this layer.|このレイヤーはどのボーンにも動かされません。|没有骨骼会移动此图层。|어떤 본도 이 레이어를 움직이지 않습니다.|Nenhum osso move esta camada.|Aucun os ne déplace ce calque.
 Pestaña|Tab|タブ|标签页|탭|Aba|Onglet
+Rastreo (se desliza)|Tracking (slides)|トラッキング(スライド)|追踪(滑动)|트래킹(이동)|Rastreamento (desliza)|Suivi (glisse)
+Boca abierta|Open mouth|口を開ける|张嘴|입 벌림|Boca aberta|Bouche ouverte
+Sonrisa|Smile|笑顔|微笑|미소|Sorriso|Sourire
+Lo mueve|Driven by|動かす値|驱动来源|구동 값|Movido por|Piloté par
+Deformar solo cerca de la articulación|Deform only near the joint|関節の近くだけ変形|仅在关节附近变形|관절 근처만 변형|Deformar só perto da articulação|Déformer seulement près de l'articulation
+Radio|Radius|半径|半径|반경|Raio|Rayon
+Arrastra la punta a donde debe llegar la parte con el valor máximo.|Drag the tip to where the part should reach at the maximum value.|最大値のときに到達させたい位置に先端をドラッグします。|将末端拖到该部分在最大值时应到达的位置。|최댓값일 때 도달할 위치로 끝점을 드래그하세요.|Arraste a ponta até onde a parte deve chegar no valor máximo.|Faites glisser la pointe là où la partie doit arriver à la valeur maximale.
+Para labios y comisuras: se deforma con la boca o la sonrisa de la cámara.|For lips and mouth corners: deforms with the camera's mouth opening or smile.|唇や口角用:カメラの口の開きや笑顔に合わせて変形します。|用于嘴唇和嘴角:随摄像头检测到的张嘴或微笑变形。|입술과 입꼬리용: 카메라의 입 벌림이나 미소에 따라 변형됩니다.|Para lábios e cantos da boca: deforma com a abertura da boca ou o sorriso da câmera.|Pour les lèvres et commissures : se déforme avec l'ouverture de la bouche ou le sourire de la caméra.
++ Hueso de rastreo|+ Tracking bone|+ トラッキングボーン|+ 追踪骨骼|+ 트래킹 본|+ Osso de rastreamento|+ Os de suivi
+Rastreo {}|Tracking {}|トラッキング {}|追踪 {}|트래킹 {}|Rastreamento {}|Suivi {}

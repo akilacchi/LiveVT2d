@@ -931,7 +931,7 @@ fn pelo_accesorios_cuello_y_campos_nuevos() {
     names.dedup();
     assert_eq!(names.len(), Role::ALL.len());
     // El flequillo sigue del todo a la cabeza; el cuello más que el torso.
-    let head = Bone { name: "c".into(), kind: BoneKind::Head, joint: v2(0.0, 0.0), tip: v2(0.0, -10.0), layers: vec![], parent: None, color: 0 };
+    let head = Bone { name: "c".into(), kind: BoneKind::Head, joint: v2(0.0, 0.0), tip: v2(0.0, -10.0), layers: vec![], parent: None, color: 0, channel: 0, reach: 0.0 };
     let (wn, wt, wh) = (m.bone_weight(&head, neck), m.bone_weight(&head, torso), m.bone_weight(&head, hair));
     assert!(wn > wt && wt > 0.0 && wh == 1.0);
     // Campos nuevos en el proyecto.
@@ -1395,6 +1395,8 @@ fn huesos_con_padre_orden_e_ignorar() {
         layers,
         parent,
         color: 2,
+        channel: 0,
+        reach: 0.0,
     };
     // 0 brazo (sin capas), 1 mano (hijo de 0, mueve la mano), 2 suelto.
     m.bones = vec![bone("brazo", vec![other], None), bone("mano", vec![hand], Some(0)), bone("suelto", vec![], None)];
@@ -1422,4 +1424,31 @@ fn huesos_con_padre_orden_e_ignorar() {
     m.bones[0].parent = Some(1);
     m.remove_bone(0);
     assert_eq!(m.bones[0].parent, None);
+}
+
+#[test]
+fn hueso_de_rastreo_desliza_y_se_guarda() {
+    let mut m = Model::default();
+    let lip = m.add("labio", false);
+    m.bones = vec![Bone {
+        name: "labio".into(),
+        kind: BoneKind::Track,
+        joint: v2(0.0, 0.0),
+        tip: v2(0.0, 20.0),
+        layers: vec![lip],
+        parent: None,
+        color: 3,
+        channel: 1,
+        reach: 0.0,
+    }];
+    let b = m.bones[0].clone();
+    assert!(near(b.apply(0.5, v2(5.0, 5.0)), v2(5.0, 15.0)), "toda la capa se mueve");
+    let soft = Bone { reach: 40.0, ..b.clone() };
+    let (near_p, far_p) = (soft.apply(1.0, v2(1.0, 0.0)), soft.apply(1.0, v2(100.0, 0.0)));
+    assert!(near_p.y > 15.0 && far_p.y == 0.0, "solo deforma cerca");
+    m.bones[0].reach = 40.0;
+    let (back, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!(back.bones[0].channel, 1);
+    assert_eq!(back.bones[0].reach, 40.0);
+    assert_eq!(back, m);
 }

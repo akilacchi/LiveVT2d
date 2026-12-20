@@ -642,6 +642,10 @@ impl App {
                         _ => (left + right) * 0.5,
                     }
                 }
+                BoneKind::Track => match bone.channel {
+                    0 => c.mouth,
+                    _ => c.smile,
+                },
                 BoneKind::Jaw | BoneKind::Free => 0.0,
             };
         }
