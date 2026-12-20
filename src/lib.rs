@@ -1,4 +1,5 @@
 pub mod i18n;
+pub mod icons;
 pub mod keys;
 pub mod magic;
 pub mod math;

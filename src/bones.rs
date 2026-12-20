@@ -14,7 +14,8 @@ impl App {
             .iter()
             .filter(|l| !l.is_group)
             .filter_map(|l| {
-                let (min, size) = self.base_rect(l.id)?;
+                // Con el fondo quitado o recortada, cuenta solo lo que se ve (no la foto entera).
+                let (min, size) = self.content_rect(l.id).or_else(|| self.base_rect(l.id))?;
                 let world = self.model.world(l.id);
                 let corners = [v2(0.0, 0.0), v2(size.x, 0.0), size, v2(0.0, size.y)].map(|p| world.apply(min + p));
                 let mut lo = corners[0];
@@ -117,7 +118,7 @@ impl App {
                     self.selected_bone = None;
                 }
             }
-            if ui.button(tr("+ Hueso libre")).clicked() {
+            if ui.button(crate::dec::dec("+ Hueso libre")).clicked() {
                 let layers: Vec<u32> = self.selection.clone();
                 let center = self
                     .layer_rects()
@@ -133,7 +134,7 @@ impl App {
                 });
                 self.selected_bone = Some(self.model.bones.len() - 1);
             }
-            if ui.button(tr("Restablecer")).clicked() {
+            if ui.button(crate::dec::dec("Restablecer")).clicked() {
                 self.bone_values.clear();
             }
         });
@@ -172,7 +173,7 @@ impl App {
             for &id in &self.model.bones[n].layers {
                 let name = self.model.get(id).map(|l| l.name.clone()).unwrap_or_default();
                 ui.horizontal(|ui| {
-                    if ui.button(tr("x")).clicked() {
+                    if ui.button(crate::dec::dec("x")).clicked() {
                         remove = Some(id);
                     }
                     ui.label(name);
@@ -181,7 +182,7 @@ impl App {
             if let Some(id) = remove {
                 self.model.bones[n].layers.retain(|&x| x != id);
             }
-            if ui.button(tr("Añadir las capas elegidas")).clicked() {
+            if ui.button(crate::dec::dec("Añadir las capas elegidas")).clicked() {
                 for id in self.selection.clone() {
                     if !self.model.bones[n].layers.contains(&id) {
                         self.model.bones[n].layers.push(id);
@@ -189,7 +190,7 @@ impl App {
                 }
             }
         }
-        if ui.button(tr("Eliminar hueso")).clicked() {
+        if ui.button(crate::dec::dec("Eliminar hueso")).clicked() {
             self.model.bones.remove(n);
             self.bone_values.clear();
             self.selected_bone = None;

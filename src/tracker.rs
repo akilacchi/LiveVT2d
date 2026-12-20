@@ -740,7 +740,7 @@ impl App {
             if ui.button(label).clicked() {
                 self.tracker.manager = true;
             }
-            if ui.button(tr("Consola")).clicked() {
+            if ui.button(crate::dec::dec("Consola")).clicked() {
                 self.show_console = true;
             }
         });
@@ -754,7 +754,7 @@ impl App {
 
     pub(crate) fn console_window(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            if ui.button(tr("Limpiar")).clicked() {
+            if ui.button(crate::dec::dec("Limpiar")).clicked() {
                 self.tracker.console.clear();
             }
             ui.label(tr("Pliega esta ventana con la flecha del título."));
@@ -770,11 +770,11 @@ impl App {
     pub(crate) fn tracking_status(&mut self, ui: &mut egui::Ui) {
         let time = ui.input(|i| i.time);
         let (text, color) = self.tracker.status(time);
-        if ui.button(tr("Rastreo…")).clicked() {
+        if ui.button(crate::dec::dec("Rastreo…")).clicked() {
             self.show_tracking = true;
         }
         ui.colored_label(color, text);
-        if self.tracker.source != Source::Off && ui.button(tr("Calibrar")).clicked() {
+        if self.tracker.source != Source::Off && ui.button(crate::dec::dec("Calibrar")).clicked() {
             self.tracker.calibration.restart();
         }
     }
@@ -804,16 +804,16 @@ impl App {
                     match &self.tracker.recorder {
                         Some(r) if r.pose == n => {
                             ui.add(egui::ProgressBar::new(r.progress()).desired_width(90.0));
-                            if ui.button(tr("Cancelar")).clicked() {
+                            if ui.button(crate::dec::dec("Cancelar")).clicked() {
                                 self.tracker.recorder = None;
                             }
                         }
                         _ => {
                             let ready = self.tracker.calibration.neutral.is_some() && self.tracker.recorder.is_none();
-                            if ui.add_enabled(ready, egui::Button::new(tr("Grabar"))).on_hover_text(tr(help)).clicked() {
+                            if ui.add_enabled(ready, egui::Button::new(crate::dec::dec("Grabar"))).on_hover_text(tr(help)).clicked() {
                                 self.tracker.recorder = Some(Recorder::new(n));
                             }
-                            if done && ui.button(tr("Borrar")).clicked() {
+                            if done && ui.button(crate::dec::dec("Borrar")).clicked() {
                                 self.tracker.extremes.poses[n] = None;
                                 changed = true;
                             }
@@ -821,7 +821,7 @@ impl App {
                     }
                 });
             }
-            if self.tracker.extremes.any() && ui.button(tr("Borrar toda la calibración avanzada")).clicked() {
+            if self.tracker.extremes.any() && ui.button(crate::dec::dec("Borrar toda la calibración avanzada")).clicked() {
                 self.tracker.extremes = Extremes::default();
                 changed = true;
             }
@@ -851,7 +851,7 @@ impl App {
             ui.label(trf!("Programa: {}", file));
             ui.horizontal(|ui| {
                 ui.text_edit_singleline(&mut self.tracker.programs[slot]);
-                if ui.button(tr("Elegir…")).clicked() {
+                if ui.button(crate::dec::dec("Elegir…")).clicked() {
                     if let Some(path) = rfd::FileDialog::new().add_filter("Programa", &["exe"]).pick_file() {
                         self.tracker.programs[slot] = path.to_string_lossy().into_owned();
                     }
@@ -862,14 +862,14 @@ impl App {
             self.download_controls(ui, slot);
             ui.horizontal(|ui| {
                 if self.tracker.child.is_none() {
-                    if ui.button(tr("Iniciar rastreador")).clicked() {
+                    if ui.button(crate::dec::dec("Iniciar rastreador")).clicked() {
                         self.tracker.old_helper = false;
                         self.tracker.start_program();
                     }
-                } else if ui.button(tr("Detener rastreador")).clicked() {
+                } else if ui.button(crate::dec::dec("Detener rastreador")).clicked() {
                     self.tracker.stop_program();
                 }
-                if ui.button(tr("Calibrar")).clicked() {
+                if ui.button(crate::dec::dec("Calibrar")).clicked() {
                     self.tracker.calibration.restart();
                 }
             });

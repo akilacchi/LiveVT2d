@@ -278,7 +278,7 @@ impl App {
             ui.separator();
             ui.label(tr("Zona segura (elipse celeste), con Seleccionar: cuadrado = mover, círculos = tamaño, blanco = girar."));
             ui.checkbox(&mut self.preview_look, tr("Previsualizar recorrido"));
-            if l.safe.is_some() && ui.button(tr("Zona automática")).clicked() {
+            if l.safe.is_some() && ui.button(crate::dec::dec("Zona automática")).clicked() {
                 l.safe = None;
             }
         }
@@ -290,19 +290,19 @@ impl App {
                 }
             });
             ui.horizontal(|ui| {
-                if !l.is_group && ui.button(tr("Pluma: marcar mandíbula")).clicked() {
+                if !l.is_group && ui.button(crate::dec::dec("Pluma: marcar mandíbula")).clicked() {
                     self.cancel_pen();
                     self.tool = Tool::Pen;
                     self.jaw_pen = Some(id);
                 }
-                if !l.jaw_area.is_empty() && ui.button(tr("Volver a automático")).clicked() {
+                if !l.jaw_area.is_empty() && ui.button(crate::dec::dec("Volver a automático")).clicked() {
                     l.jaw_area.clear();
                 }
             });
         } else if role != Role::FaceStill {
             ui.checkbox(&mut l.jaw_follow, tr("Sigue la mandíbula (dientes, lengua)"));
         }
-        if self.view == 1 && self.model.turn.pose(id).is_some() && ui.button(tr("Quitar su ajuste de la vista 3/4")).clicked() {
+        if self.view == 1 && self.model.turn.pose(id).is_some() && ui.button(crate::dec::dec("Quitar su ajuste de la vista 3/4")).clicked() {
             self.model.turn.poses.retain(|p| p.0 != id);
         }
         if l.is_group {
@@ -332,7 +332,7 @@ impl App {
                     }
                 }
             });
-            if ui.button(tr("Generar A, E, I, O, U básicas")).clicked() {
+            if ui.button(crate::dec::dec("Generar A, E, I, O, U básicas")).clicked() {
                 if let Some((_, size)) = self.base_rect(id) {
                     let basic = [(Preset::Open, 1.0), (Preset::Wide, 0.5), (Preset::Wide, 1.0), (Preset::Round, 1.0), (Preset::Pucker, 1.0)];
                     for (kind, (preset, amount)) in basic.into_iter().enumerate() {
@@ -363,11 +363,11 @@ impl App {
                 });
                 let mut remove = false;
                 ui.horizontal(|ui| {
-                    if ui.button(tr("Quitar deformación")).clicked() {
+                    if ui.button(crate::dec::dec("Quitar deformación")).clicked() {
                         shape.warp.clear();
                     }
-                    remove = ui.button(tr("Borrar forma")).clicked();
-                    if ui.button(tr("Terminar")).clicked() {
+                    remove = ui.button(crate::dec::dec("Borrar forma")).clicked();
+                    if ui.button(crate::dec::dec("Terminar")).clicked() {
                         self.editing_shape = None;
                     }
                 });
@@ -441,7 +441,7 @@ impl App {
                 if ui.button(if drawing { "Terminar dibujo" } else { "Dibujar" }).clicked() {
                     self.drawing_mask = (!drawing).then_some(id);
                 }
-                if ui.button(tr("Borrar dibujo")).clicked() {
+                if ui.button(crate::dec::dec("Borrar dibujo")).clicked() {
                     polys.clear();
                 }
             });

@@ -207,7 +207,7 @@ impl App {
             // Mover vale para capas, grupos y varias a la vez.
             if self.tool == Tool::Select && self.selected().is_some() {
                 self.rotate_menu(ui);
-                if ui.button(tr("Llevar al centro de la pantalla  (Mayús+M)")).clicked() {
+                if ui.button(crate::dec::dec("Llevar al centro de la pantalla  (Mayús+M)")).clicked() {
                     ui.close_menu();
                     self.center_selection();
                 }
@@ -241,7 +241,7 @@ impl App {
                 }
                 Tool::Select => self.select_menu(ui, id, from),
                 Tool::Anchor => {
-                    if ui.button(tr("Centrar el anclaje")).clicked() {
+                    if ui.button(crate::dec::dec("Centrar el anclaje")).clicked() {
                         ui.close_menu();
                         if let Some((min, size)) = self.base_rect(id) {
                             if let Some(l) = self.model.get_mut(id) {
@@ -260,13 +260,13 @@ impl App {
                     }
                 }
                 Tool::Chain => {
-                    if ui.button(tr("Volver a la pose de reposo")).clicked() {
+                    if ui.button(crate::dec::dec("Volver a la pose de reposo")).clicked() {
                         ui.close_menu();
                         if let Some(l) = self.model.get_mut(id) {
                             l.pose = l.rest.clone();
                         }
                     }
-                    if ui.button(tr("Quitar la cadena")).clicked() {
+                    if ui.button(crate::dec::dec("Quitar la cadena")).clicked() {
                         ui.close_menu();
                         if let Some(l) = self.model.get_mut(id) {
                             l.rest.clear();
@@ -286,7 +286,7 @@ impl App {
                     }
                 }
                 Tool::Physics => {
-                    if ui.button(tr("Quitar las físicas")).clicked() {
+                    if ui.button(crate::dec::dec("Quitar las físicas")).clicked() {
                         ui.close_menu();
                         if let Some(l) = self.model.get_mut(id) {
                             l.physics = None;
@@ -317,11 +317,11 @@ impl App {
                 Tool::Pen => {
                     ui.checkbox(&mut self.picked.loose, tr("La parte nueva queda suelta (no unida)"));
                     self.split_menu(ui);
-                    if ui.button(tr("Cerrar el contorno  (Intro)")).clicked() {
+                    if ui.button(crate::dec::dec("Cerrar el contorno  (Intro)")).clicked() {
                         ui.close_menu();
                         self.close_pen();
                     }
-                    if ui.button(tr("Descartar el dibujo  (Esc)")).clicked() {
+                    if ui.button(crate::dec::dec("Descartar el dibujo  (Esc)")).clicked() {
                         ui.close_menu();
                         self.cancel_pen();
                     }
@@ -333,19 +333,19 @@ impl App {
     /// Copiar, cortar y pegar sobre la mesa.
     fn clipboard_items(&mut self, ui: &mut egui::Ui, at: V2) {
         let any = !self.selection.is_empty();
-        if any && ui.button(tr("Copiar  (Ctrl+C)")).clicked() {
+        if any && ui.button(crate::dec::dec("Copiar  (Ctrl+C)")).clicked() {
             ui.close_menu();
             self.copy_selection(false);
         }
-        if any && ui.button(tr("Cortar  (Ctrl+X)")).clicked() {
+        if any && ui.button(crate::dec::dec("Cortar  (Ctrl+X)")).clicked() {
             ui.close_menu();
             self.copy_selection(true);
         }
-        if !self.live_clip().is_empty() && ui.button(tr("Pegar aquí  (Ctrl+V)")).clicked() {
+        if !self.live_clip().is_empty() && ui.button(crate::dec::dec("Pegar aquí  (Ctrl+V)")).clicked() {
             ui.close_menu();
             self.paste_at(Some(at));
         }
-        if any && ui.button(tr("Mover aquí")).clicked() {
+        if any && ui.button(crate::dec::dec("Mover aquí")).clicked() {
             ui.close_menu();
             self.move_selection_to(at);
         }
@@ -374,7 +374,7 @@ impl App {
         let Some(root) = root else {
             ui.horizontal(|ui| {
                 ui.label(tr("Variación"));
-                if ui.button(tr("Preparar para variaciones")).on_hover_text(tr("Te lleva a la pestaña Variaciones")).clicked() {
+                if ui.button(crate::dec::dec("Preparar para variaciones")).on_hover_text(tr("Te lleva a la pestaña Variaciones")).clicked() {
                     self.selection = vec![id];
                     self.prepare_selection_for_variations();
                 }
@@ -512,14 +512,14 @@ impl App {
             }
         }
         ui.separator();
-        if ui.button(tr("Elegir todos los puntos")).clicked() {
+        if ui.button(crate::dec::dec("Elegir todos los puntos")).clicked() {
             ui.close_menu();
             self.picked.attach(id);
             self.picked.points = (0..COUNT).collect();
         }
         let chosen = self.picked.of(id).to_vec();
         if !chosen.is_empty() {
-            if ui.button(tr("Soltar los puntos  (Esc)")).clicked() {
+            if ui.button(crate::dec::dec("Soltar los puntos  (Esc)")).clicked() {
                 ui.close_menu();
                 self.picked.clear();
             }
@@ -532,7 +532,7 @@ impl App {
                 self.set_offsets(id, value);
             }
         }
-        if ui.button(tr("Quitar toda la deformación")).clicked() {
+        if ui.button(crate::dec::dec("Quitar toda la deformación")).clicked() {
             ui.close_menu();
             self.set_offsets(id, vec![V2::default(); COUNT]);
         }
@@ -543,7 +543,7 @@ impl App {
 
     fn select_menu(&mut self, ui: &mut egui::Ui, id: u32, from: Option<(u32, String)>) {
         if let Some(t) = self.editing_target() {
-            if ui.button(tr("Quitar los cambios de esta capa aquí")).clicked() {
+            if ui.button(crate::dec::dec("Quitar los cambios de esta capa aquí")).clicked() {
                 ui.close_menu();
                 *self.target_pose_mut(t, id) = Default::default();
             }
@@ -573,7 +573,7 @@ impl App {
         if let Some(other) = self.source_menu(ui, id, "Colocar en espejo de otra capa") {
             self.mirror_placement(other, id);
         }
-        if ui.button(tr("Restablecer giro y tamaño")).clicked() {
+        if ui.button(crate::dec::dec("Restablecer giro y tamaño")).clicked() {
             ui.close_menu();
             if let Some(l) = self.model.get_mut(id) {
                 (l.rot, l.scale, l.stretch) = (0.0, 1.0, v2(1.0, 1.0));

@@ -388,6 +388,17 @@ conectado con él (con la opción de quitar también ese color donde quede encer
 Es no destructivo: el archivo de imagen no cambia y «Devolver lo borrado» lo recupera.
 Se guarda en el proyecto (formato 16).
 
+## Novedades de la 0.23
+
+- Los botones de los menús llevan icono y color según lo que hacen (rojo = borrar/quitar,
+  verde = crear, azul = copiar/girar, ámbar = archivos, cian = vista…).
+- Al abrir el editor aparece la misma pantalla de modelos que en el visor, con la tarjeta
+  «Crear modelo nuevo». Se vuelve a ella desde *Archivo > Pantalla de modelos*.
+- *Ver > Mostrar el lienzo* acepta tamaños predefinidos (hasta 3840×2160); el visor abre su
+  ventana con ese tamaño y tiene *Tamaño de ventana* en su barra.
+- Los huesos (cabeza, cejas…) se calculan con el dibujo visible de cada capa y no con la
+  foto entera, para que el pivote no quede lejos si borraste el fondo de una capa.
+
 ## Visor (0.22)
 
 `LiveVT2d-Visor.exe` (junto al editor) solo hace seguimiento. La primera vez pregunta el

@@ -171,46 +171,46 @@ impl App {
         ui.add_enabled_ui(has, |ui| {
             ui.label(tr("Ajustar la selección"));
             ui.horizontal(|ui| {
-                if ui.button(tr("Expandir")).clicked() {
+                if ui.button(crate::dec::dec("Expandir")).clicked() {
                     self.smart_edit(|m, w, h| magic::grow(m, w, h, 1));
                 }
-                if ui.button(tr("Contraer")).clicked() {
+                if ui.button(crate::dec::dec("Contraer")).clicked() {
                     self.smart_edit(|m, w, h| magic::grow(m, w, h, -1));
                 }
-                if ui.button(tr("Suavizar")).clicked() {
+                if ui.button(crate::dec::dec("Suavizar")).clicked() {
                     self.smart_edit(magic::smooth);
                 }
             });
             ui.horizontal(|ui| {
-                if ui.button(tr("Rellenar huecos pequeños")).clicked() {
+                if ui.button(crate::dec::dec("Rellenar huecos pequeños")).clicked() {
                     self.smart_edit(|m, w, h| magic::fill_holes(m, w, h, (w * h / 400).max(16)));
                 }
-                if ui.button(tr("Invertir")).clicked() {
+                if ui.button(crate::dec::dec("Invertir")).clicked() {
                     self.smart_edit(|m, _, _| magic::invert(m));
                 }
-                if ui.button(tr("Quitar selección")).clicked() {
+                if ui.button(crate::dec::dec("Quitar selección")).clicked() {
                     self.smart.selection = None;
                 }
             });
             ui.separator();
-            if ui.button(tr("Borrar lo seleccionado de la capa")).clicked() {
+            if ui.button(crate::dec::dec("Borrar lo seleccionado de la capa")).clicked() {
                 ui.close_menu();
                 if let Some(s) = self.smart.selection.take() {
                     self.smart_erase(id, &s.mask, s.w, s.h, Op::Add);
                     self.status = "Borrado. «Devolver lo borrado» lo recupera.".into();
                 }
             }
-            if ui.button(tr("Dejar solo lo seleccionado")).clicked() {
+            if ui.button(crate::dec::dec("Dejar solo lo seleccionado")).clicked() {
                 ui.close_menu();
                 if let Some(s) = self.smart.selection.take() {
                     self.smart_erase(id, &magic::invert(&s.mask), s.w, s.h, Op::Add);
                 }
             }
-            if ui.button(tr("Crear capa nueva con la selección")).clicked() {
+            if ui.button(crate::dec::dec("Crear capa nueva con la selección")).clicked() {
                 ui.close_menu();
                 self.selection_to_layer(id);
             }
-            if ui.button(tr("Usar la selección como máscara de la capa")).clicked() {
+            if ui.button(crate::dec::dec("Usar la selección como máscara de la capa")).clicked() {
                 ui.close_menu();
                 self.selection_to_mask(id);
             }
@@ -226,12 +226,12 @@ impl App {
             s.background.contiguous = !inner;
         }
         ui.horizontal(|ui| {
-            if ui.button(tr("Quitar el fondo")).clicked() {
+            if ui.button(crate::dec::dec("Quitar el fondo")).clicked() {
                 ui.close_menu();
                 self.remove_background(id);
             }
             let erased = self.model.get(id).is_some_and(|l| l.erased.is_some());
-            if ui.add_enabled(erased, egui::Button::new(tr("Devolver lo borrado"))).clicked() {
+            if ui.add_enabled(erased, egui::Button::new(crate::dec::dec("Devolver lo borrado"))).clicked() {
                 ui.close_menu();
                 if let Some(l) = self.model.get_mut(id) {
                     l.erased = None;

@@ -71,6 +71,8 @@ pub(crate) enum Drag {
 /// Imagen derivada de una capa recortada o con huecos.
 pub(crate) struct Part {
     rect: [usize; 4],
+    /// Zona con dibujo visible, en píxeles de la imagen original.
+    content: Option<[usize; 4]>,
     pub(crate) rgba: Vec<u8>,
     pub(crate) texture: Option<egui::TextureHandle>,
 }
@@ -229,6 +231,8 @@ pub struct App {
     pub(crate) backdrop: Backdrop,
     pub(crate) backdrop_image: Option<(egui::TextureHandle, [usize; 2])>,
     pub(crate) viewer: crate::viewer::State,
+    /// Pantalla de inicio con los modelos recientes (solo el editor).
+    pub(crate) home: bool,
     undo: Vec<Model>,
     redo: Vec<Model>,
     committed: Model,
@@ -505,7 +509,7 @@ impl App {
             var_edit: None,
             show_perf: false,
             show_frame: true,
-            frame_size: [960.0, 640.0],
+            frame_size: load_canvas(),
             perf: Default::default(),
             frame_ms: 0.0,
             recolored: HashMap::new(),
@@ -542,6 +546,7 @@ impl App {
             backdrop: Backdrop::Gray,
             backdrop_image: None,
             viewer: Default::default(),
+            home: true,
             undo: Vec::new(),
             redo: Vec::new(),
             committed: Model::default(),
@@ -676,6 +681,7 @@ impl App {
                 self.status = trf!("Guardado en {}", path.display());
                 self.write_thumbnail(path);
                 if adopt {
+                    self.note_recent(path);
                     self.path = Some(path.to_path_buf());
                     self.saved = self.model.clone();
                 }
@@ -825,6 +831,13 @@ impl App {
         Ok(())
     }
 
+    /// Rectángulo (origen, tamaño) del dibujo visible de una capa recortada o con fondo quitado.
+    pub(crate) fn content_rect(&self, id: u32) -> Option<(V2, V2)> {
+        let part = self.layer_part.get(&id).and_then(|k| self.parts.get(k))?;
+        let [x0, y0, x1, y1] = part.content?;
+        Some((v2(x0 as f32, y0 as f32), v2((x1 - x0) as f32, (y1 - y0) as f32)))
+    }
+
     /// Miniatura cuadrada (RGBA, `size`×`size`) del modelo tal como se ve ahora, dibujada por CPU.
     pub(crate) fn make_thumbnail(&self, size: usize) -> Option<Vec<u8>> {
         struct Draw<'a> {
@@ -893,7 +906,7 @@ impl App {
         Some(canvas.rgba)
     }
 
-    fn open(&mut self) {
+    pub(crate) fn open(&mut self) {
         if !self.discard_ok() {
             return;
         }
@@ -939,7 +952,9 @@ impl App {
             }));
         }
         self.reset(model, sources);
-        self.path = Some(path);
+        self.path = Some(path.clone());
+        self.note_recent(&path);
+        self.viewer.thumb_wait = Some(3);
         self.status = if missing == 0 { "Proyecto abierto.".into() } else { trf!("Faltan {} imágenes (¿se movieron?).", missing) };
         true
     }
@@ -1250,32 +1265,38 @@ impl App {
     fn menu(&mut self, ui: &mut egui::Ui) {
         egui::menu::bar(ui, |ui| {
             ui.menu_button(tr("Archivo"), |ui| {
-                if ui.button(tr("Nuevo")).clicked() {
+                if ui.button(crate::dec::dec("Nuevo")).clicked() {
                     ui.close_menu();
                     if self.discard_ok() {
                         self.reset(Model::default(), Vec::new());
                     }
                 }
-                if ui.button(tr("Abrir…  (Ctrl+O)")).clicked() { ui.close_menu(); self.open(); }
-                if ui.button(tr("Guardar  (Ctrl+S)")).clicked() { ui.close_menu(); self.save(false); }
-                if ui.button(tr("Guardar como…")).clicked() { ui.close_menu(); self.save(true); }
+                if ui.button(crate::dec::dec("Pantalla de modelos")).clicked() {
+                    ui.close_menu();
+                    if self.discard_ok() {
+                        self.home = true;
+                    }
+                }
+                if ui.button(crate::dec::dec("Abrir…  (Ctrl+O)")).clicked() { ui.close_menu(); self.open(); }
+                if ui.button(crate::dec::dec("Guardar  (Ctrl+S)")).clicked() { ui.close_menu(); self.save(false); }
+                if ui.button(crate::dec::dec("Guardar como…")).clicked() { ui.close_menu(); self.save(true); }
                 ui.separator();
-                if ui.button(tr("Importar…  (Ctrl+I)")).clicked() { ui.close_menu(); self.import_dialog(); }
+                if ui.button(crate::dec::dec("Importar…  (Ctrl+I)")).clicked() { ui.close_menu(); self.import_dialog(); }
                 ui.separator();
-                if ui.button(tr("Salir")).clicked() {
+                if ui.button(crate::dec::dec("Salir")).clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
             ui.menu_button(tr("Editar"), |ui| {
-                if ui.button(tr("Deshacer  (Ctrl+Z)")).clicked() { ui.close_menu(); self.do_undo(); }
-                if ui.button(tr("Rehacer  (Ctrl+Y)")).clicked() { ui.close_menu(); self.do_redo(); }
+                if ui.button(crate::dec::dec("Deshacer  (Ctrl+Z)")).clicked() { ui.close_menu(); self.do_undo(); }
+                if ui.button(crate::dec::dec("Rehacer  (Ctrl+Y)")).clicked() { ui.close_menu(); self.do_redo(); }
                 ui.separator();
-                if ui.button(tr("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
-                if ui.button(tr("Duplicar en espejo  (Ctrl+Mayús+D)")).clicked() { ui.close_menu(); self.duplicate(true); }
-                if ui.button(tr("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
+                if ui.button(crate::dec::dec("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
+                if ui.button(crate::dec::dec("Duplicar en espejo  (Ctrl+Mayús+D)")).clicked() { ui.close_menu(); self.duplicate(true); }
+                if ui.button(crate::dec::dec("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
             });
             ui.menu_button(tr("Ver"), |ui| {
-                if ui.button(tr("Centrar vista")).clicked() {
+                if ui.button(crate::dec::dec("Centrar vista")).clicked() {
                     ui.close_menu();
                     self.pan = Vec2::ZERO;
                     self.zoom = 0.5;
@@ -1290,6 +1311,16 @@ impl App {
                         ui.label("×");
                         ui.add(egui::DragValue::new(&mut self.frame_size[1]).range(100.0..=8000.0).suffix(" px"));
                     });
+                    ui.horizontal_wrapped(|ui| {
+                        for (name, size) in CANVAS_PRESETS {
+                            if ui.selectable_label(self.frame_size == size, name).clicked() {
+                                self.frame_size = size;
+                            }
+                        }
+                    });
+                    if self.frame_size != load_canvas() {
+                        save_canvas(self.frame_size);
+                    }
                 }
                 ui.checkbox(&mut self.sway, tr("Probar movimiento"));
                 ui.checkbox(&mut self.show_console, tr("Consola"));
@@ -1306,16 +1337,16 @@ impl App {
                     self.set_testing(testing);
                 }
                 ui.separator();
-                if ui.button(tr("Rastreo facial…")).clicked() {
+                if ui.button(crate::dec::dec("Rastreo facial…")).clicked() {
                     ui.close_menu();
                     self.show_tracking = true;
                 }
-                if crate::updater::visor_path().is_some() && ui.button(tr("Abrir en visor")).clicked() {
+                if crate::updater::visor_path().is_some() && ui.button(crate::dec::dec("Abrir en visor")).clicked() {
                     ui.close_menu();
                     self.open_in_viewer();
                 }
                 ui.menu_button(tr("Usar selección como"), |ui| self.role_menu(ui));
-                if ui.button(tr("Alinear con su pareja")).clicked() {
+                if ui.button(crate::dec::dec("Alinear con su pareja")).clicked() {
                     ui.close_menu();
                     self.align_with_partner();
                 }
@@ -1348,25 +1379,25 @@ impl App {
     }
 
     fn layer_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button(tr("Nueva capa vacía")).clicked() {
+        if ui.button(crate::dec::dec("Nueva capa vacía")).clicked() {
             ui.close_menu();
             let id = self.model.add("Capa", false);
             self.select(Some(id));
         }
-        if ui.button(tr("Nuevo grupo")).clicked() {
+        if ui.button(crate::dec::dec("Nuevo grupo")).clicked() {
             ui.close_menu();
             let id = self.model.add("Grupo", true);
             self.select(Some(id));
         }
         ui.separator();
-        if ui.button(tr("Mostrar todas las capas")).clicked() {
+        if ui.button(crate::dec::dec("Mostrar todas las capas")).clicked() {
             ui.close_menu();
             for l in &mut self.model.layers {
                 l.visible = true;
             }
         }
-        if ui.button(tr("Plegar todos los grupos")).clicked() { ui.close_menu(); self.model.fold_all(true); }
-        if ui.button(tr("Desplegar todos los grupos")).clicked() { ui.close_menu(); self.model.fold_all(false); }
+        if ui.button(crate::dec::dec("Plegar todos los grupos")).clicked() { ui.close_menu(); self.model.fold_all(true); }
+        if ui.button(crate::dec::dec("Desplegar todos los grupos")).clicked() { ui.close_menu(); self.model.fold_all(false); }
         ui.separator();
         self.selection_menu(ui);
     }
@@ -1380,9 +1411,9 @@ impl App {
     fn selection_menu_with(&mut self, ui: &mut egui::Ui, extras: bool) {
         if extras {
             let any = !self.selection.is_empty();
-            if any && ui.button(tr("Copiar  (Ctrl+C)")).clicked() { ui.close_menu(); self.copy_selection(false); }
-            if any && ui.button(tr("Cortar  (Ctrl+X)")).clicked() { ui.close_menu(); self.copy_selection(true); }
-            if !self.live_clip().is_empty() && ui.button(tr("Pegar  (Ctrl+V)")).clicked() { ui.close_menu(); self.paste_at(None); }
+            if any && ui.button(crate::dec::dec("Copiar  (Ctrl+C)")).clicked() { ui.close_menu(); self.copy_selection(false); }
+            if any && ui.button(crate::dec::dec("Cortar  (Ctrl+X)")).clicked() { ui.close_menu(); self.copy_selection(true); }
+            if !self.live_clip().is_empty() && ui.button(crate::dec::dec("Pegar  (Ctrl+V)")).clicked() { ui.close_menu(); self.paste_at(None); }
             ui.separator();
         }
         if self.selection.is_empty() {
@@ -1405,7 +1436,7 @@ impl App {
                 }
                 self.status = if all { "Ya no se usa como máscara.".into() } else { "Añadida a la lista de máscaras.".into() };
             }
-            if ui.button(tr("Dibujar máscara con la pluma")).clicked() {
+            if ui.button(crate::dec::dec("Dibujar máscara con la pluma")).clicked() {
                 ui.close_menu();
                 self.cancel_pen();
                 self.pen_mask = true;
@@ -1413,19 +1444,19 @@ impl App {
                 self.status = "Dibuja el contorno de la máscara sobre una capa con imagen; cierra el trazo en el primer punto.".into();
             }
         }
-        if ui.button(tr("Preparar para variaciones")).clicked() { ui.close_menu(); self.prepare_selection_for_variations(); }
+        if ui.button(crate::dec::dec("Preparar para variaciones")).clicked() { ui.close_menu(); self.prepare_selection_for_variations(); }
         self.split_menu(ui);
-        if ui.button(tr("Ocultar / mostrar  (H)")).clicked() { ui.close_menu(); self.toggle_hidden(); }
-        if ui.button(tr("Renombrar  (F2)")).clicked() { ui.close_menu(); self.start_rename(); }
-        if ui.button(tr("Agrupar  (Ctrl+G)")).clicked() { ui.close_menu(); self.group_selection(); }
-        if ui.button(tr("Desagrupar  (Ctrl+Mayús+G)")).clicked() { ui.close_menu(); self.ungroup_selection(); }
-        if ui.button(tr("Quitar unión")).clicked() { ui.close_menu(); self.unlink_selection(); }
+        if ui.button(crate::dec::dec("Ocultar / mostrar  (H)")).clicked() { ui.close_menu(); self.toggle_hidden(); }
+        if ui.button(crate::dec::dec("Renombrar  (F2)")).clicked() { ui.close_menu(); self.start_rename(); }
+        if ui.button(crate::dec::dec("Agrupar  (Ctrl+G)")).clicked() { ui.close_menu(); self.group_selection(); }
+        if ui.button(crate::dec::dec("Desagrupar  (Ctrl+Mayús+G)")).clicked() { ui.close_menu(); self.ungroup_selection(); }
+        if ui.button(crate::dec::dec("Quitar unión")).clicked() { ui.close_menu(); self.unlink_selection(); }
         ui.separator();
-        if ui.button(tr("Traer adelante")).clicked() { ui.close_menu(); self.shift_selection(-1); }
-        if ui.button(tr("Enviar atrás")).clicked() { ui.close_menu(); self.shift_selection(1); }
-        if ui.button(tr("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
-        if ui.button(tr("Duplicar en espejo")).clicked() { ui.close_menu(); self.duplicate(true); }
-        if ui.button(tr("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
+        if ui.button(crate::dec::dec("Traer adelante")).clicked() { ui.close_menu(); self.shift_selection(-1); }
+        if ui.button(crate::dec::dec("Enviar atrás")).clicked() { ui.close_menu(); self.shift_selection(1); }
+        if ui.button(crate::dec::dec("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
+        if ui.button(crate::dec::dec("Duplicar en espejo")).clicked() { ui.close_menu(); self.duplicate(true); }
+        if ui.button(crate::dec::dec("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
     }
 
     // ---------- sprites y animación ----------
@@ -1463,7 +1494,7 @@ impl App {
                 }
             });
         }
-        if ui.button(tr("Ninguna")).clicked() {
+        if ui.button(crate::dec::dec("Ninguna")).clicked() {
             ui.close_menu();
             self.set_roles(Role::None, Side::Both);
         }
@@ -1737,7 +1768,7 @@ impl App {
             ui.checkbox(&mut self.parallel, tr("Mirada en paralelo"));
             ui.checkbox(&mut self.positions_only, tr("A: reflejar solo posiciones"));
             ui.add(egui::Slider::new(&mut self.breath_rate, 6.0..=30.0).text("Respiraciones/min"));
-            if ui.button(tr("Salir de la prueba")).clicked() {
+            if ui.button(crate::dec::dec("Salir de la prueba")).clicked() {
                 self.set_testing(false);
             }
         });
@@ -1863,7 +1894,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.menu_button(tr("  +  "), |ui| {
                 self.layer_menu(ui);
-                if ui.button(tr("Importar archivo…")).clicked() {
+                if ui.button(crate::dec::dec("Importar archivo…")).clicked() {
                     ui.close_menu();
                     self.import_dialog();
                 }
@@ -1883,7 +1914,7 @@ impl App {
                 Stroke::NONE,
             ));
             ui.painter().circle_filled(c, 2.0, Color32::BLACK);
-            if ui.button(tr("Duplicar")).on_hover_text(tr("Ctrl+D")).clicked() {
+            if ui.button(crate::dec::dec("Duplicar")).on_hover_text(tr("Ctrl+D")).clicked() {
                 self.duplicate(false);
             }
         });
@@ -1893,29 +1924,29 @@ impl App {
     /// Algunas opciones útiles de cada pestaña, a mano desde la tuerca.
     fn gear_options(&mut self, ui: &mut egui::Ui) {
         ui.strong(tr("Capas"));
-        if ui.button(tr("Plegar todos los grupos")).clicked() {
+        if ui.button(crate::dec::dec("Plegar todos los grupos")).clicked() {
             self.model.fold_all(true);
         }
-        if ui.button(tr("Desplegar todos los grupos")).clicked() {
+        if ui.button(crate::dec::dec("Desplegar todos los grupos")).clicked() {
             self.model.fold_all(false);
         }
-        if ui.button(tr("Mostrar / ocultar selección")).clicked() {
+        if ui.button(crate::dec::dec("Mostrar / ocultar selección")).clicked() {
             self.toggle_hidden();
         }
         ui.separator();
         ui.strong(tr("Propiedades"));
-        if ui.button(tr("Ir a las propiedades de la capa")).clicked() {
+        if ui.button(crate::dec::dec("Ir a las propiedades de la capa")).clicked() {
             self.tab = Tab::Props;
         }
         ui.menu_button(tr("Rotar selección"), |ui| self.rotate_menu(ui));
         ui.separator();
         ui.strong(tr("Expresiones"));
-        if ui.button(tr("Abrir la pestaña de expresiones")).clicked() {
+        if ui.button(crate::dec::dec("Abrir la pestaña de expresiones")).clicked() {
             self.tab = Tab::Expressions;
         }
         ui.separator();
         ui.strong(tr("Huesos"));
-        if ui.button(tr("Abrir la pestaña de huesos")).clicked() {
+        if ui.button(crate::dec::dec("Abrir la pestaña de huesos")).clicked() {
             self.tab = Tab::Bones;
         }
         ui.separator();
@@ -2112,7 +2143,7 @@ impl App {
                 l.range = amount;
             }
         }
-        if role.family().is_some() && ui.button(tr("Alinear con su pareja")).clicked() {
+        if role.family().is_some() && ui.button(crate::dec::dec("Alinear con su pareja")).clicked() {
             self.align_with_partner();
             return;
         }
@@ -2122,10 +2153,10 @@ impl App {
             ui.label(tr("Aquí cambias la capa base, no la expresión."));
         }
         ui.horizontal(|ui| {
-            if ui.button(tr("Duplicar")).clicked() {
+            if ui.button(crate::dec::dec("Duplicar")).clicked() {
                 self.duplicate(false);
             }
-            if ui.button(tr("Duplicar en espejo")).clicked() {
+            if ui.button(crate::dec::dec("Duplicar en espejo")).clicked() {
                 self.duplicate(true);
             }
         });
@@ -2144,7 +2175,7 @@ impl App {
             }
             l.set_flip(flip_x, flip_y);
         }
-        if !l.warp.is_empty() && ui.button(tr("Quitar deformación")).clicked() {
+        if !l.warp.is_empty() && ui.button(crate::dec::dec("Quitar deformación")).clicked() {
             l.warp.clear();
         }
         ui.add(egui::Slider::new(&mut l.opacity, 0.0..=1.0).text("Opacidad"));
@@ -2245,10 +2276,10 @@ impl App {
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.label(tr("Cadena:"));
-                    if ui.button(tr("Restablecer pose")).clicked() {
+                    if ui.button(crate::dec::dec("Restablecer pose")).clicked() {
                         l.pose = l.rest.clone();
                     }
-                    if ui.button(tr("Quitar")).clicked() {
+                    if ui.button(crate::dec::dec("Quitar")).clicked() {
                         l.rest.clear();
                         l.pose.clear();
                         l.chain_phys = false;
@@ -2305,7 +2336,7 @@ impl App {
                 let text = format!("{}{missing}", s.name);
                 let tip = format!("{}\nDoble clic: añadir como capa", s.reference.path);
                 ui.horizontal(|ui| {
-                    if ui.button(tr("x")).on_hover_text(tr("Quitar de la lista")).clicked() {
+                    if ui.button(crate::dec::dec("x")).on_hover_text(tr("Quitar de la lista")).clicked() {
                         remove = Some(i);
                     }
                     let item = ui.button(text).on_hover_text(tip);
@@ -2313,11 +2344,11 @@ impl App {
                         add = Some(i);
                     }
                     item.context_menu(|ui| {
-                        if ui.button(tr("Añadir como capa")).clicked() {
+                        if ui.button(crate::dec::dec("Añadir como capa")).clicked() {
                             ui.close_menu();
                             add = Some(i);
                         }
-                        if ui.button(tr("Quitar de la lista")).clicked() {
+                        if ui.button(crate::dec::dec("Quitar de la lista")).clicked() {
                             ui.close_menu();
                             remove = Some(i);
                         }
@@ -2760,7 +2791,8 @@ impl App {
                         if invert { 255 - alpha } else { alpha }
                     });
                 }
-                self.parts.insert(key, Part { rect, rgba, texture: None });
+                let content = livevt2d::magic::opaque_bounds(&rgba, rect[2] - rect[0], rect[3] - rect[1]).map(|b| [rect[0] + b[0], rect[1] + b[1], rect[0] + b[2], rect[1] + b[3]]);
+                self.parts.insert(key, Part { rect, content, rgba, texture: None });
             }
             self.layer_part.insert(id, key);
         }
@@ -3769,6 +3801,34 @@ fn scale_file() -> Option<PathBuf> {
 }
 
 /// Archivo de ajustes del usuario.
+/// Tamaños de lienzo (y de ventana del visor) a un clic.
+pub(crate) const CANVAS_PRESETS: [(&str, [f32; 2]); 5] = [
+    ("960×640", [960.0, 640.0]),
+    ("1280×720", [1280.0, 720.0]),
+    ("1920×1080", [1920.0, 1080.0]),
+    ("2560×1440", [2560.0, 1440.0]),
+    ("3840×2160", [3840.0, 2160.0]),
+];
+
+/// Tamaño del lienzo guardado (lo comparten el editor y el visor).
+pub(crate) fn load_canvas() -> [f32; 2] {
+    let text = settings_file("lienzo.txt").and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let mut it = text.split_whitespace().filter_map(|n| n.parse::<f32>().ok());
+    match (it.next(), it.next()) {
+        (Some(w), Some(h)) if (100.0..=8000.0).contains(&w) && (100.0..=8000.0).contains(&h) => [w, h],
+        _ => [960.0, 640.0],
+    }
+}
+
+pub(crate) fn save_canvas(size: [f32; 2]) {
+    if let Some(path) = settings_file("lienzo.txt") {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, format!("{} {}", size[0], size[1]));
+    }
+}
+
 pub(crate) fn settings_file(name: &str) -> Option<PathBuf> {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
@@ -3971,6 +4031,22 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.editor_heartbeat(ctx);
         self.close_guard(ctx);
+        if let Some(n) = self.viewer.thumb_wait.filter(|_| !self.viewer.is_viewer) {
+            // Miniatura de un modelo recién abierto, cuando ya se dibujó.
+            if n == 0 {
+                self.viewer.thumb_wait = None;
+                if let Some(p) = self.path.clone() {
+                    self.write_thumbnail(&p);
+                }
+            } else {
+                self.viewer.thumb_wait = Some(n - 1);
+                ctx.request_repaint();
+            }
+        }
+        if self.home {
+            self.home_screen(ctx);
+            return;
+        }
         if let Some(tag) = self.restart_asked.take() {
             self.ask_restart(ctx, &tag);
         }

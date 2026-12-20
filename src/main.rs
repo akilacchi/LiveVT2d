@@ -19,6 +19,7 @@ mod input;
 mod turn;
 mod variations;
 mod viewer;
+mod dec;
 
 fn main() -> eframe::Result<()> {
     if std::env::args().any(|a| a == "--tras-actualizar") {

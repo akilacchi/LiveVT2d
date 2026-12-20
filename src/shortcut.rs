@@ -21,7 +21,7 @@ impl App {
         if !cfg!(windows) {
             return;
         }
-        if ui.button(tr("Crear acceso directo en el escritorio")).on_hover_text(tr("Apunta a este programa, donde esté ahora")).clicked() {
+        if ui.button(crate::dec::dec("Crear acceso directo en el escritorio")).on_hover_text(tr("Apunta a este programa, donde esté ahora")).clicked() {
             ui.close_menu();
             let result = std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| {
                 let mut command = Command::new("powershell");

@@ -244,6 +244,26 @@ pub fn fill_holes(mask: &[bool], w: usize, h: usize, max_area: usize) -> Vec<boo
     out
 }
 
+/// Rectángulo (x0, y0, x1, y1) que ocupan los píxeles que no son transparentes.
+pub fn opaque_bounds(rgba: &[u8], w: usize, h: usize) -> Option<[usize; 4]> {
+    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return None;
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for y in 0..h {
+        let row = &rgba[y * w * 4..(y + 1) * w * 4];
+        let first = row.chunks_exact(4).position(|p| p[3] >= 16);
+        if let Some(first) = first {
+            let last = row.chunks_exact(4).rposition(|p| p[3] >= 16).unwrap_or(first);
+            x0 = x0.min(first);
+            x1 = x1.max(last + 1);
+            y0 = y0.min(y);
+            y1 = y1.max(y + 1);
+        }
+    }
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
+}
+
 /// Contornos exteriores de las piezas de la selección, de la mayor a la menor.
 pub fn outline(mask: &[bool], w: usize, h: usize, min_area: usize) -> Vec<Vec<V2>> {
     if mask.len() != w * h || count(mask) == 0 {
@@ -434,6 +454,17 @@ mod tests {
         assert_eq!(count(&e.to_mask()), 8);
         let e = Erased::merged(Some(&e), &a, 4, 4, Op::Subtract).unwrap();
         assert_eq!(count(&e.to_mask()), 4);
+    }
+
+    #[test]
+    fn el_contenido_visible_ignora_lo_transparente() {
+        let (w, h) = (10, 8);
+        let mut rgba = vec![0u8; w * h * 4];
+        for (x, y) in [(3, 2), (6, 5)] {
+            rgba[(y * w + x) * 4 + 3] = 255;
+        }
+        assert_eq!(opaque_bounds(&rgba, w, h), Some([3, 2, 7, 6]));
+        assert_eq!(opaque_bounds(&vec![0u8; w * h * 4], w, h), None);
     }
 
     #[test]

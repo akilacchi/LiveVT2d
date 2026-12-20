@@ -12,15 +12,15 @@ const MOST: usize = 24;
 impl App {
     pub(crate) fn split_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(tr("Dividir en capas"), |ui| {
-            if ui.button(tr("Separar las piezas sueltas")).clicked() {
+            if ui.button(crate::dec::dec("Separar las piezas sueltas")).clicked() {
                 ui.close_menu();
                 self.split_selected(false);
             }
-            if ui.button(tr("Partir en mitad izquierda y derecha")).clicked() {
+            if ui.button(crate::dec::dec("Partir en mitad izquierda y derecha")).clicked() {
                 ui.close_menu();
                 self.split_selected(true);
             }
-            if ui.button(tr("Recortar una parte con la pluma")).clicked() {
+            if ui.button(crate::dec::dec("Recortar una parte con la pluma")).clicked() {
                 ui.close_menu();
                 self.start_pen_split();
             }

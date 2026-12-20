@@ -288,7 +288,7 @@ impl App {
                         State::Failed(e) => ui.label(trf!("No se pudo: {}", e)),
                         _ => ui.label(tr("")),
                     };
-                    if ui.button(tr("Buscar actualizaciones")).clicked() {
+                    if ui.button(crate::dec::dec("Buscar actualizaciones")).clicked() {
                         self.update_notified = false;
                         self.updater.check(&self.tracker.console, false);
                     }
@@ -302,7 +302,7 @@ impl App {
         match visor_path() {
             Some(path) => {
                 ui.label(tr("Visor: instalado"));
-                if ui.button(tr("Crear acceso directo al visor")).clicked() {
+                if ui.button(crate::dec::dec("Crear acceso directo al visor")).clicked() {
                     ui.close_menu();
                     self.shortcut_to_visor(&path);
                 }
@@ -312,7 +312,7 @@ impl App {
             }
             None => {
                 ui.label(tr("Visor: no instalado"));
-                if ui.button(tr("Instalar visor")).clicked() {
+                if ui.button(crate::dec::dec("Instalar visor")).clicked() {
                     ui.close_menu();
                     self.show_console = true;
                     self.updater.install_visor(&self.tracker.console);
@@ -387,7 +387,7 @@ impl App {
             if found {
                 ui.label(tr("MediaPipe está al día."));
             }
-            if ui.button(tr("Buscar actualización de MediaPipe")).clicked() {
+            if ui.button(crate::dec::dec("Buscar actualización de MediaPipe")).clicked() {
                 self.mp_notified = false;
                 self.tracker.jobs.check = Some(crate::console::start_check(&self.tracker.console));
             }

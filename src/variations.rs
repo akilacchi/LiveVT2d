@@ -33,7 +33,7 @@ impl App {
             ui.label(trf!("✔ Es la variación de «{}» en la expresión «{}».", self.model.get(root).map(|l| l.name.clone()).unwrap_or_default(), self.model.expressions[e].name));
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button(tr("Crear expresión con este nombre")).on_hover_text(tr("Su tecla se elige en la pestaña Expresiones")).clicked() {
+            if ui.button(crate::dec::dec("Crear expresión con este nombre")).on_hover_text(tr("Su tecla se elige en la pestaña Expresiones")).clicked() {
                 if let Some(e) = self.model.expression_for_variation(k) {
                     self.status = trf!("Expresión «{}» lista: elige su tecla en la pestaña Expresiones.", self.model.expressions[e].name);
                 }
@@ -144,7 +144,7 @@ impl App {
             if let Some(r) = chosen {
                 self.select_variation(r, self.model.active_variation(r));
             }
-            if ui.button(tr("Quitar")).on_hover_text(tr("Deja de preparar este elemento y borra sus variaciones")).clicked() {
+            if ui.button(crate::dec::dec("Quitar")).on_hover_text(tr("Deja de preparar este elemento y borra sus variaciones")).clicked() {
                 self.model.unprepare_variations(root);
                 self.var_edit = None;
             }
@@ -165,13 +165,13 @@ impl App {
             }
         }
         ui.horizontal(|ui| {
-            if ui.button(tr("+ Nueva variación")).on_hover_text(tr("Copia la que estás viendo y la deja lista para editar")).clicked() {
+            if ui.button(crate::dec::dec("+ Nueva variación")).on_hover_text(tr("Copia la que estás viendo y la deja lista para editar")).clicked() {
                 let name = trf!("Variación {}", list.len() + 1);
                 let k = self.model.add_variation(root, &name, active);
                 self.select_variation(root, Some(k));
             }
             if let Some(k) = active {
-                if ui.button(tr("Borrar")).clicked() {
+                if ui.button(crate::dec::dec("Borrar")).clicked() {
                     self.model.remove_variation(k);
                     self.var_edit = None;
                 }
@@ -307,7 +307,7 @@ impl App {
             });
             ui.end_row();
         });
-        if ui.button(tr("Quitar los cambios de esta capa")).clicked() {
+        if ui.button(crate::dec::dec("Quitar los cambios de esta capa")).clicked() {
             self.model.variations[k].expr.poses.retain(|p| p.0 != id);
         }
         ui.separator();
