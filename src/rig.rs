@@ -159,11 +159,14 @@ pub enum BoneKind {
     Free,
     /// Se desliza hacia su punta según una medida del rastreo (labios, comisuras).
     Track,
+    /// Una nube de puntos que siguen puntos de la cara (labios, ojos, cejas).
+    Contour,
 }
 
 impl BoneKind {
     /// El orden fija los números del archivo de proyecto.
-    pub const ALL: [BoneKind; 5] = [BoneKind::Head, BoneKind::Brow, BoneKind::Jaw, BoneKind::Free, BoneKind::Track];
+    pub const ALL: [BoneKind; 6] =
+        [BoneKind::Head, BoneKind::Brow, BoneKind::Jaw, BoneKind::Free, BoneKind::Track, BoneKind::Contour];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -172,6 +175,7 @@ impl BoneKind {
             BoneKind::Jaw => "Mandíbula (abre)",
             BoneKind::Free => "Libre (gira)",
             BoneKind::Track => "Rastreo (se desliza)",
+            BoneKind::Contour => "Contorno (puntos del rastreo)",
         }
     }
 }
@@ -193,10 +197,65 @@ pub struct Bone {
     /// Solo para `Track`: radio alrededor de la articulación donde deforma, que se
     /// desvanece hacia fuera. 0 = mueve la capa entera.
     pub reach: f32,
+    /// Solo para `Contour`: posición en reposo de cada punto (coordenadas de la mesa).
+    pub points: Vec<V2>,
+    /// Solo para `Contour`: punto de la cara (0..68) que sigue cada punto.
+    pub marks: Vec<u16>,
+    /// Solo para `Contour`: distancia entre los ojos en la mesa (para pasar del rastreo a la mesa).
+    pub scale: f32,
 }
 
 /// Medidas del rastreo que pueden mover un hueso de rastreo.
-pub const TRACK_CHANNELS: [&str; 2] = ["Boca abierta", "Sonrisa"];
+pub const TRACK_CHANNELS: [&str; 4] = ["Boca abierta", "Sonrisa", "Ojo izquierdo cerrado", "Ojo derecho cerrado"];
+
+/// Zonas de la cara que un contorno puede seguir.
+pub const CONTOUR_ZONES: [&str; 6] = [
+    "Labios (exterior)",
+    "Boca (interior)",
+    "Ojo izquierdo",
+    "Ojo derecho",
+    "Ceja izquierda",
+    "Ceja derecha",
+];
+
+/// Puntos de la cara (0..68) de una zona. Izquierda y derecha son las de la pantalla;
+/// con el reflejo activado, la izquierda de la pantalla es la derecha de la persona.
+pub fn zone_marks(zone: u8, mirrored: bool) -> Vec<u16> {
+    let range = |a: u16, b: u16| (a..=b).collect::<Vec<u16>>();
+    let (screen_left, screen_right) = if mirrored { (1, 0) } else { (0, 1) };
+    let pick = |side: u8, a: [u16; 2], b: [u16; 2]| {
+        let r = if side == 0 { a } else { b };
+        range(r[0], r[1])
+    };
+    match zone {
+        0 => range(48, 57),
+        1 => range(58, 65),
+        2 => pick(screen_left, [36, 41], [42, 47]),
+        3 => pick(screen_right, [36, 41], [42, 47]),
+        4 => pick(screen_left, [17, 21], [22, 26]),
+        _ => pick(screen_right, [17, 21], [22, 26]),
+    }
+}
+
+impl Default for Bone {
+    fn default() -> Bone {
+        Bone {
+            name: String::new(),
+            kind: BoneKind::Free,
+            joint: V2 { x: 0.0, y: 0.0 },
+            tip: V2 { x: 0.0, y: 0.0 },
+            layers: Vec::new(),
+            parent: None,
+            color: 0,
+            channel: 0,
+            reach: 0.0,
+            points: Vec::new(),
+            marks: Vec::new(),
+            scale: 0.0,
+        }
+    }
+}
+
 
 /// Colores para reconocer los huesos de un vistazo.
 pub const BONE_COLORS: [[u8; 3]; 8] = [
@@ -211,6 +270,29 @@ pub const BONE_COLORS: [[u8; 3]; 8] = [
 ];
 
 impl Bone {
+    /// Cuánto se mueve un vértice de la capa según lo que se movieron los puntos
+    /// del contorno (`deltas`, uno por punto, en la mesa).
+    pub fn contour_shift(&self, v: V2, deltas: &[V2]) -> V2 {
+        if deltas.is_empty() || deltas.len() != self.points.len() {
+            return v2(0.0, 0.0);
+        }
+        let (mut sum, mut total, mut near) = (v2(0.0, 0.0), 0.0f32, f32::MAX);
+        for (p, d) in self.points.iter().zip(deltas) {
+            let dist2 = (v - *p).len().powi(2);
+            near = near.min(dist2);
+            let w = 1.0 / (dist2 + 16.0);
+            sum = sum + *d * w;
+            total += w;
+        }
+        let influence = if self.reach > 0.0 {
+            let t = (1.0 - near.sqrt() / self.reach).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        } else {
+            1.0
+        };
+        sum * (influence / total)
+    }
+
     /// Mueve un punto según el valor del hueso (-1..1). La mandíbula va aparte.
     pub fn apply(&self, value: f32, p: V2) -> V2 {
         let turn = |limit: f32| self.joint + (p - self.joint).rot(value * limit);
@@ -219,6 +301,7 @@ impl Bone {
             BoneKind::Free => turn(0.8),
             BoneKind::Brow => p + (self.tip - self.joint) * (value * 0.5),
             BoneKind::Jaw => p,
+            BoneKind::Contour => p,
             BoneKind::Track => {
                 let w = if self.reach > 0.0 {
                     let t = (1.0 - (p - self.joint).len() / self.reach).clamp(0.0, 1.0);
@@ -320,6 +403,24 @@ impl Model {
         false
     }
 
+    /// Reordena los huesos: el nuevo puesto `i` lo ocupa el hueso `order[i]` de antes.
+    pub fn reorder_bones(&mut self, order: &[usize]) {
+        let n = self.bones.len();
+        let mut seen = vec![false; n];
+        if order.len() != n || order.iter().any(|&o| o >= n || std::mem::replace(&mut seen[o], true)) {
+            return;
+        }
+        let mut new_pos = vec![0; n];
+        for (i, &o) in order.iter().enumerate() {
+            new_pos[o] = i;
+        }
+        let old = std::mem::take(&mut self.bones);
+        self.bones = order.iter().map(|&o| old[o].clone()).collect();
+        for b in &mut self.bones {
+            b.parent = b.parent.filter(|&p| p < n).map(|p| new_pos[p]);
+        }
+    }
+
     /// Quita un hueso y arregla los padres de los demás.
     pub fn remove_bone(&mut self, i: usize) {
         if i >= self.bones.len() {
@@ -387,12 +488,13 @@ impl Model {
             color: 1,
             channel: 0,
             reach: 0.0,
+            ..Bone::default()
         });
         for (side, name) in [(Side::Left, "Ceja izquierda"), (Side::Right, "Ceja derecha"), (Side::Both, "Cejas")] {
             if let (ids, Some((a, b))) = pick(&|r, s| r == Role::Brow && s == side) {
                 let joint = (a + b) * 0.5;
                 let tip = joint - v2(0.0, height * 0.1);
-                out.push(Bone { name: name.into(), kind: BoneKind::Brow, joint, tip, layers: ids, parent: Some(0), color: 3, channel: 0, reach: 0.0 });
+                out.push(Bone { name: name.into(), kind: BoneKind::Brow, joint, tip, layers: ids, parent: Some(0), color: 3, channel: 0, reach: 0.0, ..Bone::default() });
             }
         }
         out.push(Bone {
@@ -405,6 +507,7 @@ impl Model {
             color: 5,
             channel: 0,
             reach: 0.0,
+            ..Bone::default()
         });
         out
     }

@@ -616,3 +616,26 @@ Arrastra la punta a donde debe llegar la parte con el valor máximo.|Drag the ti
 Para labios y comisuras: se deforma con la boca o la sonrisa de la cámara.|For lips and mouth corners: deforms with the camera's mouth opening or smile.|唇や口角用:カメラの口の開きや笑顔に合わせて変形します。|用于嘴唇和嘴角:随摄像头检测到的张嘴或微笑变形。|입술과 입꼬리용: 카메라의 입 벌림이나 미소에 따라 변형됩니다.|Para lábios e cantos da boca: deforma com a abertura da boca ou o sorriso da câmera.|Pour les lèvres et commissures : se déforme avec l'ouverture de la bouche ou le sourire de la caméra.
 + Hueso de rastreo|+ Tracking bone|+ トラッキングボーン|+ 追踪骨骼|+ 트래킹 본|+ Osso de rastreamento|+ Os de suivi
 Rastreo {}|Tracking {}|トラッキング {}|追踪 {}|트래킹 {}|Rastreamento {}|Suivi {}
++ Contorno de rastreo|+ Tracking contour|+ トラッキング輪郭|+ 追踪轮廓|+ 트래킹 윤곽|+ Contorno de rastreamento|+ Contour de suivi
+Agrupa los huesos del mismo color, conservando el orden dentro de cada uno.|Groups bones of the same color, keeping their order within each color.|同じ色のボーンをまとめます(色ごとの順序は保持)。|将相同颜色的骨骼分组,保持各颜色内的顺序。|같은 색의 본을 묶고 각 색 안의 순서는 유지합니다.|Agrupa os ossos da mesma cor, mantendo a ordem dentro de cada uma.|Regroupe les os de même couleur en gardant l'ordre dans chacune.
+Alto contraste: borde intermitente|High contrast: blinking border|ハイコントラスト:点滅する枠線|高对比度:闪烁边框|고대비: 깜박이는 테두리|Alto contraste: borda intermitente|Contraste élevé : bordure clignotante
+Arrastra los puntos en el lienzo a su sitio sobre la capa. Cada uno sigue un punto de la cara.|Drag the points on the canvas to their place on the layer. Each one follows a point of the face.|キャンバス上で点をレイヤー上の位置にドラッグします。各点は顔の点に追従します。|在画布上将点拖到图层上的位置。每个点跟随脸上的一个点。|캔버스에서 점을 레이어 위 제자리로 드래그하세요. 각 점은 얼굴의 한 점을 따라갑니다.|Arraste os pontos na tela até o lugar na camada. Cada um segue um ponto do rosto.|Faites glisser les points sur le canevas à leur place sur le calque. Chacun suit un point du visage.
+Color del hueso|Bone color|ボーンの色|骨骼颜色|본 색상|Cor do osso|Couleur de l'os
+Deformar solo cerca de los puntos|Deform only near the points|点の近くだけ変形|仅在点附近变形|점 근처만 변형|Deformar só perto dos pontos|Déformer seulement près des points
+Fijar reposo ahora|Set rest pose now|今を静止状態にする|将当前设为静止状态|지금을 기본 상태로 설정|Definir repouso agora|Fixer le repos maintenant
+La pupila solo se ve entre el párpado de arriba y el de abajo, siguiendo su movimiento.|The pupil is only visible between the upper and lower eyelids, following their movement.|瞳は上まぶたと下まぶたの間だけに見え、その動きに追従します。|瞳孔仅在上下眼睑之间可见,并跟随其运动。|눈동자는 위아래 눈꺼풀 사이에서만 보이며 눈꺼풀의 움직임을 따릅니다.|A pupila só aparece entre as pálpebras superior e inferior, seguindo o movimento delas.|La pupille n'est visible qu'entre les paupières supérieure et inférieure, en suivant leur mouvement.
+No se ve bien la cara.|The face is not clearly visible.|顔がはっきり見えません。|看不清脸。|얼굴이 잘 보이지 않습니다.|O rosto não está bem visível.|Le visage n'est pas bien visible.
+Ocultar bajo los párpados|Hide under the eyelids|まぶたの下で隠す|隐藏在眼睑下|눈꺼풀 아래에서 숨기기|Ocultar sob as pálpebras|Masquer sous les paupières
+Ordenar por color|Sort by color|色で並べ替え|按颜色排序|색상별 정렬|Ordenar por cor|Trier par couleur
+Para crear un contorno, inicia el rastreo y mira de frente a la cámara.|To create a contour, start tracking and look straight at the camera.|輪郭を作るには、トラッキングを開始してカメラを正面から見てください。|要创建轮廓,请启动追踪并正对摄像头。|윤곽을 만들려면 트래킹을 시작하고 카메라를 정면으로 보세요.|Para criar um contorno, inicie o rastreamento e olhe de frente para a câmera.|Pour créer un contour, lancez le suivi et regardez la caméra de face.
+Puntos que siguen los de la cara (labios, ojos, cejas). Pon la cara en reposo frente a la cámara.|Points that follow those of the face (lips, eyes, brows). Keep your face at rest in front of the camera.|顔の点に追従する点(唇・目・眉)。カメラの前で顔を静止状態にしてください。|跟随脸部点的点(嘴唇、眼睛、眉毛)。请让脸在摄像头前保持静止。|얼굴의 점을 따라가는 점(입술, 눈, 눈썹). 카메라 앞에서 얼굴을 기본 상태로 두세요.|Pontos que seguem os do rosto (lábios, olhos, sobrancelhas). Mantenha o rosto em repouso diante da câmera.|Points qui suivent ceux du visage (lèvres, yeux, sourcils). Gardez le visage au repos devant la caméra.
+Rehacer los puntos|Redo the points|点を作り直す|重新生成点|점 다시 만들기|Refazer os pontos|Refaire les points
+Toma la cara actual como la cara en reposo.|Takes the current face as the face at rest.|現在の顔を静止状態の顔として使います。|将当前的脸作为静止状态的脸。|현재 얼굴을 기본 상태 얼굴로 사용합니다.|Usa o rosto atual como rosto em repouso.|Prend le visage actuel comme visage au repos.
+Vuelve a colocarlos según la cara de la cámara.|Places them again according to the camera's face.|カメラの顔に合わせて配置し直します。|按摄像头的脸重新放置。|카메라의 얼굴에 맞춰 다시 배치합니다.|Posiciona-os novamente conforme o rosto da câmera.|Les replace selon le visage de la caméra.
+puntos|points|点|点|점|pontos|points
+sigue a la cara|follows the face|顔に追従|跟随脸部|얼굴을 따라감|segue o rosto|suit le visage
+Contorno (puntos del rastreo)|Contour (tracking points)|輪郭(トラッキング点)|轮廓(追踪点)|윤곽(트래킹 점)|Contorno (pontos do rastreamento)|Contour (points de suivi)
+Labios (exterior)|Lips (outer)|唇(外側)|嘴唇(外侧)|입술(바깥)|Lábios (exterior)|Lèvres (extérieur)
+Boca (interior)|Mouth (inner)|口(内側)|嘴(内侧)|입(안쪽)|Boca (interior)|Bouche (intérieur)
+Párpado superior|Upper eyelid|上まぶた|上眼睑|위 눈꺼풀|Pálpebra superior|Paupière supérieure
+Párpado inferior|Lower eyelid|下まぶた|下眼睑|아래 눈꺼풀|Pálpebra inferior|Paupière inférieure

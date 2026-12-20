@@ -27,6 +27,8 @@ pub(crate) struct Smart {
     /// Píxeles extra que se quitan junto al fondo, para no dejar halo.
     pub(crate) margin: i32,
     pub(crate) selection: Option<Selection>,
+    /// Borde de la selección en línea intermitente blanca y negra que avanza (se ve sobre cualquier fondo).
+    pub(crate) high_contrast: bool,
 }
 
 impl Default for Smart {
@@ -37,6 +39,7 @@ impl Default for Smart {
             background: Params { tolerance: 28, edge: 256, contiguous: true },
             margin: 1,
             selection: None,
+            high_contrast: true,
         }
     }
 }
@@ -166,6 +169,7 @@ impl App {
         ui.checkbox(&mut s.stop_at_edges, tr("Detenerse en los bordes (contraste)"));
         ui.add_enabled(s.stop_at_edges, egui::Slider::new(&mut s.wand.edge, 4..=120).text(tr("Salto de contraste que frena")));
         ui.checkbox(&mut s.wand.contiguous, tr("Solo la zona conectada"));
+        ui.checkbox(&mut s.high_contrast, tr("Alto contraste: borde intermitente"));
         ui.separator();
         let has = self.smart.selection.as_ref().is_some_and(|s| s.layer == id);
         ui.add_enabled_ui(has, |ui| {
@@ -244,6 +248,35 @@ impl App {
     pub(crate) fn smart_overlay(&self, painter: &egui::Painter, id: u32, at: &dyn Fn(V2) -> Pos2) {
         let Some(s) = self.smart.selection.as_ref().filter(|s| s.layer == id) else { return };
         let (dark, light) = (Stroke::new(3.0, Color32::BLACK), Stroke::new(1.5, Color32::from_rgb(120, 230, 255)));
+        if self.smart.high_contrast {
+            // Hormigas: tramos blancos y negros que avanzan, y todo el borde parpadea un poco.
+            let time = painter.ctx().input(|i| i.time);
+            painter.ctx().request_repaint();
+            let phase = (time * 24.0) as f32;
+            let blink = ((time * 3.0).sin() * 0.5 + 0.5) as f32;
+            let width = 2.0 + blink * 1.5;
+            for poly in &s.outline {
+                let points: Vec<Pos2> = poly.iter().map(|&p| at(p)).collect();
+                let mut run = -phase;
+                for n in 0..points.len() {
+                    let (a, b) = (points[n], points[(n + 1) % points.len()]);
+                    let len = a.distance(b);
+                    if len < 0.01 {
+                        continue;
+                    }
+                    // Se parte en tramos de 6 píxeles para alternar el color.
+                    let steps = (len / 6.0).ceil().max(1.0) as usize;
+                    for k in 0..steps {
+                        let (t0, t1) = (k as f32 / steps as f32, (k + 1) as f32 / steps as f32);
+                        let white = (((run + t0 * len) / 6.0).floor() as i64).rem_euclid(2) == 0;
+                        let color = if white { Color32::WHITE } else { Color32::BLACK };
+                        painter.line_segment([a + (b - a) * t0, a + (b - a) * t1], Stroke::new(width, color));
+                    }
+                    run += len;
+                }
+            }
+            return;
+        }
         for poly in &s.outline {
             let points: Vec<Pos2> = poly.iter().map(|&p| at(p)).collect();
             for stroke in [dark, light] {

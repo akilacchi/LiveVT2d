@@ -127,13 +127,19 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
     if !model.no_bones.is_empty() {
         s += &format!("nobones\t{}\n", model.no_bones.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";"));
     }
+    for (pupil, up, low) in &model.lids {
+        s += &format!("lids\t{pupil}\t{}\t{}\n", opt(*up), opt(*low));
+    }
     for b in &model.bones {
         let kind = BoneKind::ALL.iter().position(|&k| k == b.kind).unwrap_or(3);
         let ids = b.layers.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";");
         let parent = b.parent.map_or(-1, |p| p as i64);
         s += &format!(
-            "bone\t{}\t{kind}\t{}\t{}\t{}\t{}\t{ids}\t{parent}\t{}\t{}\t{}\n",
-            clean(&b.name), b.joint.x, b.joint.y, b.tip.x, b.tip.y, b.color, b.channel, b.reach
+            "bone\t{}\t{kind}\t{}\t{}\t{}\t{}\t{ids}\t{parent}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            clean(&b.name), b.joint.x, b.joint.y, b.tip.x, b.tip.y, b.color, b.channel, b.reach,
+            points(&b.points),
+            b.marks.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(";"),
+            b.scale
         );
     }
     s
@@ -381,8 +387,12 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
             }
             ["turn"] => mode = 1,
             ["fold", ids] => model.folded.0 = ids.split(';').map(num).collect::<Result<_, _>>()?,
+            ["lids", pupil, up, low] => model.lids.push((num(pupil)?, maybe(up)?, maybe(low)?)),
             ["nobones", ids] => model.no_bones = ids.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<_, _>>()?,
-            ["bone", name, kind, jx, jy, tx, ty, ids, extra @ ..] if extra.len() <= 4 => model.bones.push(Bone {
+            ["bone", name, kind, jx, jy, tx, ty, ids, extra @ ..] if extra.len() <= 7 => model.bones.push(Bone {
+                points: parse_points(extra.get(4).copied().unwrap_or(""))?,
+                marks: extra.get(5).map_or(Ok(Vec::new()), |m| m.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<Vec<u16>, _>>())?,
+                scale: extra.get(6).and_then(|c| c.parse().ok()).unwrap_or(0.0),
                 channel: extra.get(2).and_then(|c| c.parse().ok()).unwrap_or(0),
                 reach: extra.get(3).and_then(|c| c.parse().ok()).unwrap_or(0.0),
                 parent: extra.first().and_then(|p| p.parse::<i64>().ok()).filter(|&p| p >= 0).map(|p| p as usize),

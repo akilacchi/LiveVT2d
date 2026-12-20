@@ -278,6 +278,36 @@ impl App {
             ui.separator();
             ui.label(tr("Zona segura (elipse celeste), con Seleccionar: cuadrado = mover, círculos = tamaño, blanco = girar."));
             ui.checkbox(&mut self.preview_look, tr("Previsualizar recorrido"));
+            let mut hide = self.model.lids.iter().any(|x| x.0 == id);
+            if ui.checkbox(&mut hide, tr("Ocultar bajo los párpados")).on_hover_text(tr("La pupila solo se ve entre el párpado de arriba y el de abajo, siguiendo su movimiento.")).changed() {
+                self.model.lids.retain(|x| x.0 != id);
+                if hide {
+                    self.model.lids.push((id, None, None));
+                }
+            }
+            if let Some(at) = self.model.lids.iter().position(|x| x.0 == id) {
+                let options: Vec<(u32, String)> =
+                    self.model.layers.iter().filter(|o| !o.is_group && o.id != id).map(|o| (o.id, o.name.clone())).collect();
+                for upper in [true, false] {
+                    let current = if upper { self.model.lids[at].1 } else { self.model.lids[at].2 };
+                    let shown = current.and_then(|c| options.iter().find(|o| o.0 == c)).map_or(tr("Ninguno"), |o| o.1.clone());
+                    let mut choice = current;
+                    ui.horizontal(|ui| {
+                        ui.label(tr(if upper { "Párpado superior" } else { "Párpado inferior" }));
+                        egui::ComboBox::from_id_salt(("parpado", upper)).selected_text(shown).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut choice, None, tr("Ninguno"));
+                            for (oid, name) in &options {
+                                ui.selectable_value(&mut choice, Some(*oid), name.as_str());
+                            }
+                        });
+                    });
+                    if upper {
+                        self.model.lids[at].1 = choice;
+                    } else {
+                        self.model.lids[at].2 = choice;
+                    }
+                }
+            }
             if l.safe.is_some() && ui.button(crate::dec::dec("Zona automática")).clicked() {
                 l.safe = None;
             }

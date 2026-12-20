@@ -618,3 +618,22 @@ pub fn helper_outline(data: &[u8]) -> Option<Outline> {
     let points = (0..OUTLINE_POINTS).map(|_| Some(v2(next()?, next()?))).collect::<Option<Vec<V2>>>()?;
     Some(Outline { points, size })
 }
+
+/// Puntos de la cara en coordenadas propias de la cara: el origen está entre los ojos,
+/// y la unidad es la distancia entre ellos. Así no cuentan la posición, el giro ni la
+/// distancia a la cámara. `x` crece hacia la derecha de la imagen y `y` hacia abajo.
+pub fn face_local(points: &[V2]) -> Option<Vec<V2>> {
+    if points.len() < 48 {
+        return None;
+    }
+    let mean = |a: usize, b: usize| (a..b).fold(v2(0.0, 0.0), |s, i| s + points[i]) * (1.0 / (b - a) as f32);
+    let (right, left) = (mean(36, 42), mean(42, 48));
+    let apart = (left - right).len();
+    if apart < 1.0 {
+        return None;
+    }
+    let across = (left - right) * (1.0 / apart);
+    let down = v2(-across.y, across.x);
+    let origin = (right + left) * 0.5;
+    Some(points.iter().map(|&p| v2((p - origin).x * across.x + (p - origin).y * across.y, (p - origin).x * down.x + (p - origin).y * down.y) * (1.0 / apart)).collect())
+}

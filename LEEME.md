@@ -388,6 +388,22 @@ conectado con él (con la opción de quitar también ese color donde quede encer
 Es no destructivo: el archivo de imagen no cambia y «Devolver lo borrado» lo recupera.
 Se guarda en el proyecto (formato 16).
 
+## Novedades de la 0.25
+
+- **Los huesos de rastreo cuelgan de la cabeza** al crearlos (antes un labio podía quedarse
+  quieto cuando la cara se movía). Si ya tienes uno suelto, ponle «Hueso padre: Cabeza».
+- **Párpados:** los huesos de rastreo también se mueven con el cierre del ojo izquierdo o derecho.
+- **Contornos de rastreo** (*Huesos > + Contorno de rastreo*): una nube de puntos (labios, boca
+  interior, ojos, cejas) donde cada punto sigue su punto de la cara. Se crean con la cara en reposo
+  ante la cámara y se arrastran a su sitio; la capa se deforma entre ellos. *Fijar reposo ahora*
+  toma la cara actual como reposo.
+- **Pupila bajo los párpados:** en una pupila, «Ocultar bajo los párpados» y elige el párpado
+  superior e inferior; solo se ve entre ellos, siguiendo su movimiento.
+- **Colores de huesos:** clic en el cuadrado de color para elegir entre 8, el nombre se pinta
+  de ese color y «Ordenar por color» agrupa la lista.
+- **Varita:** «Alto contraste» dibuja el borde como una línea blanca y negra intermitente.
+- Más espacio entre controles y botones, y margen en el panel de la derecha.
+
 ## Novedades de la 0.24.1
 
 - **Huesos de rastreo** (*Huesos > + Hueso de rastreo*): para labios y comisuras. Se deslizan

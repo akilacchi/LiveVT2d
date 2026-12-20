@@ -622,14 +622,45 @@ impl App {
             if std::mem::take(&mut self.tracker.driving) {
                 self.bone_values.clear();
             }
+            self.contour_live.clear();
             return;
         };
         self.tracker.driving = true;
         self.bone_values.resize(self.model.bones.len(), 0.0);
         let rects = self.layer_rects();
         let side = if self.mirrored { -1.0 } else { 1.0 };
+        // Puntos de la cara ahora y en reposo, para los contornos.
+        let marks_now = self.tracker.outline.as_ref().and_then(|o| tracking::face_local(&o.points));
+        if self.tracker.calibration.neutral.is_none() {
+            self.marks_rest = None;
+        } else if self.marks_rest.is_none() {
+            self.marks_rest = marks_now.clone();
+        }
+        let mut live = vec![Vec::new(); self.model.bones.len()];
+        for (n, bone) in self.model.bones.iter().enumerate() {
+            if bone.kind != BoneKind::Contour {
+                continue;
+            }
+            if let (Some(now), Some(rest)) = (&marks_now, &self.marks_rest) {
+                live[n] = bone
+                    .marks
+                    .iter()
+                    .map(|&m| {
+                        let m = m as usize;
+                        match (now.get(m), rest.get(m)) {
+                            (Some(a), Some(b)) => v2(side * (a.x - b.x), a.y - b.y) * bone.scale,
+                            _ => v2(0.0, 0.0),
+                        }
+                    })
+                    .collect();
+            }
+        }
+        self.contour_live = live;
         for (n, bone) in self.model.bones.iter().enumerate() {
             self.bone_values[n] = match bone.kind {
+                BoneKind::Contour => {
+                    if self.contour_live[n].is_empty() { 0.0 } else { 1.0 }
+                }
                 BoneKind::Head => (side * c.roll / 0.26).clamp(-1.0, 1.0),
                 BoneKind::Brow => {
                     let [mut left, mut right] = c.brows;
@@ -644,7 +675,9 @@ impl App {
                 }
                 BoneKind::Track => match bone.channel {
                     0 => c.mouth,
-                    _ => c.smile,
+                    1 => c.smile,
+                    2 => c.eyes[0],
+                    _ => c.eyes[1],
                 },
                 BoneKind::Jaw | BoneKind::Free => 0.0,
             };

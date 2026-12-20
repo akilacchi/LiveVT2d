@@ -13,7 +13,7 @@ Tipos\n\
 • Ceja: sube y baja hacia la punta del hueso.\n\
 • Mandíbula: abre la boca (la zona que baja se marca en la capa Cara).\n\
 • Libre: gira las capas de su lista alrededor de su articulación.\n\
-• Rastreo: se desliza de la articulación a la punta según la boca abierta o la sonrisa de la cámara. Sirve para labios y comisuras; con «Deformar solo cerca de la articulación» curva la capa en vez de moverla entera. Para separar una boca en labios usa Dividir en capas.\n\n\
+• Rastreo: se desliza de la articulación a la punta según la boca abierta o la sonrisa de la cámara. Sirve para labios y comisuras; con «Deformar solo cerca de la articulación» curva la capa en vez de moverla entera. Para separar una boca en labios usa Dividir en capas. También sigue el cierre de cada ojo (párpados).\n• Contorno: varios puntos que siguen los puntos de la cara (labios, ojos, cejas). Con la cara en reposo ante la cámara, créalo desde «+ Contorno de rastreo» y arrastra cada punto a su sitio; la capa se deforma siguiendo la cara.\n\n\
 Partes de un hueso\n\
 • Articulación (círculo grande): el punto alrededor del que gira.\n\
 • Punta (círculo pequeño): hacia dónde apunta. Ambas se arrastran en el lienzo.\n\
@@ -30,7 +30,7 @@ Types\n\
 • Brow: moves up and down toward the bone's tip.\n\
 • Jaw: opens the mouth (the part that drops is marked on the Face layer).\n\
 • Free: rotates the layers in its list around its joint.\n\
-• Tracking: slides from the joint toward the tip with the camera's mouth opening or smile. Use it for lips and mouth corners; \"Deform only near the joint\" bends the layer instead of moving it whole. To split a mouth into lips use Split into layers.\n\n\
+• Tracking: slides from the joint toward the tip with the camera's mouth opening or smile. Use it for lips and mouth corners; \"Deform only near the joint\" bends the layer instead of moving it whole. To split a mouth into lips use Split into layers. It also follows each eye's closure (eyelids).\n• Contour: several points that follow the face's points (lips, eyes, brows). With your face at rest in front of the camera, create it from \"+ Tracking contour\" and drag each point into place; the layer deforms with your face.\n\n\
 Parts of a bone\n\
 • Joint (big circle): the point it rotates around.\n\
 • Tip (small circle): where it points. Drag both on the canvas.\n\
@@ -62,10 +62,10 @@ To test, move the sliders; \"Reset\" sets them back to zero.",
         "Propiedades",
         "Properties",
         "Ajustes de la capa elegida: posición, giro, escala, opacidad y el papel que cumple (ojo, boca, cabello…).\n\
-• El papel le dice al rastreo qué mover.\n\
+• El papel le dice al rastreo qué mover.\n• En una pupila, «Ocultar bajo los párpados» la limita a la franja entre el párpado de arriba y el de abajo que elijas.\n\
 • «Ignorar huesos» deja la capa fuera de todos los huesos.",
         "Settings of the selected layer: position, rotation, scale, opacity and the role it plays (eye, mouth, hair…).\n\
-• The role tells tracking what to move.\n\
+• On a pupil, \"Hide under the eyelids\" limits it to the band between the upper and lower eyelid you pick.\n• The role tells tracking what to move.\n\
 • \"Ignore bones\" keeps the layer out of every bone.",
     ),
     (
@@ -132,8 +132,8 @@ Deform or move the layers, save the expression and give it a key.",
         "tool:magic",
         "Varita inteligente",
         "Smart wand",
-        "Selecciona por color y contraste. Clic elige una zona; Mayús suma, Alt resta. Después quita el fondo (sin borrar los píxeles, se puede deshacer) o saca la selección como capa nueva. Atajo: W.",
-        "Selects by color and contrast. Click picks an area; Shift adds, Alt subtracts. Then remove the background (non-destructive, reversible) or turn the selection into a new layer. Shortcut: W.",
+        "Selecciona por color y contraste. Clic elige una zona; Mayús suma, Alt resta. Con «Alto contraste» el borde es una línea blanca y negra que avanza y parpadea (se ve sobre fondos blancos). Después quita el fondo (sin borrar los píxeles, se puede deshacer) o saca la selección como capa nueva. Atajo: W.",
+        "Selects by color and contrast. Click picks an area; Shift adds, Alt subtracts. \"High contrast\" makes the border a moving, blinking black-and-white line (visible on white backgrounds). Then remove the background (non-destructive, reversible) or turn the selection into a new layer. Shortcut: W.",
     ),
 ];
 

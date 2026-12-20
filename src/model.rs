@@ -680,6 +680,8 @@ pub struct Model {
     pub prepared: Vec<u32>,
     /// Capas que ningún hueso mueve.
     pub no_bones: Vec<u32>,
+    /// Pupilas que se ocultan bajo los párpados: (pupila, párpado de arriba, párpado de abajo).
+    pub lids: Vec<(u32, Option<u32>, Option<u32>)>,
     pub variations: Vec<Variation>,
     /// Elementos cuyas fases se mezclan según una medida del rastreo.
     pub params: Vec<Param>,

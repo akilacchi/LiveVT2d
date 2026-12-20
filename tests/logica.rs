@@ -931,7 +931,7 @@ fn pelo_accesorios_cuello_y_campos_nuevos() {
     names.dedup();
     assert_eq!(names.len(), Role::ALL.len());
     // El flequillo sigue del todo a la cabeza; el cuello más que el torso.
-    let head = Bone { name: "c".into(), kind: BoneKind::Head, joint: v2(0.0, 0.0), tip: v2(0.0, -10.0), layers: vec![], parent: None, color: 0, channel: 0, reach: 0.0 };
+    let head = Bone { name: "c".into(), kind: BoneKind::Head, joint: v2(0.0, 0.0), tip: v2(0.0, -10.0), layers: vec![], parent: None, color: 0, channel: 0, reach: 0.0, ..Bone::default() };
     let (wn, wt, wh) = (m.bone_weight(&head, neck), m.bone_weight(&head, torso), m.bone_weight(&head, hair));
     assert!(wn > wt && wt > 0.0 && wh == 1.0);
     // Campos nuevos en el proyecto.
@@ -1397,6 +1397,7 @@ fn huesos_con_padre_orden_e_ignorar() {
         color: 2,
         channel: 0,
         reach: 0.0,
+        ..Bone::default()
     };
     // 0 brazo (sin capas), 1 mano (hijo de 0, mueve la mano), 2 suelto.
     m.bones = vec![bone("brazo", vec![other], None), bone("mano", vec![hand], Some(0)), bone("suelto", vec![], None)];
@@ -1440,6 +1441,7 @@ fn hueso_de_rastreo_desliza_y_se_guarda() {
         color: 3,
         channel: 1,
         reach: 0.0,
+        ..Bone::default()
     }];
     let b = m.bones[0].clone();
     assert!(near(b.apply(0.5, v2(5.0, 5.0)), v2(5.0, 15.0)), "toda la capa se mueve");
@@ -1451,4 +1453,59 @@ fn hueso_de_rastreo_desliza_y_se_guarda() {
     assert_eq!(back.bones[0].channel, 1);
     assert_eq!(back.bones[0].reach, 40.0);
     assert_eq!(back, m);
+}
+
+#[test]
+fn contorno_sigue_la_cara_y_se_guarda() {
+    use livevt2d::tracking::face_local;
+    // Una cara de 68 puntos y la misma cara movida, girada y más grande.
+    let mut face: Vec<V2> = (0..68).map(|i| v2(i as f32, (i * 3 % 7) as f32)).collect();
+    for i in 36..42 { face[i] = v2(100.0 + (i - 36) as f32, 100.0); }
+    for i in 42..48 { face[i] = v2(140.0 + (i - 42) as f32, 100.0); }
+    let a = face_local(&face).unwrap();
+    let moved: Vec<V2> = face.iter().map(|p| v2(300.0 - p.y * 2.0, 50.0 + p.x * 2.0)).collect();
+    let b = face_local(&moved).unwrap();
+    // Girada 90° y al doble: en coordenadas de la cara los puntos coinciden.
+    for (p, q) in a.iter().zip(&b) {
+        assert!((p.x - q.x).abs() < 1e-3 && (p.y - q.y).abs() < 1e-3, "{p:?} {q:?}");
+    }
+    assert!(face_local(&face[..10]).is_none());
+    // Zonas y espejo.
+    assert_eq!(rig::zone_marks(2, false)[0], 36);
+    assert_eq!(rig::zone_marks(2, true)[0], 42);
+    assert_eq!(rig::zone_marks(0, false).len(), 10);
+    // Contorno: los vértices siguen a su punto más cercano.
+    let bone = Bone {
+        kind: BoneKind::Contour,
+        points: vec![v2(0.0, 0.0), v2(100.0, 0.0)],
+        marks: vec![48, 49],
+        scale: 50.0,
+        ..Bone::default()
+    };
+    let deltas = [v2(0.0, 10.0), v2(0.0, -10.0)];
+    assert!(bone.contour_shift(v2(0.0, 0.0), &deltas).y > 9.0);
+    assert!(bone.contour_shift(v2(100.0, 0.0), &deltas).y < -9.0);
+    assert!(bone.contour_shift(v2(50.0, 0.0), &deltas).y.abs() < 1e-3);
+    assert_eq!(bone.contour_shift(v2(0.0, 0.0), &[]), v2(0.0, 0.0));
+    let soft = Bone { reach: 20.0, ..bone.clone() };
+    assert_eq!(soft.contour_shift(v2(50.0, 0.0), &deltas), v2(0.0, 0.0), "lejos no se mueve");
+    // Se guarda con sus puntos, y las pupilas con párpados también.
+    let mut m = Model::default();
+    let pupil = m.add("pupila", false);
+    let lid = m.add("párpado", false);
+    m.bones = vec![bone];
+    m.lids.push((pupil, Some(lid), None));
+    let (back, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!(back, m);
+    assert_eq!(back.bones[0].marks, vec![48, 49]);
+    // Reordenar conserva los padres.
+    let mut m = Model::default();
+    let mk = |parent: Option<usize>| Bone { parent, ..Bone::default() };
+    m.bones = vec![mk(None), mk(Some(0)), mk(Some(1))];
+    m.reorder_bones(&[2, 1, 0]);
+    assert_eq!(m.bones[0].parent, Some(1));
+    assert_eq!(m.bones[1].parent, Some(2));
+    assert_eq!(m.bones[2].parent, None);
+    m.reorder_bones(&[0, 0, 1]);
+    assert_eq!(m.bones[2].parent, None, "un orden inválido no cambia nada");
 }

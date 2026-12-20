@@ -66,6 +66,8 @@ pub(crate) enum Drag {
     Safe(usize),
     Stroke,
     BoneEnd(usize, bool),
+    /// Punto `i` del contorno del hueso `n`.
+    BonePoint(usize, usize),
 }
 
 /// Imagen derivada de una capa recortada o con huecos.
@@ -142,6 +144,9 @@ pub struct App {
     pub(crate) positions_only: bool,
     pub(crate) bone_values: Vec<f32>,
     pub(crate) help_open: bool,
+    /// Puntos de la cara en reposo (coordenadas de la cara) y desplazamientos vivos de cada contorno.
+    pub(crate) marks_rest: Option<Vec<V2>>,
+    pub(crate) contour_live: Vec<Vec<V2>>,
     pub(crate) selected_bone: Option<usize>,
     /// Capa cuya mandíbula se está marcando con la pluma.
     pub(crate) jaw_pen: Option<u32>,
@@ -442,6 +447,12 @@ fn read_image(path: &str) -> Result<Source, String> {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        // Más aire entre controles y botones menos apretados.
+        cc.egui_ctx.style_mut(|style| {
+            style.spacing.item_spacing = Vec2::new(9.0, 7.0);
+            style.spacing.button_padding = Vec2::new(9.0, 4.0);
+            style.spacing.indent = 18.0;
+        });
         cc.egui_ctx.set_zoom_factor(load_scale());
         let language = load_language();
         livevt2d::i18n::set_language(language);
@@ -477,6 +488,8 @@ impl App {
             positions_only: false,
             bone_values: Vec::new(),
             help_open: false,
+            marks_rest: None,
+            contour_live: Vec::new(),
             selected_bone: None,
             jaw_pen: None,
             preview_look: false,
@@ -2657,7 +2670,7 @@ impl App {
             };
             // La máscara elegida; mientras se dibuja se ve la capa entera.
             let mask = self.model.layers[n].mask.clone().filter(|_| self.drawing_mask != Some(id));
-            let invert = self.model.layers[n].mask_invert;
+            let mut invert = self.model.layers[n].mask_invert;
             let (mut mask_layers, mut mask_file, mut mask_polys) = (Vec::new(), None, Vec::new());
             match mask {
                 Some(Mask::Layer(target)) => mask_layers = self.model.mask_layers(target),
@@ -2666,6 +2679,14 @@ impl App {
                 _ => {}
             }
             mask_layers.retain(|&m| m != id);
+            // Pupila bajo los párpados: solo se ve la franja entre ellos (al píxel, para no rehacerla sin parar).
+            if role == Role::Pupil && mask_polys.is_empty() {
+                if let Some(band) = self.lid_band(id) {
+                    let own = self.model.posed_world(id, &self.blend);
+                    mask_polys.push(band.iter().map(|&p| own.inverse(p)).map(|q| v2(q.x.round(), q.y.round())).collect());
+                    invert = false;
+                }
+            }
             let erased = self.model.layers[n].erased.clone();
             if clip.is_empty() && holes.is_empty() && masks.is_empty()
                 && mask_layers.is_empty() && mask_file.is_none() && mask_polys.is_empty() && erased.is_none()
@@ -3268,6 +3289,11 @@ impl App {
             }
             if let (true, Drag::BoneEnd(n, tip), Some(screen)) = (down, self.drag, pointer) {
                 self.drag_bone(n, tip, to_model(screen));
+            }
+            if let (true, Drag::BonePoint(n, i), Some(screen)) = (down, self.drag, pointer) {
+                if let Some(p) = self.model.bones.get_mut(n).and_then(|b| b.points.get_mut(i)) {
+                    *p = to_model(screen);
+                }
             }
             if !down {
                 self.drag = Drag::None;
@@ -4127,7 +4153,19 @@ impl eframe::App for App {
             });
             ctx.request_repaint_after(std::time::Duration::from_millis(1000));
         }
-        egui::SidePanel::right("lateral").default_width(330.0).min_width(260.0).show(ctx, |ui| {
+        egui::SidePanel::right("lateral").default_width(350.0).min_width(280.0).show(ctx, |ui| {
+            egui::Frame::none().inner_margin(10.0).show(ui, |ui| self.side_panel(ui));
+        });
+        egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
+        self.floating_windows(ctx);
+    }
+
+}
+
+impl App {
+    /// Contenido del panel de la derecha: pestañas y su contenido.
+    fn side_panel(&mut self, ui: &mut egui::Ui) {
+        {
             let files_height = if self.files_open { (ui.available_height() * 0.35).max(120.0) } else { 34.0 };
             if self.tab == Tab::Layers {
                 egui::TopBottomPanel::bottom("panel_archivos")
@@ -4158,8 +4196,10 @@ impl eframe::App for App {
                     egui::ScrollArea::vertical().id_salt("expresiones").show(ui, |ui| self.expressions_tab(ui));
                 }
             }
-        });
-        egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
+        }
+    }
+
+    fn floating_windows(&mut self, ctx: &egui::Context) {
         if self.show_tracking {
             let mut open = true;
             egui::Window::new(tr("Rastreo facial")).open(&mut open).show(ctx, |ui| self.tracking_window(ui));
