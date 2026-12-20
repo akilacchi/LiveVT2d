@@ -931,7 +931,7 @@ fn pelo_accesorios_cuello_y_campos_nuevos() {
     names.dedup();
     assert_eq!(names.len(), Role::ALL.len());
     // El flequillo sigue del todo a la cabeza; el cuello más que el torso.
-    let head = Bone { name: "c".into(), kind: BoneKind::Head, joint: v2(0.0, 0.0), tip: v2(0.0, -10.0), layers: vec![] };
+    let head = Bone { name: "c".into(), kind: BoneKind::Head, joint: v2(0.0, 0.0), tip: v2(0.0, -10.0), layers: vec![], parent: None, color: 0 };
     let (wn, wt, wh) = (m.bone_weight(&head, neck), m.bone_weight(&head, torso), m.bone_weight(&head, hair));
     assert!(wn > wt && wt > 0.0 && wh == 1.0);
     // Campos nuevos en el proyecto.
@@ -1380,4 +1380,46 @@ fn lo_borrado_de_una_capa_se_guarda() {
     let e = m2.get(id).unwrap().erased.as_ref().expect("se conserva");
     assert_eq!((e.w, e.h), (10, 6));
     assert_eq!(e.to_mask(), mask);
+}
+
+#[test]
+fn huesos_con_padre_orden_e_ignorar() {
+    let mut m = Model::default();
+    let hand = m.add("mano", false);
+    let other = m.add("otra", false);
+    let bone = |name: &str, layers: Vec<u32>, parent: Option<usize>| Bone {
+        name: name.into(),
+        kind: BoneKind::Free,
+        joint: v2(0.0, 0.0),
+        tip: v2(0.0, -10.0),
+        layers,
+        parent,
+        color: 2,
+    };
+    // 0 brazo (sin capas), 1 mano (hijo de 0, mueve la mano), 2 suelto.
+    m.bones = vec![bone("brazo", vec![other], None), bone("mano", vec![hand], Some(0)), bone("suelto", vec![], None)];
+    // La mano la mueven su hueso y, detrás, el del brazo (hijos antes que padres).
+    let stack: Vec<usize> = m.bone_stack(hand).iter().map(|s| s.0).collect();
+    assert_eq!(stack, [1, 0]);
+    assert_eq!(m.bone_depth(1), 1);
+    assert!(m.bone_under(1, 0) && !m.bone_under(0, 1));
+    // Ignorar huesos: la capa queda quieta.
+    m.no_bones.push(hand);
+    assert!(m.bone_stack(hand).is_empty());
+    let (back, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!(back, m);
+    assert_eq!(back.bones[1].parent, Some(0));
+    assert_eq!(back.bones[1].color, 2);
+    assert_eq!(back.no_bones, vec![hand]);
+    // Cambiar de sitio conserva los padres.
+    m.swap_bones(0, 2);
+    assert_eq!(m.bones[1].parent, Some(2));
+    assert_eq!(m.bones[2].name, "brazo");
+    // Quitar el padre: el hijo pasa al abuelo (ninguno) y los índices se corrigen.
+    m.remove_bone(2);
+    assert_eq!(m.bones.len(), 2);
+    assert_eq!(m.bones[1].parent, None);
+    m.bones[0].parent = Some(1);
+    m.remove_bone(0);
+    assert_eq!(m.bones[0].parent, None);
 }

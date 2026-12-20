@@ -4,7 +4,7 @@ use livevt2d::i18n::tr;
 use crate::app::{App, Drag};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use livevt2d::math::{v2, V2};
-use livevt2d::rig::{Bone, BoneKind};
+use livevt2d::rig::{Bone, BoneKind, BONE_COLORS};
 
 impl App {
     /// Rectángulo que ocupa cada capa de imagen en la mesa, en reposo.
@@ -49,8 +49,8 @@ impl App {
         }
         let bends = livevt2d::rig::bends(self.model.effective(id).0);
         let (top, bottom) = verts.iter().fold((f32::MAX, f32::MIN), |a, v| (a.0.min(v.y), a.1.max(v.y)));
-        for (bone, &value) in self.model.bones.iter().zip(&self.bone_values).rev() {
-            let weight = self.model.bone_weight(bone, id);
+        for (n, weight) in self.model.bone_stack(id) {
+            let (Some(bone), Some(&value)) = (self.model.bones.get(n), self.bone_values.get(n)) else { continue };
             if value != 0.0 && weight > 0.0 {
                 let gradient = bends && bone.kind == BoneKind::Head && bottom - top > 1.0;
                 for v in verts.iter_mut() {
@@ -62,12 +62,32 @@ impl App {
         }
     }
 
+    /// Dónde queda un punto del hueso `n` al moverse él y sus padres.
+    fn bone_point(&self, n: usize, p: V2, own: bool) -> V2 {
+        let mut p = p;
+        let mut cur = Some(n);
+        let mut first = true;
+        let mut guard = 0;
+        while let Some(c) = cur.filter(|&c| c < self.model.bones.len()) {
+            if own || !first {
+                p = self.model.bones[c].apply(self.bone_values.get(c).copied().unwrap_or(0.0), p);
+            }
+            first = false;
+            cur = self.model.bones[c].parent;
+            guard += 1;
+            if guard > self.model.bones.len() {
+                break;
+            }
+        }
+        p
+    }
+
     pub(crate) fn draw_bones(&self, painter: &egui::Painter, to_screen: &dyn Fn(V2) -> Pos2) {
         for (n, bone) in self.model.bones.iter().enumerate() {
             let chosen = self.selected_bone == Some(n);
-            let color = if chosen { Color32::from_rgb(255, 210, 80) } else { Color32::from_rgb(200, 200, 215) };
-            let value = self.bone_values.get(n).copied().unwrap_or(0.0);
-            let (joint, tip) = (to_screen(bone.joint), to_screen(bone.apply(value, bone.tip)));
+            let [r, g, b] = BONE_COLORS[bone.color as usize % BONE_COLORS.len()];
+            let color = if chosen { Color32::from_rgb(255, 210, 80) } else { Color32::from_rgb(r, g, b) };
+            let (joint, tip) = (to_screen(self.bone_point(n, bone.joint, false)), to_screen(self.bone_point(n, bone.tip, true)));
             painter.line_segment([joint, tip], Stroke::new(if chosen { 4.0 } else { 2.0 }, color));
             painter.circle(joint, 6.0, color, Stroke::new(1.0, Color32::BLACK));
             painter.circle(tip, 4.0, Color32::BLACK, Stroke::new(2.0, color));
@@ -131,6 +151,8 @@ impl App {
                     joint: center,
                     tip: center - v2(0.0, 100.0),
                     layers,
+                    parent: None,
+                    color: 4,
                 });
                 self.selected_bone = Some(self.model.bones.len() - 1);
             }
@@ -140,15 +162,39 @@ impl App {
         });
         self.bone_values.resize(self.model.bones.len(), 0.0);
         ui.separator();
-        for n in 0..self.model.bones.len() {
+        let count = self.model.bones.len();
+        let mut swap = None;
+        for n in 0..count {
+            let depth = self.model.bone_depth(n);
             ui.horizontal(|ui| {
+                ui.add_space(depth as f32 * 14.0);
+                let [r, g, b] = BONE_COLORS[self.model.bones[n].color as usize % BONE_COLORS.len()];
+                let chip = egui::RichText::new("■").color(Color32::from_rgb(r, g, b));
+                if ui.add(egui::Button::new(chip).frame(false)).on_hover_text(tr("Cambiar el color")).clicked() {
+                    self.model.bones[n].color = (self.model.bones[n].color + 1) % BONE_COLORS.len() as u8;
+                }
                 let name = tr(&self.model.bones[n].name);
                 if ui.selectable_label(self.selected_bone == Some(n), name).clicked() {
                     self.selected_bone = Some(n);
                 }
                 let low = if self.model.bones[n].kind == BoneKind::Jaw { 0.0 } else { -1.0 };
                 ui.add(egui::Slider::new(&mut self.bone_values[n], low..=1.0));
+                if n > 0 && ui.small_button("↑").on_hover_text(tr("Subir en la lista")).clicked() {
+                    swap = Some((n, n - 1));
+                }
+                if n + 1 < count && ui.small_button("↓").on_hover_text(tr("Bajar en la lista")).clicked() {
+                    swap = Some((n, n + 1));
+                }
             });
+        }
+        if let Some((i, j)) = swap {
+            self.model.swap_bones(i, j);
+            self.bone_values.swap(i, j);
+            if self.selected_bone == Some(i) {
+                self.selected_bone = Some(j);
+            } else if self.selected_bone == Some(j) {
+                self.selected_bone = Some(i);
+            }
         }
         let Some(n) = self.selected_bone.filter(|&n| n < self.model.bones.len()) else { return };
         ui.separator();
@@ -164,6 +210,24 @@ impl App {
                     ui.selectable_value(kind, k, tr(k.name()));
                 }
             });
+        });
+        let parent_name = match self.model.bones[n].parent.and_then(|p| self.model.bones.get(p)) {
+            Some(p) => tr(&p.name),
+            None => tr("Ninguno"),
+        };
+        ui.horizontal(|ui| {
+            ui.label(tr("Hueso padre"));
+            let mut parent = self.model.bones[n].parent;
+            egui::ComboBox::from_id_salt("padre_de_hueso").selected_text(parent_name).show_ui(ui, |ui| {
+                ui.selectable_value(&mut parent, None, tr("Ninguno"));
+                for p in 0..self.model.bones.len() {
+                    // Un hueso no puede colgar de sí mismo ni de uno de sus hijos.
+                    if !self.model.bone_under(p, n) {
+                        ui.selectable_value(&mut parent, Some(p), tr(&self.model.bones[p].name));
+                    }
+                }
+            });
+            self.model.bones[n].parent = parent;
         });
         if self.model.bones[n].kind == BoneKind::Jaw {
             ui.label(tr("La zona que baja se marca en la capa Cara, con su botón de pluma."));
@@ -191,7 +255,7 @@ impl App {
             }
         }
         if ui.button(crate::dec::dec("Eliminar hueso")).clicked() {
-            self.model.bones.remove(n);
+            self.model.remove_bone(n);
             self.bone_values.clear();
             self.selected_bone = None;
         }

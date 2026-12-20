@@ -141,6 +141,7 @@ pub struct App {
     pub(crate) axis: f32,
     pub(crate) positions_only: bool,
     pub(crate) bone_values: Vec<f32>,
+    pub(crate) help_open: bool,
     pub(crate) selected_bone: Option<usize>,
     /// Capa cuya mandíbula se está marcando con la pluma.
     pub(crate) jaw_pen: Option<u32>,
@@ -475,6 +476,7 @@ impl App {
             axis: 0.0,
             positions_only: false,
             bone_values: Vec::new(),
+            help_open: false,
             selected_bone: None,
             jaw_pen: None,
             preview_look: false,
@@ -3770,29 +3772,59 @@ impl App {
         }
     }
 
+    /// Barra de herramientas tipo dock: crece la que está bajo el ratón (y un poco sus
+    /// vecinas), la elegida se queda más grande y se muestra el nombre.
     fn toolbar(&mut self, ui: &mut egui::Ui, canvas: Rect) {
+        let mouse = ui.input(|i| i.pointer.hover_pos());
+        let zone = toolbar_rect(canvas).expand2(Vec2::new(24.0, 0.0));
+        let near = mouse.filter(|p| zone.contains(*p));
+        let mut top = canvas.min.y + DOCK_TOP;
+        let mut label = None;
         for (n, (tool, color, tip)) in TOOLS.into_iter().enumerate() {
-            let r = tool_rect(canvas, n);
+            let slot_y = canvas.min.y + DOCK_TOP + n as f32 * (DOCK_BASE + DOCK_GAP) + DOCK_BASE * 0.5;
+            let mut target = if self.tool == tool { DOCK_PICKED } else { DOCK_BASE };
+            if let Some(p) = near {
+                let d = (p.y - slot_y) / 46.0;
+                target = target.max(DOCK_BASE + (DOCK_PEAK - DOCK_BASE) * (-d * d * 1.6).exp());
+            }
+            let size = ui.ctx().animate_value_with_time(ui.id().with(("dock", n)), target, 0.09);
+            let r = Rect::from_min_size(Pos2::new(canvas.min.x + 12.0, top), Vec2::splat(size));
+            top += size + DOCK_GAP;
             let response = ui.interact(r, ui.id().with(("tool", n)), Sense::click()).on_hover_text(tip);
             if response.clicked() {
                 self.tool = tool;
             }
             let painter = ui.painter();
-            painter.rect_filled(r, 5.0, color);
+            painter.rect_filled(r, 5.0 + size * 0.06, color);
             if self.tool == tool {
-                painter.rect_stroke(r, 5.0, Stroke::new(3.0, Color32::WHITE));
+                painter.rect_stroke(r, 5.0 + size * 0.06, Stroke::new(3.0, Color32::WHITE));
             }
-            icon(painter, tool, r.center(), color);
+            icon(painter, tool, r.center(), color, size / 38.0);
+            if response.hovered() || (near.is_none() && self.tool == tool) {
+                label = Some((r, tip.split(" (").next().unwrap_or(tip)));
+            }
+        }
+        if let Some((r, name)) = label {
+            let painter = ui.painter();
+            let text = tr(name);
+            let width = text.chars().count() as f32 * 7.5 + 14.0;
+            let back = Rect::from_min_size(Pos2::new(r.right() + 8.0, r.center().y - 11.0), Vec2::new(width, 22.0));
+            painter.rect_filled(back, 6.0, Color32::from_black_alpha(205));
+            painter.text(back.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(13.0), Color32::WHITE);
         }
     }
 }
 
-fn tool_rect(canvas: Rect, n: usize) -> Rect {
-    Rect::from_min_size(canvas.min + Vec2::new(12.0, 40.0 + n as f32 * 46.0), Vec2::splat(38.0))
-}
+const DOCK_TOP: f32 = 40.0;
+const DOCK_BASE: f32 = 34.0;
+const DOCK_PICKED: f32 = 44.0;
+const DOCK_PEAK: f32 = 58.0;
+const DOCK_GAP: f32 = 6.0;
 
+/// Zona que ocupa la barra con las herramientas ampliadas (bloquea los clics del lienzo).
 fn toolbar_rect(canvas: Rect) -> Rect {
-    tool_rect(canvas, 0).union(tool_rect(canvas, TOOLS.len() - 1))
+    let height = TOOLS.len() as f32 * (DOCK_PEAK + DOCK_GAP);
+    Rect::from_min_size(canvas.min + Vec2::new(12.0, DOCK_TOP), Vec2::new(DOCK_PEAK, height))
 }
 
 /// Archivo donde se recuerda el tamaño de la interfaz.
@@ -3982,8 +4014,8 @@ fn reticle(painter: &egui::Painter, c: Pos2, fill: Color32) {
     painter.circle_filled(c, 3.0, Color32::WHITE);
 }
 
-fn icon(painter: &egui::Painter, tool: Tool, c: Pos2, background: Color32) {
-    let at = |x: f32, y: f32| c + Vec2::new(x, y);
+fn icon(painter: &egui::Painter, tool: Tool, c: Pos2, background: Color32, s: f32) {
+    let at = |x: f32, y: f32| c + Vec2::new(x, y) * s;
     let white = Stroke::new(2.5, Color32::WHITE);
     match tool {
         Tool::Select => {
@@ -3993,27 +4025,27 @@ fn icon(painter: &egui::Painter, tool: Tool, c: Pos2, background: Color32) {
         Tool::Anchor => reticle(painter, c, background),
         Tool::Chain => {
             for (x, y) in [(-6.0, -6.0), (0.0, 0.0), (6.0, 6.0)] {
-                painter.circle_stroke(at(x, y), 5.0, white);
+                painter.circle_stroke(at(x, y), 5.0 * s, white);
             }
         }
         Tool::Physics => {
             painter.line_segment([at(-10.0, -11.0), at(2.0, -11.0)], white);
             painter.line_segment([at(-4.0, -11.0), at(5.0, 5.0)], white);
-            painter.circle_filled(at(6.0, 7.0), 6.0, Color32::WHITE);
+            painter.circle_filled(at(6.0, 7.0), 6.0 * s, Color32::WHITE);
         }
         Tool::Deform => {
             for k in [-9.0, 0.0, 9.0] {
                 painter.line_segment([at(-10.0, k), at(0.0, k - 4.0)], Stroke::new(1.5, Color32::WHITE));
                 painter.line_segment([at(0.0, k - 4.0), at(10.0, k)], Stroke::new(1.5, Color32::WHITE));
                 for (x, y) in [(-10.0, k), (0.0, k - 4.0), (10.0, k)] {
-                    painter.circle_filled(at(x, y), 2.5, Color32::WHITE);
+                    painter.circle_filled(at(x, y), 2.5 * s, Color32::WHITE);
                 }
             }
         }
         Tool::Magic => {
             painter.line_segment([at(-9.0, 11.0), at(3.0, -1.0)], Stroke::new(3.5, Color32::WHITE));
             for (x, y) in [(6.0, -6.0), (0.0, -9.0), (10.0, 0.0)] {
-                painter.circle_filled(at(x, y), 2.5, Color32::WHITE);
+                painter.circle_filled(at(x, y), 2.5 * s, Color32::WHITE);
             }
             painter.line_segment([at(6.0, -11.0), at(6.0, -1.0)], Stroke::new(1.5, Color32::WHITE));
             painter.line_segment([at(1.0, -6.0), at(11.0, -6.0)], Stroke::new(1.5, Color32::WHITE));
@@ -4021,7 +4053,7 @@ fn icon(painter: &egui::Painter, tool: Tool, c: Pos2, background: Color32) {
         Tool::Pen => {
             let nib = vec![at(-9.0, 11.0), at(-6.0, -2.0), at(3.0, -8.0), at(9.0, -2.0), at(3.0, 7.0)];
             painter.add(Shape::convex_polygon(nib, Color32::WHITE, Stroke::NONE));
-            painter.circle_filled(at(0.0, 2.0), 2.0, background);
+            painter.circle_filled(at(0.0, 2.0), 2.0 * s, background);
             painter.line_segment([at(-9.0, 11.0), at(0.0, 2.0)], Stroke::new(1.5, background));
         }
     }
@@ -4047,6 +4079,7 @@ impl eframe::App for App {
             self.home_screen(ctx);
             return;
         }
+        self.help_window(ctx);
         if let Some(tag) = self.restart_asked.take() {
             self.ask_restart(ctx, &tag);
         }

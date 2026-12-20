@@ -181,7 +181,23 @@ pub struct Bone {
     pub joint: V2,
     pub tip: V2,
     pub layers: Vec<u32>,
+    /// Hueso del que cuelga: si se mueve, este lo acompaña.
+    pub parent: Option<usize>,
+    /// Color de la lista (índice de `BONE_COLORS`).
+    pub color: u8,
 }
+
+/// Colores para reconocer los huesos de un vistazo.
+pub const BONE_COLORS: [[u8; 3]; 8] = [
+    [200, 200, 215],
+    [235, 100, 100],
+    [240, 160, 70],
+    [235, 215, 80],
+    [110, 210, 120],
+    [90, 200, 220],
+    [110, 140, 240],
+    [200, 120, 230],
+];
 
 impl Bone {
     /// Mueve un punto según el valor del hueso (-1..1). La mandíbula va aparte.
@@ -200,6 +216,9 @@ impl Model {
     /// Fracción del movimiento del hueso que recibe la capa: 1 si lo sigue del todo,
     /// menos si solo lo acompaña (cuello y torso con la cabeza), 0 si no se mueve.
     pub fn bone_weight(&self, bone: &Bone, id: u32) -> f32 {
+        if self.no_bones.contains(&id) {
+            return 0.0;
+        }
         if self.bone_moves(bone, id) {
             1.0
         } else if bone.kind == BoneKind::Head {
@@ -220,6 +239,92 @@ impl Model {
             0.0
         } else {
             0.0
+        }
+    }
+
+    /// Huesos que mueven una capa, en el orden de aplicarlos: primero los hijos y
+    /// al final sus padres (así el padre arrastra lo que ya movió el hijo).
+    /// Cada uno lleva su peso; un padre recibe al menos el peso de su hijo.
+    pub fn bone_stack(&self, id: u32) -> Vec<(usize, f32)> {
+        let n = self.bones.len();
+        let mut weight = vec![0.0f32; n];
+        for (i, b) in self.bones.iter().enumerate() {
+            let w = self.bone_weight(b, id);
+            let mut cur = Some(i);
+            let mut guard = 0;
+            while let Some(c) = cur.filter(|&c| c < n) {
+                if w <= 0.0 {
+                    break;
+                }
+                weight[c] = weight[c].max(w);
+                cur = self.bones[c].parent;
+                guard += 1;
+                if guard > n {
+                    break;
+                }
+            }
+        }
+        let mut out: Vec<(usize, f32)> = (0..n).filter(|&i| weight[i] > 0.0).map(|i| (i, weight[i])).collect();
+        out.sort_by_key(|&(i, _)| (std::cmp::Reverse(self.bone_depth(i)), std::cmp::Reverse(i)));
+        out
+    }
+
+    /// Niveles de padres que tiene un hueso (0 si no cuelga de nadie).
+    pub fn bone_depth(&self, i: usize) -> usize {
+        let mut d = 0;
+        let mut cur = self.bones.get(i).and_then(|b| b.parent);
+        while let Some(p) = cur.filter(|&p| p < self.bones.len()) {
+            d += 1;
+            cur = self.bones[p].parent;
+            if d > self.bones.len() {
+                break;
+            }
+        }
+        d
+    }
+
+    /// ¿Es `anc` el propio hueso `i` o uno de sus antepasados?
+    pub fn bone_under(&self, i: usize, anc: usize) -> bool {
+        let mut cur = Some(i);
+        let mut guard = 0;
+        while let Some(c) = cur.filter(|&c| c < self.bones.len()) {
+            if c == anc {
+                return true;
+            }
+            cur = self.bones[c].parent;
+            guard += 1;
+            if guard > self.bones.len() {
+                break;
+            }
+        }
+        false
+    }
+
+    /// Quita un hueso y arregla los padres de los demás.
+    pub fn remove_bone(&mut self, i: usize) {
+        if i >= self.bones.len() {
+            return;
+        }
+        let up = self.bones[i].parent.filter(|&u| u != i);
+        self.bones.remove(i);
+        let shift = |p: usize| if p > i { p - 1 } else { p };
+        for b in &mut self.bones {
+            b.parent = match b.parent {
+                Some(p) if p == i => up.map(shift),
+                Some(p) => Some(shift(p)),
+                None => None,
+            };
+        }
+    }
+
+    /// Cambia de sitio dos huesos vecinos (`i` con `j`), conservando los padres.
+    pub fn swap_bones(&mut self, i: usize, j: usize) {
+        if i >= self.bones.len() || j >= self.bones.len() || i == j {
+            return;
+        }
+        self.bones.swap(i, j);
+        for b in &mut self.bones {
+            b.parent = b.parent.map(|p| if p == i { j } else if p == j { i } else { p });
         }
     }
 
@@ -258,12 +363,14 @@ impl Model {
             joint: v2(middle, hi.y),
             tip: v2(middle, lo.y + height * 0.25),
             layers: head.0,
+            parent: None,
+            color: 1,
         });
         for (side, name) in [(Side::Left, "Ceja izquierda"), (Side::Right, "Ceja derecha"), (Side::Both, "Cejas")] {
             if let (ids, Some((a, b))) = pick(&|r, s| r == Role::Brow && s == side) {
                 let joint = (a + b) * 0.5;
                 let tip = joint - v2(0.0, height * 0.1);
-                out.push(Bone { name: name.into(), kind: BoneKind::Brow, joint, tip, layers: ids });
+                out.push(Bone { name: name.into(), kind: BoneKind::Brow, joint, tip, layers: ids, parent: Some(0), color: 3 });
             }
         }
         out.push(Bone {
@@ -272,6 +379,8 @@ impl Model {
             joint: v2(middle, lo.y + height * 0.6),
             tip: v2(middle, hi.y - height * 0.05),
             layers: Vec::new(),
+            parent: Some(0),
+            color: 5,
         });
         out
     }

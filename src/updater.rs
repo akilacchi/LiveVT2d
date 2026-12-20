@@ -230,6 +230,50 @@ pub(crate) fn clean_old() {
 
 impl App {
     /// Menú Ayuda; la primera vez, busca versiones nuevas sin hacer ruido.
+    /// Ventana de ayuda según la pestaña y la herramienta elegidas (F1 la abre y cierra).
+    pub(crate) fn help_window(&mut self, ctx: &eframe::egui::Context) {
+        if ctx.input(|i| i.key_pressed(eframe::egui::Key::F1)) {
+            self.help_open = !self.help_open;
+        }
+        if !self.help_open {
+            return;
+        }
+        use crate::app::{Tab, Tool};
+        let tab = match self.tab {
+            Tab::Layers => "tab:layers",
+            Tab::Props => "tab:props",
+            Tab::Variations => "tab:variations",
+            Tab::Expressions => "tab:expressions",
+            Tab::Bones => "tab:bones",
+        };
+        let tool = match self.tool {
+            Tool::Select => "tool:select",
+            Tool::Anchor => "tool:anchor",
+            Tool::Chain => "tool:chain",
+            Tool::Physics => "tool:physics",
+            Tool::Pen => "tool:pen",
+            Tool::Deform => "tool:deform",
+            Tool::Magic => "tool:magic",
+        };
+        let spanish = livevt2d::i18n::language() == livevt2d::i18n::Language::Es;
+        let mut open = true;
+        eframe::egui::Window::new(tr("Ayuda")).open(&mut open).default_width(420.0).show(ctx, |ui| {
+            if !spanish {
+                ui.weak(tr("Esta ayuda está solo en español e inglés."));
+            }
+            eframe::egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
+                for key in [tab, tool] {
+                    if let Some((title, body)) = livevt2d::ayuda::entry(key, spanish) {
+                        ui.heading(format!("{} — {}", if key == tab { tr("Pestaña") } else { tr("Herramienta") }, title));
+                        ui.label(body);
+                        ui.separator();
+                    }
+                }
+            });
+        });
+        self.help_open = open;
+    }
+
     pub(crate) fn help_menu(&mut self, ui: &mut egui::Ui) {
         if !self.update_started {
             self.update_started = true;
@@ -259,6 +303,10 @@ impl App {
         }
         ui.menu_button(tr("Ayuda"), |ui| {
             ui.label(trf!("LiveVT2d {}", CURRENT));
+            if ui.button(crate::dec::dec("Ayuda de esta pestaña y herramienta (F1)")).clicked() {
+                self.help_open = true;
+                ui.close_menu();
+            }
             self.shortcut_button(ui);
             ui.separator();
             self.mediapipe_help(ui);

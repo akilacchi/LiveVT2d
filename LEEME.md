@@ -388,6 +388,20 @@ conectado con él (con la opción de quitar también ese color donde quede encer
 Es no destructivo: el archivo de imagen no cambia y «Devolver lo borrado» lo recupera.
 Se guarda en el proyecto (formato 16).
 
+## Novedades de la 0.24
+
+- **Huesos con esqueleto.** Cada hueso puede tener un *Hueso padre*: si el padre se mueve,
+  el hijo (y sus capas) lo acompaña. La lista se sangra según la jerarquía, se ordena con
+  ↑ y ↓ y cada hueso tiene un color (clic en el cuadrado) que también se ve en el lienzo.
+- **Ignorar huesos.** En *Propiedades* de una capa, la casilla «Ignorar huesos» evita que
+  cualquier hueso la mueva.
+- **Ayuda contextual.** *Ayuda > Ayuda de esta pestaña y herramienta* (o **F1**) explica la
+  pestaña y la herramienta elegidas; en *Huesos* incluye cómo funcionan los huesos. Solo
+  existe en español e inglés (los demás idiomas ven el inglés).
+- **Barra de herramientas tipo dock.** Al acercar el ratón las herramientas crecen, la elegida
+  se mantiene más grande y aparece su nombre.
+- Formato de proyecto 17 (los anteriores se abren igual).
+
 ## Novedades de la 0.23
 
 - Los botones de los menús llevan icono y color según lo que hacen (rojo = borrar/quitar,

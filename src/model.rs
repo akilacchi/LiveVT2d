@@ -678,6 +678,8 @@ pub struct Model {
     pub bones: Vec<Bone>,
     /// Capas o grupos preparados para variaciones.
     pub prepared: Vec<u32>,
+    /// Capas que ningún hueso mueve.
+    pub no_bones: Vec<u32>,
     pub variations: Vec<Variation>,
     /// Elementos cuyas fases se mezclan según una medida del rastreo.
     pub params: Vec<Param>,

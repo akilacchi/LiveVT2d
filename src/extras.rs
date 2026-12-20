@@ -302,6 +302,15 @@ impl App {
         } else if role != Role::FaceStill {
             ui.checkbox(&mut l.jaw_follow, tr("Sigue la mandíbula (dientes, lengua)"));
         }
+        if !l.is_group {
+            let mut ignore = self.model.no_bones.contains(&id);
+            if ui.checkbox(&mut ignore, tr("Ignorar huesos")).on_hover_text(tr("Ningún hueso mueve esta capa.")).changed() {
+                self.model.no_bones.retain(|&x| x != id);
+                if ignore {
+                    self.model.no_bones.push(id);
+                }
+            }
+        }
         if self.view == 1 && self.model.turn.pose(id).is_some() && ui.button(crate::dec::dec("Quitar su ajuste de la vista 3/4")).clicked() {
             self.model.turn.poses.retain(|p| p.0 != id);
         }

@@ -49,7 +49,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t16\n");
+    let mut s = String::from("livevt2d\t17\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -124,10 +124,14 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
     for (root, k) in &model.var_active {
         s += &format!("varsel\t{root}\t{k}\n");
     }
+    if !model.no_bones.is_empty() {
+        s += &format!("nobones\t{}\n", model.no_bones.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";"));
+    }
     for b in &model.bones {
         let kind = BoneKind::ALL.iter().position(|&k| k == b.kind).unwrap_or(3);
         let ids = b.layers.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";");
-        s += &format!("bone\t{}\t{kind}\t{}\t{}\t{}\t{}\t{ids}\n", clean(&b.name), b.joint.x, b.joint.y, b.tip.x, b.tip.y);
+        let parent = b.parent.map_or(-1, |p| p as i64);
+        s += &format!("bone\t{}\t{kind}\t{}\t{}\t{}\t{}\t{ids}\t{parent}\t{}\n", clean(&b.name), b.joint.x, b.joint.y, b.tip.x, b.tip.y, b.color);
     }
     s
 }
@@ -205,6 +209,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t14") => 14,
         Some("livevt2d\t15") => 15,
         Some("livevt2d\t16") => 16,
+        Some("livevt2d\t17") => 17,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
@@ -373,7 +378,10 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
             }
             ["turn"] => mode = 1,
             ["fold", ids] => model.folded.0 = ids.split(';').map(num).collect::<Result<_, _>>()?,
-            ["bone", name, kind, jx, jy, tx, ty, ids] => model.bones.push(Bone {
+            ["nobones", ids] => model.no_bones = ids.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<_, _>>()?,
+            ["bone", name, kind, jx, jy, tx, ty, ids, extra @ ..] if extra.len() <= 2 => model.bones.push(Bone {
+                parent: extra.first().and_then(|p| p.parse::<i64>().ok()).filter(|&p| p >= 0).map(|p| p as usize),
+                color: extra.get(1).and_then(|c| c.parse().ok()).unwrap_or(0),
                 name: name.to_string(),
                 kind: BoneKind::ALL.get(num::<usize>(kind)?).copied().unwrap_or(BoneKind::Free),
                 joint: v2(num(jx)?, num(jy)?),

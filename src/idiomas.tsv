@@ -594,3 +594,15 @@ Lienzo del visor · {} × {}|Viewer canvas · {} × {}|ビューアのキャン�
 Crear modelo nuevo|Create new model|新しいモデルを作成|创建新模型|새 모델 만들기|Criar novo modelo|Créer un nouveau modèle
 Pantalla de modelos|Models screen|モデル選択画面|模型选择界面|모델 선택 화면|Tela de modelos|Écran des modèles
 Tamaño de ventana|Window size|ウィンドウサイズ|窗口大小|창 크기|Tamanho da janela|Taille de la fenêtre
+Punto de anclaje|Anchor point|アンカーポイント|锚点|기준점|Ponto de ancoragem|Point d'ancrage
+Varita inteligente|Smart wand|スマート選択棒|智能魔棒|스마트 마법봉|Varinha inteligente|Baguette intelligente
+Ayuda de esta pestaña y herramienta (F1)|Help for this tab and tool (F1)|このタブとツールのヘルプ (F1)|此标签页和工具的帮助 (F1)|이 탭과 도구 도움말 (F1)|Ajuda desta aba e ferramenta (F1)|Aide de cet onglet et de cet outil (F1)
+Bajar en la lista|Move down in the list|リストで下げる|在列表中下移|목록에서 내리기|Descer na lista|Descendre dans la liste
+Subir en la lista|Move up in the list|リストで上げる|在列表中上移|목록에서 올리기|Subir na lista|Monter dans la liste
+Cambiar el color|Change the color|色を変更|更改颜色|색상 변경|Mudar a cor|Changer la couleur
+Esta ayuda está solo en español e inglés.|This help is only available in Spanish and English.|このヘルプはスペイン語と英語のみです。|此帮助仅提供西班牙语和英语。|이 도움말은 스페인어와 영어로만 제공됩니다.|Esta ajuda só existe em espanhol e inglês.|Cette aide n'existe qu'en espagnol et en anglais.
+Hueso padre|Parent bone|親ボーン|父骨骼|부모 본|Osso pai|Os parent
+Ignorar huesos|Ignore bones|ボーンを無視|忽略骨骼|본 무시|Ignorar ossos|Ignorer les os
+Ninguno|None|なし|无|없음|Nenhum|Aucun
+Ningún hueso mueve esta capa.|No bone moves this layer.|このレイヤーはどのボーンにも動かされません。|没有骨骼会移动此图层。|어떤 본도 이 레이어를 움직이지 않습니다.|Nenhum osso move esta camada.|Aucun os ne déplace ce calque.
+Pestaña|Tab|タブ|标签页|탭|Aba|Onglet

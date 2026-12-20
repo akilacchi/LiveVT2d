@@ -701,13 +701,13 @@ impl App {
         if !self.bones_active() {
             return world;
         }
-        for (bone, &value) in self.model.bones.iter().zip(&self.bone_values).rev() {
+        for (n, weight) in self.model.bone_stack(id) {
+            let (Some(bone), Some(&value)) = (self.model.bones.get(n), self.bone_values.get(n)) else { continue };
             let limit = match bone.kind {
                 BoneKind::Head => 0.26,
                 BoneKind::Free => 0.8,
                 _ => continue,
             };
-            let weight = self.model.bone_weight(bone, id);
             if value != 0.0 && weight > 0.0 {
                 let angle = value * limit * weight;
                 let turn = Xf { t: bone.joint - bone.joint.rot(angle), rot: angle, ..Xf::ID };
