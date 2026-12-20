@@ -180,6 +180,9 @@ pub struct App {
     pub(crate) var_edit: Option<usize>,
     /// Visor de rendimiento de la parte inferior.
     pub(crate) show_perf: bool,
+    /// Cuadro que marca lo que muestra el visor al abrirse (centrado en el origen).
+    show_frame: bool,
+    frame_size: [f32; 2],
     perf: livevt2d::perf::Sampler,
     frame_ms: f32,
     /// Imágenes teñidas con «Colorear»: (archivo, color, cantidad, píxel) -> textura.
@@ -501,6 +504,8 @@ impl App {
             var_root: None,
             var_edit: None,
             show_perf: false,
+            show_frame: true,
+            frame_size: [960.0, 640.0],
             perf: Default::default(),
             frame_ms: 0.0,
             recolored: HashMap::new(),
@@ -676,6 +681,22 @@ impl App {
                 }
             }
             Err(e) => self.status = trf!("No se pudo guardar: {}", e),
+        }
+    }
+
+    /// El ojo de una fila: si esa capa está entre las seleccionadas actúa sobre toda la
+    /// selección. Si las capas tienen estados distintos, primero las iguala al estado
+    /// más común (en empate, visibles); con todas iguales, las invierte.
+    fn toggle_visibility(&mut self, clicked: u32) {
+        let ids: Vec<u32> = if self.selection.contains(&clicked) { self.selection.clone() } else { vec![clicked] };
+        let states: Vec<bool> = ids.iter().filter_map(|&i| self.model.get(i).map(|l| l.visible)).collect();
+        let shown = states.iter().filter(|v| **v).count();
+        let hidden = states.len() - shown;
+        let target = if shown > 0 && hidden > 0 { shown >= hidden } else { !states.first().copied().unwrap_or(true) };
+        for id in ids {
+            if let Some(l) = self.model.get_mut(id) {
+                l.visible = target;
+            }
         }
     }
 
@@ -1261,6 +1282,15 @@ impl App {
                 }
                 ui.checkbox(&mut self.show_guides, tr("Mostrar puntos y guías"));
                 ui.checkbox(&mut self.green, tr("Fondo verde (croma)"));
+                ui.checkbox(&mut self.show_frame, tr("Mostrar el lienzo (lo que ve el visor)"));
+                if self.show_frame {
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Tamaño del lienzo"));
+                        ui.add(egui::DragValue::new(&mut self.frame_size[0]).range(100.0..=8000.0).suffix(" px"));
+                        ui.label("×");
+                        ui.add(egui::DragValue::new(&mut self.frame_size[1]).range(100.0..=8000.0).suffix(" px"));
+                    });
+                }
                 ui.checkbox(&mut self.sway, tr("Probar movimiento"));
                 ui.checkbox(&mut self.show_console, tr("Consola"));
                 ui.checkbox(&mut self.show_perf, tr("Rendimiento del programa"));
@@ -1742,10 +1772,8 @@ impl App {
                     // El ojo va pegado al borde derecho de la fila.
                     let eye_at = Pos2::new(ui.max_rect().right() - 12.0, ui.min_rect().center().y);
                     if eye_button(ui, id, visible, eye_at).on_hover_text(tr("Ocultar o mostrar (H)")).clicked() {
-                        visible = !visible;
-                        if let Some(l) = self.model.get_mut(id) {
-                            l.visible = visible;
-                        }
+                        self.toggle_visibility(id);
+                        visible = self.model.get(id).map_or(visible, |l| l.visible);
                     }
                     if self.renaming.as_ref().is_some_and(|r| r.0 == id) {
                         self.rename_field(ui);
@@ -2848,6 +2876,29 @@ impl App {
                 self.guides(&painter, &to_screen);
             }
             self.toolbar(ui, rect);
+        }
+        if self.show_frame && !self.testing {
+            let half = Vec2::new(self.frame_size[0], self.frame_size[1]) * 0.5;
+            let frame = Rect::from_min_max(to_screen(v2(-half.x, -half.y)), to_screen(v2(half.x, half.y)));
+            let line = egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 255, 255, 170));
+            let corners = [frame.min, Pos2::new(frame.max.x, frame.min.y), frame.max, Pos2::new(frame.min.x, frame.max.y)];
+            for n in 0..4 {
+                // Línea discontinua para distinguirla de los bordes de las capas.
+                let (a, b) = (corners[n], corners[(n + 1) % 4]);
+                let length = (b - a).length();
+                let steps = (length / 12.0).max(1.0) as usize;
+                for k in (0..steps).step_by(2) {
+                    let (t0, t1) = (k as f32 / steps as f32, ((k + 1) as f32 / steps as f32).min(1.0));
+                    painter.line_segment([a + (b - a) * t0, a + (b - a) * t1], line);
+                }
+            }
+            painter.text(
+                frame.min + Vec2::new(6.0, 4.0),
+                egui::Align2::LEFT_TOP,
+                trf!("Lienzo del visor · {} × {}", self.frame_size[0] as i32, self.frame_size[1] as i32),
+                egui::FontId::proportional(12.0),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 190),
+            );
         }
         self.notices(ui, rect);
     }

@@ -588,3 +588,6 @@ Abierto en el visor: {}|Opened in the viewer: {}|ビューアで開きました:
 No se pudo abrir el visor: {}|Could not open the viewer: {}|ビューアを開けませんでした: {}|无法打开查看器: {}|뷰어를 열 수 없습니다: {}|Não foi possível abrir o visor: {}|Impossible d'ouvrir la visionneuse : {}
 Visor instalado.|Viewer installed.|ビューアをインストールしました。|查看器已安装。|뷰어가 설치되었습니다.|Visor instalado.|Visionneuse installée.
 No hay ninguna versión publicada.|No release has been published.|公開されたリリースがありません。|没有已发布的版本。|게시된 릴리스가 없습니다.|Nenhuma versão publicada.|Aucune version publiée.
+Mostrar el lienzo (lo que ve el visor)|Show the canvas (what the viewer shows)|キャンバスを表示(ビューアに映る範囲)|显示画布(查看器显示的范围)|캔버스 표시(뷰어에 보이는 범위)|Mostrar a tela (o que o visor vê)|Afficher le canevas (ce que voit la visionneuse)
+Tamaño del lienzo|Canvas size|キャンバスのサイズ|画布大小|캔버스 크기|Tamanho da tela|Taille du canevas
+Lienzo del visor · {} × {}|Viewer canvas · {} × {}|ビューアのキャンバス · {} × {}|查看器画布 · {} × {}|뷰어 캔버스 · {} × {}|Tela do visor · {} × {}|Canevas de la visionneuse · {} × {}
