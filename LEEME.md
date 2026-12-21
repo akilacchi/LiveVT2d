@@ -493,3 +493,8 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 ## 0.26.2
 - Arreglado: el panel lateral crecía sin parar al plegar las capas (paneles anidados). Ahora la disposición es manual y el ancho del panel está limitado.
 - Nuevo: Opciones > "Ancho mínimo de la mesa de trabajo" (se guarda). El panel lateral nunca puede quitarle más espacio.
+
+## 0.26.3
+- Capas con tres fases como en el diseño: 1) arriba, con + y tuerca junto al título, "|" y los botones << y ^ (maximizar); 2) plegadas como un botón vertical junto a las pestañas (v = fase 1, << = fase 3); 3) lista vertical al lado de las pestañas (v = fase 1, >> = fase 2).
+- Duplicar y Exportar como PNG pasan al menú del clic derecho de una capa.
+- El ancho del panel lateral ya no depende del contenido: se cambia arrastrando su borde izquierdo (respeta el ancho mínimo de la mesa de trabajo).

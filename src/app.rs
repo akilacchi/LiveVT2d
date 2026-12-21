@@ -192,6 +192,8 @@ pub struct App {
     pub(crate) layers_place: LayersPlace,
     /// Ancho mínimo de la mesa de trabajo (el panel lateral no puede quitarle más).
     pub(crate) canvas_min: f32,
+    /// Ancho del panel lateral (se ajusta arrastrando su borde; no depende del contenido).
+    pub(crate) panel_w: f32,
     close_confirmed: bool,
     pub(crate) restart_asked: Option<String>,
     /// Elemento y variación elegidos en la pestaña Variaciones.
@@ -561,6 +563,7 @@ impl App {
             layers_max: false,
             layers_place: LayersPlace::Top,
             canvas_min: load_canvas_min(),
+            panel_w: 350.0,
             close_confirmed: false,
             restart_asked: None,
             var_root: None,
@@ -1520,6 +1523,7 @@ impl App {
         if ui.button(crate::dec::dec("Enviar atrás")).clicked() { ui.close_menu(); self.shift_selection(1); }
         if ui.button(crate::dec::dec("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
         if ui.button(crate::dec::dec("Duplicar en espejo")).clicked() { ui.close_menu(); self.duplicate(true); }
+        if ui.button(crate::dec::dec("Exportar como PNG…")).clicked() { ui.close_menu(); self.export_png(); }
         if ui.button(crate::dec::dec("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
     }
 
@@ -1841,8 +1845,6 @@ impl App {
     // ---------- panel derecho ----------
 
     fn layers_tab(&mut self, ui: &mut egui::Ui) {
-        self.layer_buttons(ui);
-        ui.separator();
         let rows = self.model.rows();
         let list_height = (ui.available_height() - 6.0).max(40.0);
         egui::ScrollArea::vertical().id_salt("capas").max_height(list_height).auto_shrink([false, false]).show(ui, |ui| {
@@ -1953,8 +1955,7 @@ impl App {
 
     /// Botones sobre la lista: así sus menús se abren hacia abajo con espacio de sobra.
     fn layer_buttons(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.menu_button(tr("  +  "), |ui| {
                 self.layer_menu(ui);
@@ -1978,14 +1979,7 @@ impl App {
                 Stroke::NONE,
             ));
             ui.painter().circle_filled(c, 2.0, Color32::BLACK);
-            if ui.button(crate::dec::dec("Duplicar")).on_hover_text(tr("Ctrl+D")).clicked() {
-                self.duplicate(false);
-            }
-            if ui.button(crate::dec::dec("Exportar PNG")).on_hover_text(tr("Guarda como PNG las capas elegidas (o todas si no hay ninguna).")).clicked() {
-                self.export_png();
-            }
-        });
-        ui.add_space(6.0);
+        }
     }
 
     /// Algunas opciones útiles de cada pestaña, a mano desde la tuerca.
@@ -4356,7 +4350,17 @@ impl eframe::App for App {
         }
         let screen_w = ctx.screen_rect().width();
         let (lo, hi) = livevt2d::math::panel_limits(screen_w, self.canvas_min, 280.0);
-        egui::SidePanel::right("lateral").default_width(350.0f32.clamp(lo, hi)).min_width(lo).max_width(hi).show(ctx, |ui| {
+        self.panel_w = self.panel_w.clamp(lo, hi);
+        egui::SidePanel::right("lateral").exact_width(self.panel_w).resizable(false).show(ctx, |ui| {
+            let r = ui.max_rect();
+            let grip = Rect::from_min_size(r.min, Vec2::new(6.0, r.height()));
+            let drag = ui.interact(grip, egui::Id::new("lateral_borde"), Sense::drag());
+            if drag.hovered() || drag.dragged() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+            }
+            if drag.dragged() {
+                self.panel_w = (self.panel_w - drag.drag_delta().x).clamp(lo, hi);
+            }
             egui::Frame::none().inner_margin(10.0).show(ui, |ui| self.side_panel(ui));
         });
         egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
@@ -4370,13 +4374,13 @@ impl App {
     fn side_panel(&mut self, ui: &mut egui::Ui) {
         match self.layers_place {
             LayersPlace::Top if self.layers_max => {
-                self.layers_header(ui);
+                self.layers_header(ui, true);
                 self.layers_tab(ui);
             }
             LayersPlace::Top => {
                 let height = (ui.available_height() * 0.42).max(180.0);
                 egui::TopBottomPanel::top("capas_fijas").exact_height(height).show_inside(ui, |ui| {
-                    self.layers_header(ui);
+                    self.layers_header(ui, true);
                     self.layers_tab(ui);
                 });
                 ui.add_space(8.0);
@@ -4395,7 +4399,7 @@ impl App {
                     ui.allocate_ui(egui::vec2(strip, height), |ui| {
                         ui.set_width(strip);
                         ui.vertical_centered(|ui| {
-                            if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Poner las capas encima de las pestañas")).clicked() {
+                            if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Restaurar las capas encima de las pestañas")).clicked() {
                                 self.layers_place = LayersPlace::Top;
                             }
                             let (dx, tip, next) = if place == LayersPlace::Collapsed {
@@ -4415,14 +4419,17 @@ impl App {
                     if place == LayersPlace::Side {
                         ui.allocate_ui(egui::vec2(layers_w, height), |ui| {
                             ui.set_width(layers_w);
-                            ui.strong(tr("Capas"));
-                            ui.separator();
-                            self.layers_tab(ui);
+                            ui.set_max_width(layers_w);
+                            ui.vertical(|ui| {
+                                self.layers_header(ui, false);
+                                self.layers_tab(ui);
+                            });
                         });
                     }
                     ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
                         ui.set_width(tabs_w);
-                        self.tabs_area(ui);
+                        ui.set_max_width(tabs_w);
+                        ui.vertical(|ui| self.tabs_area(ui));
                     });
                 });
             }
@@ -4464,19 +4471,26 @@ impl App {
     }
 
     /// Encabezado de las capas cuando están encima: plegar a un lado y maximizar.
-    fn layers_header(&mut self, ui: &mut egui::Ui) {
+    fn layers_header(&mut self, ui: &mut egui::Ui, arrows: bool) {
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
             ui.strong(tr("Capas"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (dy, tip) = if self.layers_max { (1.0, "Volver a las pestañas") } else { (-1.0, "Ver las capas a todo el panel") };
-                if arrow_button(ui, 0.0, dy).on_hover_text(tr(tip)).clicked() {
-                    self.layers_max = !self.layers_max;
-                }
-                if arrow_button(ui, -1.0, 0.0).on_hover_text(tr("Plegar las capas a un lado")).clicked() {
-                    self.layers_place = LayersPlace::Collapsed;
-                    self.layers_max = false;
-                }
-            });
+            self.layer_buttons(ui);
+            if arrows {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (dy, tip) = if self.layers_max { (1.0, "Volver a las pestañas") } else { (-1.0, "Ver las capas a todo el panel") };
+                    if arrow_button(ui, 0.0, dy).on_hover_text(tr(tip)).clicked() {
+                        self.layers_max = !self.layers_max;
+                    }
+                    if arrow_button(ui, -1.0, 0.0).on_hover_text(tr("Plegar las capas a un lado")).clicked() {
+                        self.layers_place = LayersPlace::Collapsed;
+                        self.layers_max = false;
+                    }
+                    ui.add_space(4.0);
+                    ui.weak("|");
+                    ui.add_space(4.0);
+                });
+            }
         });
         ui.separator();
     }
