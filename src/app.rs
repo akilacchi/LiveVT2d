@@ -190,6 +190,8 @@ pub struct App {
     pub(crate) layers_max: bool,
     /// Dónde están las capas respecto a las pestañas.
     pub(crate) layers_place: LayersPlace,
+    /// Ancho mínimo de la mesa de trabajo (el panel lateral no puede quitarle más).
+    pub(crate) canvas_min: f32,
     close_confirmed: bool,
     pub(crate) restart_asked: Option<String>,
     /// Elemento y variación elegidos en la pestaña Variaciones.
@@ -558,6 +560,7 @@ impl App {
             file_thumbs: HashMap::new(),
             layers_max: false,
             layers_place: LayersPlace::Top,
+            canvas_min: load_canvas_min(),
             close_confirmed: false,
             restart_asked: None,
             var_root: None,
@@ -1416,6 +1419,11 @@ impl App {
                         ui.ctx().set_zoom_factor(scale);
                         save_scale(scale);
                     }
+                }
+                ui.separator();
+                ui.label(tr("Ancho mínimo de la mesa de trabajo"));
+                if ui.add(egui::Slider::new(&mut self.canvas_min, 200.0..=1200.0).suffix(" px")).changed() {
+                    save_canvas_min(self.canvas_min);
                 }
                 ui.separator();
                 ui.label(tr("Idioma"));
@@ -4061,6 +4069,23 @@ pub(crate) fn save_canvas(size: [f32; 2]) {
     }
 }
 
+pub(crate) fn load_canvas_min() -> f32 {
+    settings_file("mesa_min.txt")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| t.trim().parse::<f32>().ok())
+        .map(|v| v.clamp(200.0, 1200.0))
+        .unwrap_or(360.0)
+}
+
+pub(crate) fn save_canvas_min(v: f32) {
+    if let Some(path) = settings_file("mesa_min.txt") {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(path, format!("{v}"));
+    }
+}
+
 pub(crate) fn settings_file(name: &str) -> Option<PathBuf> {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
@@ -4329,7 +4354,9 @@ impl eframe::App for App {
             });
             ctx.request_repaint_after(std::time::Duration::from_millis(1000));
         }
-        egui::SidePanel::right("lateral").default_width(350.0).min_width(280.0).show(ctx, |ui| {
+        let screen_w = ctx.screen_rect().width();
+        let (lo, hi) = livevt2d::math::panel_limits(screen_w, self.canvas_min, 280.0);
+        egui::SidePanel::right("lateral").default_width(350.0f32.clamp(lo, hi)).min_width(lo).max_width(hi).show(ctx, |ui| {
             egui::Frame::none().inner_margin(10.0).show(ui, |ui| self.side_panel(ui));
         });
         egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
@@ -4358,35 +4385,46 @@ impl App {
                 self.tabs_area(ui);
             }
             place => {
-                // Tira estrecha con los botones y el nombre en vertical.
-                egui::SidePanel::left("capas_tira").exact_width(30.0).resizable(false).show_inside(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Poner las capas encima de las pestañas")).clicked() {
-                            self.layers_place = LayersPlace::Top;
-                        }
-                        let (dx, tip, next) = if place == LayersPlace::Collapsed {
-                            (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
-                        } else {
-                            (1.0, "Plegar las capas", LayersPlace::Collapsed)
-                        };
-                        if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
-                            self.layers_place = next;
-                        }
-                        ui.add_space(6.0);
-                        for ch in tr("Capas").chars() {
-                            ui.label(ch.to_string());
-                        }
+                // Disposición manual (sin paneles anidados, que hacían crecer el lateral sin fin).
+                let total = ui.available_width();
+                let height = ui.available_height();
+                let strip = 30.0;
+                let layers_w = if place == LayersPlace::Side { livevt2d::math::layers_width(total - strip) } else { 0.0 };
+                let tabs_w = (total - strip - layers_w - 2.0 * ui.spacing().item_spacing.x).max(100.0);
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui(egui::vec2(strip, height), |ui| {
+                        ui.set_width(strip);
+                        ui.vertical_centered(|ui| {
+                            if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Poner las capas encima de las pestañas")).clicked() {
+                                self.layers_place = LayersPlace::Top;
+                            }
+                            let (dx, tip, next) = if place == LayersPlace::Collapsed {
+                                (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
+                            } else {
+                                (1.0, "Plegar las capas", LayersPlace::Collapsed)
+                            };
+                            if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
+                                self.layers_place = next;
+                            }
+                            ui.add_space(6.0);
+                            for ch in tr("Capas").chars() {
+                                ui.label(ch.to_string());
+                            }
+                        });
+                    });
+                    if place == LayersPlace::Side {
+                        ui.allocate_ui(egui::vec2(layers_w, height), |ui| {
+                            ui.set_width(layers_w);
+                            ui.strong(tr("Capas"));
+                            ui.separator();
+                            self.layers_tab(ui);
+                        });
+                    }
+                    ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
+                        ui.set_width(tabs_w);
+                        self.tabs_area(ui);
                     });
                 });
-                if place == LayersPlace::Side {
-                    let width = (ui.available_width() * 0.5).max(160.0);
-                    egui::SidePanel::left("capas_lado").default_width(width).min_width(140.0).show_inside(ui, |ui| {
-                        ui.strong(tr("Capas"));
-                        ui.separator();
-                        self.layers_tab(ui);
-                    });
-                }
-                self.tabs_area(ui);
             }
         }
     }

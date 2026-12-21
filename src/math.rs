@@ -116,3 +116,15 @@ pub fn scale_factors(min: V2, size: V2, handle: V2, cursor: V2, from_center: boo
     };
     (factors, anchor)
 }
+
+/// Límites (mínimo, máximo) del ancho del panel lateral para que la mesa de
+/// trabajo conserve al menos `canvas_min` de ancho. Siempre `min <= max`.
+pub fn panel_limits(screen_w: f32, canvas_min: f32, panel_min: f32) -> (f32, f32) {
+    let hi = (screen_w - canvas_min).max(panel_min);
+    (panel_min.min(hi), hi)
+}
+
+/// Ancho de las capas cuando van al lado de las pestañas (mitad, con topes).
+pub fn layers_width(avail: f32) -> f32 {
+    (avail * 0.45).clamp(140.0, (avail - 160.0).max(140.0))
+}

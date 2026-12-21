@@ -1546,3 +1546,15 @@ fn ajustes_de_rastreo_se_guardan_y_cambian_los_valores() {
     assert_eq!(back.tune, m.tune);
     assert_eq!(back, m);
 }
+
+#[test]
+fn limites_del_panel_lateral() {
+    use livevt2d::math::{layers_width, panel_limits};
+    let (lo, hi) = panel_limits(1600.0, 400.0, 280.0);
+    assert_eq!((lo, hi), (280.0, 1200.0));
+    // Ventana diminuta: nunca min > max.
+    let (lo, hi) = panel_limits(500.0, 400.0, 280.0);
+    assert!(lo <= hi);
+    assert!(layers_width(300.0) >= 140.0 && layers_width(300.0) <= 300.0);
+    assert!(layers_width(1000.0) <= 840.0);
+}

@@ -489,3 +489,7 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 - Las capas unidas a una capa deformada o con físicas no siguen la deformación.
 - PSD: RGB o grises de 8 bits. Ignora máscaras, efectos, modos de fusión y la opacidad de los grupos.
 - Sin recorte de fotos de papel: por ahora importa PNG ya recortados.
+
+## 0.26.2
+- Arreglado: el panel lateral crecía sin parar al plegar las capas (paneles anidados). Ahora la disposición es manual y el ancho del panel está limitado.
+- Nuevo: Opciones > "Ancho mínimo de la mesa de trabajo" (se guarda). El panel lateral nunca puede quitarle más espacio.
