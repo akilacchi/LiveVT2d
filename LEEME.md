@@ -388,6 +388,13 @@ conectado con él (con la opción de quitar también ese color donde quede encer
 Es no destructivo: el archivo de imagen no cambia y «Devolver lo borrado» lo recupera.
 Se guarda en el proyecto (formato 16).
 
+## Novedades de la 0.26.1
+
+- **Capas arriba** de las pestañas, con más aire en el separador.
+- **Plegar las capas a un lado** (flechas del encabezado): quedan en una tira con el nombre en vertical.
+  Desde la tira, una flecha las muestra en una columna junto a las pestañas y otra las devuelve arriba.
+  La flecha hacia arriba del encabezado sigue maximizando las capas a todo el panel.
+
 ## Novedades de la 0.26
 
 - **Pestaña «Rastreo»:** ángulo máximo de la cabeza (antes fijo en 15°), cuánto siguen el cuello

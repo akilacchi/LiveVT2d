@@ -188,6 +188,8 @@ pub struct App {
     file_thumbs: HashMap<usize, egui::TextureHandle>,
     /// La lista de capas ocupa todo el panel de la derecha.
     pub(crate) layers_max: bool,
+    /// Dónde están las capas respecto a las pestañas.
+    pub(crate) layers_place: LayersPlace,
     close_confirmed: bool,
     pub(crate) restart_asked: Option<String>,
     /// Elemento y variación elegidos en la pestaña Variaciones.
@@ -278,6 +280,33 @@ fn fold_button(ui: &mut egui::Ui, folded: bool) -> egui::Response {
     let points = if folded { [(-3.0, -5.0), (4.0, 0.0), (-3.0, 5.0)] } else { [(-5.0, -3.0), (5.0, -3.0), (0.0, 4.0)] };
     let points = points.iter().map(|&(x, y)| c + Vec2::new(x, y)).collect();
     ui.painter().add(Shape::convex_polygon(points, Color32::LIGHT_GRAY, Stroke::NONE));
+    response
+}
+
+/// Dónde se muestran las capas dentro del panel de la derecha.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LayersPlace {
+    /// Encima de las pestañas.
+    Top,
+    /// Plegadas en una tira a la izquierda.
+    Collapsed,
+    /// En una columna a la izquierda, junto a las pestañas.
+    Side,
+}
+
+/// Botón cuadrado con una flecha doble (`dx`, `dy` es la dirección).
+fn arrow_button(ui: &mut egui::Ui, dx: f32, dy: f32) -> egui::Response {
+    let (r, response) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+    let painter = ui.painter();
+    painter.rect_filled(r, 4.0, if response.hovered() { Color32::from_gray(85) } else { Color32::from_gray(58) });
+    let (dir, side) = (Vec2::new(dx, dy), Vec2::new(-dy, dx));
+    for step in [-3.5f32, 3.5] {
+        let tip = r.center() + dir * (step + 1.5);
+        let a = tip - dir * 4.0 + side * 4.5;
+        let b = tip - dir * 4.0 - side * 4.5;
+        painter.line_segment([a, tip], Stroke::new(1.8, Color32::WHITE));
+        painter.line_segment([tip, b], Stroke::new(1.8, Color32::WHITE));
+    }
     response
 }
 
@@ -528,6 +557,7 @@ impl App {
             show_files: true,
             file_thumbs: HashMap::new(),
             layers_max: false,
+            layers_place: LayersPlace::Top,
             close_confirmed: false,
             restart_asked: None,
             var_root: None,
@@ -4311,13 +4341,58 @@ impl eframe::App for App {
 impl App {
     /// Contenido del panel de la derecha: pestañas y su contenido.
     fn side_panel(&mut self, ui: &mut egui::Ui) {
-        // Capas siempre a la vista, debajo de las demás pestañas; maximizada ocupa todo el panel.
-        if self.layers_max {
-            self.layers_dock(ui);
-            return;
+        match self.layers_place {
+            LayersPlace::Top if self.layers_max => {
+                self.layers_header(ui);
+                self.layers_tab(ui);
+            }
+            LayersPlace::Top => {
+                let height = (ui.available_height() * 0.42).max(180.0);
+                egui::TopBottomPanel::top("capas_fijas").exact_height(height).show_inside(ui, |ui| {
+                    self.layers_header(ui);
+                    self.layers_tab(ui);
+                });
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(6.0);
+                self.tabs_area(ui);
+            }
+            place => {
+                // Tira estrecha con los botones y el nombre en vertical.
+                egui::SidePanel::left("capas_tira").exact_width(30.0).resizable(false).show_inside(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Poner las capas encima de las pestañas")).clicked() {
+                            self.layers_place = LayersPlace::Top;
+                        }
+                        let (dx, tip, next) = if place == LayersPlace::Collapsed {
+                            (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
+                        } else {
+                            (1.0, "Plegar las capas", LayersPlace::Collapsed)
+                        };
+                        if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
+                            self.layers_place = next;
+                        }
+                        ui.add_space(6.0);
+                        for ch in tr("Capas").chars() {
+                            ui.label(ch.to_string());
+                        }
+                    });
+                });
+                if place == LayersPlace::Side {
+                    let width = (ui.available_width() * 0.5).max(160.0);
+                    egui::SidePanel::left("capas_lado").default_width(width).min_width(140.0).show_inside(ui, |ui| {
+                        ui.strong(tr("Capas"));
+                        ui.separator();
+                        self.layers_tab(ui);
+                    });
+                }
+                self.tabs_area(ui);
+            }
         }
-        let height = (ui.available_height() * 0.42).max(180.0);
-        egui::TopBottomPanel::bottom("capas_fijas").exact_height(height).show_inside(ui, |ui| self.layers_dock(ui));
+    }
+
+    /// Pestañas y su contenido.
+    fn tabs_area(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut self.tab, Tab::Props, tr("Propiedades"));
             ui.selectable_value(&mut self.tab, Tab::Variations, tr("Variaciones"));
@@ -4350,19 +4425,22 @@ impl App {
         }
     }
 
-    /// Lista de capas anclada abajo, con un botón para maximizarla.
-    fn layers_dock(&mut self, ui: &mut egui::Ui) {
+    /// Encabezado de las capas cuando están encima: plegar a un lado y maximizar.
+    fn layers_header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.strong(tr("Capas"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = if self.layers_max { "Restaurar" } else { "Maximizar" };
-                if ui.small_button(tr(label)).on_hover_text(tr("Ver las capas a todo el panel, o volver a las pestañas")).clicked() {
+                let (dy, tip) = if self.layers_max { (1.0, "Volver a las pestañas") } else { (-1.0, "Ver las capas a todo el panel") };
+                if arrow_button(ui, 0.0, dy).on_hover_text(tr(tip)).clicked() {
                     self.layers_max = !self.layers_max;
+                }
+                if arrow_button(ui, -1.0, 0.0).on_hover_text(tr("Plegar las capas a un lado")).clicked() {
+                    self.layers_place = LayersPlace::Collapsed;
+                    self.layers_max = false;
                 }
             });
         });
         ui.separator();
-        self.layers_tab(ui);
     }
 
     fn floating_windows(&mut self, ctx: &egui::Context) {
