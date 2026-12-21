@@ -4,7 +4,7 @@ use livevt2d::i18n::tr;
 use crate::app::{App, Drag};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use livevt2d::math::{v2, V2};
-use livevt2d::model::{Role, Side};
+use livevt2d::model::{Role, Side, Tuning};
 use livevt2d::rig::{Bone, BoneKind, BONE_COLORS, CONTOUR_ZONES, TRACK_CHANNELS};
 use livevt2d::tracking;
 
@@ -106,6 +106,91 @@ impl App {
         let widen = |e: [V2; 2]| [e[0] - (e[1] - e[0]) * 0.5, e[1] + (e[1] - e[0]) * 0.5];
         let (u, l) = (widen(u), widen(l));
         Some(vec![u[0], u[1], l[1], l[0]])
+    }
+
+    /// Pestaña «Rastreo»: ajustes que antes estaban fijos en el programa.
+    pub(crate) fn tracking_tab(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        ui.label(tr("Ajustes finos de cómo el modelo sigue a la cara. Se guardan con el modelo."));
+        ui.add_space(6.0);
+        ui.separator();
+        ui.heading(tr("Cabeza"));
+        match self.head_bone() {
+            Some(h) => {
+                let bone = &mut self.model.bones[h];
+                let mut degrees = bone.limit().to_degrees();
+                ui.label(tr("Ángulo máximo de la cabeza"));
+                if ui.add(egui::Slider::new(&mut degrees, 5.0..=90.0).suffix("°")).changed() {
+                    bone.reach = degrees.to_radians();
+                }
+                ui.weak(tr("Hasta dónde inclina la cara cuando tú inclinas la cabeza al máximo (por defecto 15°)."));
+            }
+            None => {
+                ui.weak(tr("Crea los huesos (pestaña Huesos) para ajustar el ángulo de la cabeza."));
+            }
+        }
+        ui.add_space(6.0);
+        ui.heading(tr("Cuello y torso"));
+        let t = &mut self.model.tune;
+        ui.label(tr("Cuánto sigue el cuello a la cabeza"));
+        ui.add(egui::Slider::new(&mut t.neck, 0.0..=1.0));
+        ui.label(tr("Cuánto siguen el torso y el pecho"));
+        ui.add(egui::Slider::new(&mut t.torso, 0.0..=1.0));
+        ui.add_space(6.0);
+        ui.heading(tr("Cabeceo"));
+        ui.label(tr("Fuerza del cabeceo"));
+        ui.add(egui::Slider::new(&mut t.nod, 0.0..=1.5));
+        ui.weak(tr("Cuánto suben o bajan las partes de la cara al asentir."));
+        ui.add_space(6.0);
+        egui::CollapsingHeader::new(tr("Avanzado")).id_salt("rastreo_avanzado").show(ui, |ui| {
+            ui.label(tr("Cuánto siguen a la cabeza los accesorios del cuello"));
+            ui.add(egui::Slider::new(&mut t.acc_neck, 0.0..=1.0));
+            ui.label(tr("Cuánto siguen a la cabeza los accesorios del cuerpo"));
+            ui.add(egui::Slider::new(&mut t.acc_body, 0.0..=1.0));
+        });
+        ui.add_space(6.0);
+        if ui.button(crate::dec::dec("Restablecer")).clicked() {
+            let (neck, torso, nod) = (Tuning::default().neck, Tuning::default().torso, Tuning::default().nod);
+            let t = &mut self.model.tune;
+            (t.neck, t.torso, t.nod, t.acc_neck, t.acc_body) = (neck, torso, nod, Tuning::default().acc_neck, Tuning::default().acc_body);
+            if let Some(h) = self.head_bone() {
+                self.model.bones[h].reach = 0.0;
+            }
+        }
+    }
+
+    /// Pestaña «Paralaje»: cuánto se deslizan las partes de la cara al girar y cabecear.
+    pub(crate) fn parallax_tab(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.0);
+        ui.label(tr("Al girar o cabecear, ojos, cejas, nariz y boca se deslizan sobre la cara para dar sensación de volumen. Aquí decides cuánto."));
+        ui.add_space(6.0);
+        ui.separator();
+        ui.heading(tr("Profundidad de las partes"));
+        let mut depth = 1.0 - self.model.flat;
+        if ui.add(egui::Slider::new(&mut depth, 0.0..=1.0)).changed() {
+            self.model.flat = 1.0 - depth;
+        }
+        ui.weak(tr("0 = todo rígido, 1 = deslizamiento completo."));
+        ui.add_space(6.0);
+        ui.heading(tr("Anclar los costados"));
+        ui.add(egui::Slider::new(&mut self.model.anchor, 0.0..=1.0));
+        ui.weak(tr("Al cabecear, el centro de cada parte se mueve y sus bordes se quedan en la cara (la comisura del ojo no sube ni baja)."));
+        ui.add_space(6.0);
+        egui::CollapsingHeader::new(tr("Avanzado")).id_salt("paralaje_avanzado").show(ui, |ui| {
+            ui.label(tr("Profundidad de cada parte (1 = la de siempre)"));
+            for (i, name) in ["Nariz", "Ojos", "Cejas", "Boca", "Pelo", "Orejas y accesorios"].iter().enumerate() {
+                ui.label(tr(name));
+                ui.add(egui::Slider::new(&mut self.model.tune.part[i], 0.0..=2.0));
+            }
+        });
+        ui.add_space(6.0);
+        ui.separator();
+        if ui.button(crate::dec::dec("Restablecer")).clicked() {
+            self.model.flat = 0.0;
+            self.model.anchor = 0.0;
+            self.model.tune.part = [1.0; 6];
+        }
+        ui.weak(tr("Se prueba con el modo de prueba (F5): asiente y gira con A y D."));
     }
 
     /// Primer hueso de cabeza: de él cuelgan los huesos nuevos de la cara.
@@ -446,6 +531,29 @@ impl App {
             }
             if soft {
                 ui.add(egui::Slider::new(&mut bone.reach, 5.0..=600.0).text(tr("Radio")));
+            }
+        }
+        {
+            let bone = &mut self.model.bones[n];
+            if matches!(bone.kind, BoneKind::Head | BoneKind::Free | BoneKind::Brow) {
+                egui::CollapsingHeader::new(tr("Avanzado")).id_salt("hueso_avanzado").show(ui, |ui| {
+                    if bone.kind == BoneKind::Brow {
+                        let mut amount = bone.limit();
+                        ui.label(tr("Recorrido de la ceja (fracción del camino a la punta)"));
+                        if ui.add(egui::Slider::new(&mut amount, 0.1..=1.0)).changed() {
+                            bone.reach = amount;
+                        }
+                    } else {
+                        let mut degrees = bone.limit().to_degrees();
+                        ui.label(tr("Ángulo máximo"));
+                        if ui.add(egui::Slider::new(&mut degrees, 5.0..=180.0).suffix("°")).changed() {
+                            bone.reach = degrees.to_radians();
+                        }
+                    }
+                    if ui.button(crate::dec::dec("Valor original")).clicked() {
+                        bone.reach = 0.0;
+                    }
+                });
             }
         }
         let parent_name = match self.model.bones[n].parent.and_then(|p| self.model.bones.get(p)) {

@@ -1509,3 +1509,40 @@ fn contorno_sigue_la_cara_y_se_guarda() {
     m.reorder_bones(&[0, 0, 1]);
     assert_eq!(m.bones[2].parent, None, "un orden inválido no cambia nada");
 }
+
+#[test]
+fn profundidad_aplanada_y_se_guarda() {
+    let mut m = Model::default();
+    let eye = m.add("ojo", false);
+    m.assign_role(eye, Role::EyeOpen, Side::Left);
+    let full = m.turn_shift(eye, 100.0);
+    assert!(full > 0.0);
+    m.flat = 0.5;
+    m.anchor = 0.75;
+    assert!((m.turn_shift(eye, 100.0) - full * 0.5).abs() < 1e-4);
+    m.flat = 1.0;
+    assert_eq!(m.turn_shift(eye, 100.0), 0.0);
+    let (back, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!((back.flat, back.anchor), (1.0, 0.75));
+}
+
+#[test]
+fn ajustes_de_rastreo_se_guardan_y_cambian_los_valores() {
+    use livevt2d::model::Tuning;
+    let mut m = Model::default();
+    assert_eq!(m.tune, Tuning::default());
+    let eye = m.add("ojo", false);
+    m.assign_role(eye, Role::EyeOpen, Side::Left);
+    let normal = m.turn_shift(eye, 100.0);
+    m.tune.part[1] = 0.5;
+    assert!((m.turn_shift(eye, 100.0) - normal * 0.5).abs() < 1e-4, "los ojos tienen su propio multiplicador");
+    m.tune.nod = 1.0;
+    m.tune.neck = 0.7;
+    m.bones = vec![Bone { kind: BoneKind::Head, reach: 0.5, ..Bone::default() }];
+    assert_eq!(m.bones[0].limit(), 0.5);
+    assert_eq!(Bone { kind: BoneKind::Head, ..Bone::default() }.limit(), 0.26);
+    assert_eq!(Bone { kind: BoneKind::Brow, ..Bone::default() }.limit(), 0.5);
+    let (back, _) = project::load(&project::save(&m, &[])).unwrap();
+    assert_eq!(back.tune, m.tune);
+    assert_eq!(back, m);
+}

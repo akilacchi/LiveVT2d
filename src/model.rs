@@ -669,6 +669,28 @@ pub fn phase_weights(count: usize, value: f32) -> Vec<(usize, f32)> {
     vec![(a, 1.0 - t), (a + 1, t)]
 }
 
+/// Ajustes finos del rastreo que antes estaban fijos en el programa.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tuning {
+    /// Cuánto siguen a la cabeza el cuello, el torso y los accesorios.
+    pub neck: f32,
+    pub torso: f32,
+    pub acc_neck: f32,
+    pub acc_body: f32,
+    /// Fuerza del cabeceo sobre las partes de la cara.
+    pub nod: f32,
+    /// Fuerza con la que la sonrisa curva la boca.
+    pub smile: f32,
+    /// Multiplicador de profundidad: nariz, ojos, cejas, boca, pelo, orejas y accesorios.
+    pub part: [f32; 6],
+}
+
+impl Default for Tuning {
+    fn default() -> Tuning {
+        Tuning { neck: 1.0, torso: 0.25, acc_neck: 0.5, acc_body: 0.12, nod: 0.6, smile: 0.8, part: [1.0; 6] }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Model {
     pub layers: Vec<Layer>,
@@ -680,6 +702,11 @@ pub struct Model {
     pub prepared: Vec<u32>,
     /// Capas que ningún hueso mueve.
     pub no_bones: Vec<u32>,
+    /// Cuánto se aplana el efecto de profundidad al girar y cabecear (0 = normal, 1 = nada).
+    pub flat: f32,
+    pub tune: Tuning,
+    /// Cuánto se quedan quietos los costados de cada parte al cabecear (0 = se mueve entera, 1 = los bordes no se mueven).
+    pub anchor: f32,
     /// Pupilas que se ocultan bajo los párpados: (pupila, párpado de arriba, párpado de abajo).
     pub lids: Vec<(u32, Option<u32>, Option<u32>)>,
     pub variations: Vec<Variation>,

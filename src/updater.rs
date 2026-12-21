@@ -245,6 +245,8 @@ impl App {
             Tab::Variations => "tab:variations",
             Tab::Expressions => "tab:expressions",
             Tab::Bones => "tab:bones",
+            Tab::Parallax => "tab:parallax",
+            Tab::Tracking => "tab:tracking",
         };
         let tool = match self.tool {
             Tool::Select => "tool:select",

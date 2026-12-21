@@ -2,7 +2,7 @@
 use crate::trf;
 use crate::math::{v2, V2};
 use crate::rig::{Bone, BoneKind};
-use crate::model::{Expression, Layer, Mask, Model, MouthShape, Physics, Pose, Role, Side, SourceRef};
+use crate::model::{Expression, Layer, Mask, Model, MouthShape, Physics, Pose, Role, Side, SourceRef, Tuning};
 
 fn clean(s: &str) -> String {
     s.replace(['\t', '\n', '\r'], " ")
@@ -123,6 +123,17 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
     }
     for (root, k) in &model.var_active {
         s += &format!("varsel\t{root}\t{k}\n");
+    }
+    if model.tune != Tuning::default() {
+        let t = &model.tune;
+        s += &format!(
+            "tune\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            t.neck, t.torso, t.acc_neck, t.acc_body, t.nod, t.smile,
+            t.part.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(";")
+        );
+    }
+    if model.flat != 0.0 || model.anchor != 0.0 {
+        s += &format!("depth\t{}\t{}\n", model.flat, model.anchor);
     }
     if !model.no_bones.is_empty() {
         s += &format!("nobones\t{}\n", model.no_bones.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(";"));
@@ -388,6 +399,18 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
             ["turn"] => mode = 1,
             ["fold", ids] => model.folded.0 = ids.split(';').map(num).collect::<Result<_, _>>()?,
             ["lids", pupil, up, low] => model.lids.push((num(pupil)?, maybe(up)?, maybe(low)?)),
+            ["tune", neck, torso, acc_neck, acc_body, nod, smile, part] => {
+                let f = |v: &str| v.parse::<f32>().map_err(|_| format!("valor inválido: {v}"));
+                let mut tune = Tuning { neck: f(neck)?, torso: f(torso)?, acc_neck: f(acc_neck)?, acc_body: f(acc_body)?, nod: f(nod)?, smile: f(smile)?, part: [1.0; 6] };
+                for (slot, v) in tune.part.iter_mut().zip(part.split(';')) {
+                    *slot = f(v)?;
+                }
+                model.tune = tune;
+            }
+            ["depth", flat, anchor] => {
+                model.flat = flat.parse().map_err(|_| format!("valor inválido: {flat}"))?;
+                model.anchor = anchor.parse().map_err(|_| format!("valor inválido: {anchor}"))?;
+            }
             ["nobones", ids] => model.no_bones = ids.split(';').filter(|i| !i.is_empty()).map(num).collect::<Result<_, _>>()?,
             ["bone", name, kind, jx, jy, tx, ty, ids, extra @ ..] if extra.len() <= 7 => model.bones.push(Bone {
                 points: parse_points(extra.get(4).copied().unwrap_or(""))?,

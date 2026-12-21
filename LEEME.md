@@ -388,6 +388,25 @@ conectado con él (con la opción de quitar también ese color donde quede encer
 Es no destructivo: el archivo de imagen no cambia y «Devolver lo borrado» lo recupera.
 Se guarda en el proyecto (formato 16).
 
+## Novedades de la 0.26
+
+- **Pestaña «Rastreo»:** ángulo máximo de la cabeza (antes fijo en 15°), cuánto siguen el cuello
+  y el torso a la cabeza y fuerza del cabeceo. Los accesorios están en su «Avanzado». Se guardan con el modelo.
+- **Apartados «Avanzado»** en Huesos (ángulo máximo de cada hueso, recorrido de las cejas), Paralaje
+  (profundidad de nariz, ojos, cejas, boca, pelo y orejas por separado) y Expresiones (fuerza de la sonrisa).
+- **Capas siempre visible** debajo de las otras pestañas, con un botón «Maximizar» para verla a todo el panel.
+- **Archivos en una ventana flotante** (*Ver > Archivos*) con miniaturas y nombre; se puede minimizar y cerrar.
+- **Exportar capas como PNG** (*Archivo > Exportar capas como PNG…* o el botón «Exportar PNG» de Capas):
+  las capas elegidas o todas, tal como se ven (con fondo quitado y máscaras), recortadas a lo visible.
+
+## Novedades de la 0.25.2 (y 0.25.1)
+
+- **Pestaña «Paralaje»** (antes en Opciones) con *Profundidad de las partes*: a 0 ojos, cejas y nariz no se deslizan sobre la cara
+  al girar o cabecear.
+- **Anclar los costados** (misma pestaña): al cabecear, el centro de cada parte se mueve y los bordes
+  se quedan en la cara (la comisura del ojo ya no sube y baja). Se guardan con el modelo.
+- La barra de menús de arriba tiene ahora margen, como el panel lateral.
+
 ## Novedades de la 0.25
 
 - **Los huesos de rastreo cuelgan de la cabeza** al crearlos (antes un labio podía quedarse

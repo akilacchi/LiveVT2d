@@ -107,6 +107,16 @@ impl App {
     }
 
     pub(crate) fn expressions_tab(&mut self, ui: &mut egui::Ui) {
+        self.expressions_list(ui);
+        ui.add_space(8.0);
+        egui::CollapsingHeader::new(tr("Avanzado")).id_salt("expresiones_avanzado").show(ui, |ui| {
+            ui.label(tr("Fuerza de la sonrisa sobre la boca"));
+            ui.add(egui::Slider::new(&mut self.model.tune.smile, 0.0..=1.5));
+            ui.weak(tr("Cuánto curva la boca la sonrisa que ve la cámara."));
+        });
+    }
+
+    fn expressions_list(&mut self, ui: &mut egui::Ui) {
         if ui.button(crate::dec::dec("+ Nueva expresión")).clicked() {
             let name = trf!("Expresión {}", self.model.expressions.len() + 1);
             self.model.expressions.push(Expression { name, ..Expression::default() });

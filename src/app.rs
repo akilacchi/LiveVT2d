@@ -45,6 +45,8 @@ pub(crate) enum Tab {
     Variations,
     Expressions,
     Bones,
+    Parallax,
+    Tracking,
 }
 
 #[derive(Clone, Copy)]
@@ -181,6 +183,11 @@ pub struct App {
     pub(crate) chain_ropes: HashMap<u32, sim::Rope>,
     pub(crate) chain_live: HashMap<u32, Vec<V2>>,
     pub(crate) files_open: bool,
+    /// Ventana flotante de archivos y sus miniaturas.
+    pub(crate) show_files: bool,
+    file_thumbs: HashMap<usize, egui::TextureHandle>,
+    /// La lista de capas ocupa todo el panel de la derecha.
+    pub(crate) layers_max: bool,
     close_confirmed: bool,
     pub(crate) restart_asked: Option<String>,
     /// Elemento y variación elegidos en la pestaña Variaciones.
@@ -480,7 +487,7 @@ impl App {
             parts: HashMap::new(),
             layer_part: HashMap::new(),
             tool: Tool::Select,
-            tab: Tab::Layers,
+            tab: Tab::Props,
             view: 0,
             turn: 0.0,
             mirrored: false,
@@ -518,6 +525,9 @@ impl App {
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
             files_open: true,
+            show_files: true,
+            file_thumbs: HashMap::new(),
+            layers_max: false,
             close_confirmed: false,
             restart_asked: None,
             var_root: None,
@@ -1085,7 +1095,6 @@ impl App {
     fn start_rename(&mut self) {
         if let Some(l) = self.selected().and_then(|id| self.model.get(id)) {
             self.renaming = Some((l.id, l.name.clone(), true));
-            self.tab = Tab::Layers;
         }
     }
 
@@ -1297,6 +1306,7 @@ impl App {
                 if ui.button(crate::dec::dec("Guardar como…")).clicked() { ui.close_menu(); self.save(true); }
                 ui.separator();
                 if ui.button(crate::dec::dec("Importar…  (Ctrl+I)")).clicked() { ui.close_menu(); self.import_dialog(); }
+                if ui.button(crate::dec::dec("Exportar capas como PNG…")).on_hover_text(tr("Las capas elegidas, o todas si no hay ninguna.")).clicked() { ui.close_menu(); self.export_png(); }
                 ui.separator();
                 if ui.button(crate::dec::dec("Salir")).clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1338,6 +1348,7 @@ impl App {
                     }
                 }
                 ui.checkbox(&mut self.sway, tr("Probar movimiento"));
+                ui.checkbox(&mut self.show_files, tr("Archivos"));
                 ui.checkbox(&mut self.show_console, tr("Consola"));
                 ui.checkbox(&mut self.show_perf, tr("Rendimiento del programa"));
                 ui.checkbox(&mut self.positions_only, tr("Giro a 1/4: reflejar solo posiciones"));
@@ -1932,6 +1943,9 @@ impl App {
             if ui.button(crate::dec::dec("Duplicar")).on_hover_text(tr("Ctrl+D")).clicked() {
                 self.duplicate(false);
             }
+            if ui.button(crate::dec::dec("Exportar PNG")).on_hover_text(tr("Guarda como PNG las capas elegidas (o todas si no hay ninguna).")).clicked() {
+                self.export_png();
+            }
         });
         ui.add_space(6.0);
     }
@@ -2327,58 +2341,188 @@ impl App {
         }
     }
 
-    fn files_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if fold_button(ui, !self.files_open).on_hover_text(tr("Plegar o desplegar")).clicked() {
-                self.files_open = !self.files_open;
-            }
-            ui.strong(tr("Archivos"));
-        });
-        if !self.files_open {
+    /// Miniatura (de unos 96 píxeles) de un archivo importado.
+    fn file_thumb(&mut self, ctx: &egui::Context, i: usize) -> Option<egui::TextureHandle> {
+        if let Some(t) = self.file_thumbs.get(&i) {
+            return Some(t.clone());
+        }
+        let s = self.sources.get(i)?;
+        if s.rgba.is_empty() {
+            return None;
+        }
+        let [w, h] = s.px;
+        let k = (96.0 / w.max(h).max(1) as f32).min(1.0);
+        let full = image::RgbaImage::from_raw(w as u32, h as u32, s.rgba.clone())?;
+        let small = image::imageops::resize(&full, ((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1), image::imageops::FilterType::Triangle);
+        let size = [small.width() as usize, small.height() as usize];
+        let t = ctx.load_texture(format!("miniatura{i}"), egui::ColorImage::from_rgba_unmultiplied(size, &small.into_raw()), egui::TextureOptions::LINEAR);
+        self.file_thumbs.insert(i, t.clone());
+        Some(t)
+    }
+
+    /// Ventana flotante con los archivos importados como miniaturas con su nombre.
+    fn files_window(&mut self, ctx: &egui::Context) {
+        if !self.show_files {
             return;
         }
+        let mut open = true;
         let (mut add, mut remove) = (None, None);
-        egui::ScrollArea::vertical().id_salt("archivos").auto_shrink([false, false]).show(ui, |ui| {
-            let listed: Vec<usize> = (0..self.sources.len())
-                .filter(|&i| !self.sources[i].removed || self.model.uses_image(i) > 0)
-                .collect();
+        egui::Window::new(tr("Archivos")).open(&mut open).default_size([440.0, 320.0]).show(ctx, |ui| {
+            let listed: Vec<usize> = (0..self.sources.len()).filter(|&i| !self.sources[i].removed || self.model.uses_image(i) > 0).collect();
             if listed.is_empty() {
                 ui.label(tr("Arrastra aquí tus PNG, JPG o PSD."));
+                return;
             }
-            for i in listed {
-                let s = &self.sources[i];
-                let missing = if s.rgba.is_empty() { " (no encontrado)" } else { "" };
-                let text = format!("{}{missing}", s.name);
-                let tip = format!("{}\nDoble clic: añadir como capa", s.reference.path);
-                ui.horizontal(|ui| {
-                    if ui.button(crate::dec::dec("x")).on_hover_text(tr("Quitar de la lista")).clicked() {
-                        remove = Some(i);
-                    }
-                    let item = ui.button(text).on_hover_text(tip);
-                    if item.double_clicked() {
-                        add = Some(i);
-                    }
-                    item.context_menu(|ui| {
-                        if ui.button(crate::dec::dec("Añadir como capa")).clicked() {
-                            ui.close_menu();
+            ui.weak(tr("Doble clic: añadir como capa. Clic derecho: más opciones."));
+            ui.add_space(4.0);
+            egui::ScrollArea::vertical().id_salt("archivos").auto_shrink([false, false]).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for i in listed {
+                        let thumb = self.file_thumb(ctx, i);
+                        let s = &self.sources[i];
+                        let missing = s.rgba.is_empty();
+                        let mut name = s.name.clone();
+                        if name.chars().count() > 14 {
+                            name = format!("{}…", name.chars().take(13).collect::<String>());
+                        }
+                        let tip = format!("{}\n{}", s.name, s.reference.path);
+                        let (rect, response) = ui.allocate_exact_size(Vec2::new(104.0, 128.0), Sense::click());
+                        let painter = ui.painter();
+                        let hovered = response.hovered();
+                        painter.rect_filled(rect, 6.0, if hovered { Color32::from_gray(52) } else { Color32::from_gray(38) });
+                        let picture = Rect::from_min_size(rect.min + Vec2::new(4.0, 4.0), Vec2::splat(96.0));
+                        match &thumb {
+                            Some(t) => {
+                                let size = t.size_vec2();
+                                let fit = 96.0 / size.x.max(size.y).max(1.0);
+                                let shown = Rect::from_center_size(picture.center(), size * fit);
+                                painter.image(t.id(), shown, Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)), Color32::WHITE);
+                            }
+                            None => {
+                                painter.text(picture.center(), egui::Align2::CENTER_CENTER, tr("(no encontrado)"), egui::FontId::proportional(11.0), Color32::LIGHT_RED);
+                            }
+                        }
+                        let label = if missing { format!("{name} ⚠") } else { name };
+                        painter.text(Pos2::new(rect.center().x, rect.bottom() - 12.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(12.0), Color32::WHITE);
+                        let response = response.on_hover_text(tip);
+                        if response.double_clicked() {
                             add = Some(i);
                         }
-                        if ui.button(crate::dec::dec("Quitar de la lista")).clicked() {
-                            ui.close_menu();
-                            remove = Some(i);
-                        }
-                    });
+                        response.context_menu(|ui| {
+                            if ui.button(crate::dec::dec("Añadir como capa")).clicked() {
+                                ui.close_menu();
+                                add = Some(i);
+                            }
+                            if ui.button(crate::dec::dec("Quitar de la lista")).clicked() {
+                                ui.close_menu();
+                                remove = Some(i);
+                            }
+                        });
+                    }
                 });
-            }
+            });
         });
+        self.show_files = open;
         if let Some(i) = add {
             self.sources[i].removed = false;
             let id = self.layer_from_source(i, None);
             self.select(Some(id));
         }
         if let Some(i) = remove {
+            self.file_thumbs.remove(&i);
             self.remove_file(i);
         }
+    }
+
+    /// Imagen (recortada a lo visible) tal como se ve la capa ahora: (ancho, alto, RGBA).
+    fn layer_png(&self, id: u32) -> Option<(usize, usize, Vec<u8>)> {
+        let part = self.layer_part.get(&id).and_then(|k| self.parts.get(k))?;
+        let [rx0, ry0, rx1, _] = part.rect;
+        let rw = rx1 - rx0;
+        let [cx0, cy0, cx1, cy1] = part.content.unwrap_or(part.rect);
+        let (w, h) = (cx1.checked_sub(cx0)?, cy1.checked_sub(cy0)?);
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let mut out = Vec::with_capacity(w * h * 4);
+        for y in cy0..cy1 {
+            let start = ((y - ry0) * rw + (cx0 - rx0)) * 4;
+            out.extend_from_slice(part.rgba.get(start..start + w * 4)?);
+        }
+        Some((w, h, out))
+    }
+
+    /// Exporta como PNG las capas elegidas (con lo que tengan debajo si son grupos) o todas.
+    pub(crate) fn export_png(&mut self) {
+        let chosen = self.selection.clone();
+        let total = self.model.layers.len();
+        let ids: Vec<u32> = self
+            .model
+            .layers
+            .iter()
+            .filter(|l| !l.is_group)
+            .filter(|l| {
+                if chosen.is_empty() {
+                    return true;
+                }
+                let (mut cur, mut guard) = (Some(l.id), 0);
+                while let Some(c) = cur {
+                    if chosen.contains(&c) {
+                        return true;
+                    }
+                    cur = self.model.get(c).and_then(|x| x.parent.or(x.group));
+                    guard += 1;
+                    if guard > total {
+                        break;
+                    }
+                }
+                false
+            })
+            .map(|l| l.id)
+            .collect();
+        let items: Vec<(String, usize, usize, Vec<u8>)> = ids
+            .iter()
+            .filter_map(|&id| {
+                let (w, h, px) = self.layer_png(id)?;
+                Some((self.model.get(id)?.name.clone(), w, h, px))
+            })
+            .collect();
+        if items.is_empty() {
+            self.status = tr("No hay capas con imagen para exportar.");
+            return;
+        }
+        let clean = |name: &str| -> String {
+            let s: String = name.chars().map(|c| if c.is_alphanumeric() || " ._-".contains(c) { c } else { '_' }).collect();
+            if s.trim().is_empty() { "capa".to_string() } else { s.trim().to_string() }
+        };
+        let write = |path: &std::path::Path, w: usize, h: usize, px: &[u8]| -> bool {
+            image::RgbaImage::from_raw(w as u32, h as u32, px.to_vec()).is_some_and(|img| img.save(path).is_ok())
+        };
+        let mut done = 0;
+        if items.len() == 1 {
+            let (name, w, h, px) = &items[0];
+            let Some(path) = rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(format!("{}.png", clean(name))).save_file() else { return };
+            if write(&path, *w, *h, px) {
+                done = 1;
+            }
+        } else {
+            let Some(folder) = rfd::FileDialog::new().set_title(tr("Carpeta para las imágenes")).pick_folder() else { return };
+            let mut used: HashMap<String, usize> = HashMap::new();
+            for (name, w, h, px) in &items {
+                let base = clean(name);
+                let n = used.entry(base.clone()).or_insert(0);
+                *n += 1;
+                let file = if *n == 1 { format!("{base}.png") } else { format!("{base}_{n}.png") };
+                if write(&folder.join(file), *w, *h, px) {
+                    done += 1;
+                }
+            }
+        }
+        self.status = if done == items.len() {
+            trf!("Se exportaron {} imágenes PNG.", done)
+        } else {
+            trf!("Se exportaron {} de {} imágenes (algunas no se pudieron guardar).", done, items.len())
+        };
     }
 
     // ---------- mesa de trabajo ----------
@@ -4130,7 +4274,9 @@ impl eframe::App for App {
         self.animate(ctx);
         self.prepare(ctx);
 
-        egui::TopBottomPanel::top("menu").show(ctx, |ui| self.menu(ui));
+        egui::TopBottomPanel::top("menu").show(ctx, |ui| {
+            egui::Frame::none().inner_margin(6.0).show(ui, |ui| self.menu(ui));
+        });
         if self.testing {
             egui::TopBottomPanel::bottom("prueba").show(ctx, |ui| self.test_panel(ui));
             ctx.request_repaint();
@@ -4165,41 +4311,62 @@ impl eframe::App for App {
 impl App {
     /// Contenido del panel de la derecha: pestañas y su contenido.
     fn side_panel(&mut self, ui: &mut egui::Ui) {
-        {
-            let files_height = if self.files_open { (ui.available_height() * 0.35).max(120.0) } else { 34.0 };
-            if self.tab == Tab::Layers {
-                egui::TopBottomPanel::bottom("panel_archivos")
-                    .exact_height(files_height)
-                    .show_inside(ui, |ui| self.files_panel(ui));
+        // Capas siempre a la vista, debajo de las demás pestañas; maximizada ocupa todo el panel.
+        if self.layers_max {
+            self.layers_dock(ui);
+            return;
+        }
+        let height = (ui.available_height() * 0.42).max(180.0);
+        egui::TopBottomPanel::bottom("capas_fijas").exact_height(height).show_inside(ui, |ui| self.layers_dock(ui));
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.tab, Tab::Props, tr("Propiedades"));
+            ui.selectable_value(&mut self.tab, Tab::Variations, tr("Variaciones"));
+            ui.selectable_value(&mut self.tab, Tab::Expressions, tr("Expresiones"));
+            ui.selectable_value(&mut self.tab, Tab::Bones, tr("Huesos"));
+            ui.selectable_value(&mut self.tab, Tab::Parallax, tr("Paralaje"));
+            ui.selectable_value(&mut self.tab, Tab::Tracking, tr("Rastreo"));
+        });
+        ui.separator();
+        self.state_menu(ui);
+        match self.tab {
+            Tab::Layers | Tab::Props => {
+                egui::ScrollArea::vertical().id_salt("props").show(ui, |ui| self.props_tab(ui));
             }
-            ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Layers, tr("Capas"));
-                ui.selectable_value(&mut self.tab, Tab::Props, tr("Propiedades"));
-                ui.selectable_value(&mut self.tab, Tab::Variations, tr("Variaciones"));
-                ui.selectable_value(&mut self.tab, Tab::Expressions, tr("Expresiones"));
-                ui.selectable_value(&mut self.tab, Tab::Bones, tr("Huesos"));
-            });
-            ui.separator();
-            self.state_menu(ui);
-            match self.tab {
-                Tab::Layers => self.layers_tab(ui),
-                Tab::Props => {
-                    egui::ScrollArea::vertical().id_salt("props").show(ui, |ui| self.props_tab(ui));
-                }
-                Tab::Bones => {
-                    egui::ScrollArea::vertical().id_salt("huesos").show(ui, |ui| self.bones_tab(ui));
-                }
-                Tab::Variations => {
-                    egui::ScrollArea::vertical().id_salt("variaciones").show(ui, |ui| self.variations_tab(ui));
-                }
-                Tab::Expressions => {
-                    egui::ScrollArea::vertical().id_salt("expresiones").show(ui, |ui| self.expressions_tab(ui));
-                }
+            Tab::Bones => {
+                egui::ScrollArea::vertical().id_salt("huesos").show(ui, |ui| self.bones_tab(ui));
+            }
+            Tab::Tracking => {
+                egui::ScrollArea::vertical().id_salt("ajustes_rastreo").show(ui, |ui| self.tracking_tab(ui));
+            }
+            Tab::Parallax => {
+                egui::ScrollArea::vertical().id_salt("paralaje").show(ui, |ui| self.parallax_tab(ui));
+            }
+            Tab::Variations => {
+                egui::ScrollArea::vertical().id_salt("variaciones").show(ui, |ui| self.variations_tab(ui));
+            }
+            Tab::Expressions => {
+                egui::ScrollArea::vertical().id_salt("expresiones").show(ui, |ui| self.expressions_tab(ui));
             }
         }
     }
 
+    /// Lista de capas anclada abajo, con un botón para maximizarla.
+    fn layers_dock(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.strong(tr("Capas"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let label = if self.layers_max { "Restaurar" } else { "Maximizar" };
+                if ui.small_button(tr(label)).on_hover_text(tr("Ver las capas a todo el panel, o volver a las pestañas")).clicked() {
+                    self.layers_max = !self.layers_max;
+                }
+            });
+        });
+        ui.separator();
+        self.layers_tab(ui);
+    }
+
     fn floating_windows(&mut self, ctx: &egui::Context) {
+        self.files_window(ctx);
         if self.show_tracking {
             let mut open = true;
             egui::Window::new(tr("Rastreo facial")).open(&mut open).show(ctx, |ui| self.tracking_window(ui));

@@ -41,12 +41,26 @@ fn depth(role: Role) -> Option<f32> {
 
 /// Cuánto sigue al giro de la cabeza una parte que no es de la cara: el cuello
 /// la mayor parte y el torso una parte de lo que hace el cuello.
-fn follow(role: Role) -> f32 {
+/// Grupo de profundidad de un papel (para ajustarlo aparte): nariz, ojos, cejas, boca, pelo, orejas y accesorios.
+fn part_group(role: Role) -> Option<usize> {
+    Some(match role {
+        Role::Nose => 0,
+        r if r.is_eye() => 1,
+        Role::Brow => 2,
+        Role::MouthClosed | Role::MouthOpen | Role::TeethTop | Role::TeethBottom | Role::Tongue => 3,
+        Role::HairFront | Role::HairBangs | Role::HairSideBangs | Role::HairShine | Role::HairTop | Role::HairAhoge
+        | Role::HairAsym | Role::HairSides | Role::HairBack | Role::HairPonytail => 4,
+        Role::Ear | Role::AccEar | Role::AccFace | Role::AccHead => 5,
+        _ => return None,
+    })
+}
+
+fn follow(role: Role, t: &crate::model::Tuning) -> f32 {
     match role {
-        Role::Neck => 1.0,
-        Role::Torso | Role::Chest => 0.25,
-        Role::AccNeck => 0.5,
-        Role::AccBody => 0.12,
+        Role::Neck => t.neck,
+        Role::Torso | Role::Chest => t.torso,
+        Role::AccNeck => t.acc_neck,
+        Role::AccBody => t.acc_body,
         _ => 0.0,
     }
 }
@@ -90,7 +104,8 @@ impl Model {
         while let Some(l) = cur {
             let role = self.effective(l.id).0;
             if let Some(d) = depth(role).or_else(|| body_depth(role)) {
-                return d * width;
+                let group = part_group(role).map_or(1.0, |g| self.tune.part[g]);
+                return d * group * width * (1.0 - self.flat.clamp(0.0, 1.0));
             }
             cur = l.parent.or(l.group).and_then(|p| self.get(p));
             guard += 1;
@@ -293,13 +308,25 @@ impl Bone {
         sum * (influence / total)
     }
 
+    /// Recorrido máximo del hueso: ángulo (en radianes) de cabeza y libre, o fracción del
+    /// camino a la punta en las cejas. Con `reach` en 0 vale el de siempre.
+    pub fn limit(&self) -> f32 {
+        if self.reach > 0.0 {
+            return self.reach;
+        }
+        match self.kind {
+            BoneKind::Head => 0.26,
+            BoneKind::Free => 0.8,
+            _ => 0.5,
+        }
+    }
+
     /// Mueve un punto según el valor del hueso (-1..1). La mandíbula va aparte.
     pub fn apply(&self, value: f32, p: V2) -> V2 {
         let turn = |limit: f32| self.joint + (p - self.joint).rot(value * limit);
         match self.kind {
-            BoneKind::Head => turn(0.26),
-            BoneKind::Free => turn(0.8),
-            BoneKind::Brow => p + (self.tip - self.joint) * (value * 0.5),
+            BoneKind::Head | BoneKind::Free => turn(self.limit()),
+            BoneKind::Brow => p + (self.tip - self.joint) * (value * self.limit()),
             BoneKind::Jaw => p,
             BoneKind::Contour => p,
             BoneKind::Track => {
@@ -329,7 +356,7 @@ impl Model {
             let mut cur = self.get(id);
             let mut guard = 0;
             while let Some(l) = cur {
-                let w = follow(self.effective(l.id).0);
+                let w = follow(self.effective(l.id).0, &self.tune);
                 if w > 0.0 {
                     return w;
                 }

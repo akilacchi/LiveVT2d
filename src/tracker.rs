@@ -661,7 +661,7 @@ impl App {
                 BoneKind::Contour => {
                     if self.contour_live[n].is_empty() { 0.0 } else { 1.0 }
                 }
-                BoneKind::Head => (side * c.roll / 0.26).clamp(-1.0, 1.0),
+                BoneKind::Head => (side * c.roll / bone.limit()).clamp(-1.0, 1.0),
                 BoneKind::Brow => {
                     let [mut left, mut right] = c.brows;
                     if self.mirrored {
@@ -710,9 +710,15 @@ impl App {
     /// Cabeceo: las partes suben o bajan según su profundidad.
     pub(crate) fn apply_nod(&self, id: u32, verts: &mut [V2]) {
         let Some(c) = self.live_face else { return };
-        let dy = c.nod * 0.6 * self.model.turn_shift(id, self.face_width());
+        let dy = c.nod * self.model.tune.nod * self.model.turn_shift(id, self.face_width());
+        // Con los costados anclados, el centro de la parte sube o baja y los bordes se quedan
+        // en la cara: la parte se deforma en vez de flotar.
+        let (lo, hi) = verts.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v.x), b.max(v.x)));
+        let (center, half) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+        let anchor = self.model.anchor.clamp(0.0, 1.0);
         for v in verts {
-            v.y += dy;
+            let t = if half > 1.0 { ((v.x - center) / half).abs().clamp(0.0, 1.0) } else { 0.0 };
+            v.y += dy * (1.0 - anchor * t * t);
         }
     }
 
@@ -722,7 +728,7 @@ impl App {
         if c.smile.abs() < 0.1 || self.face.viseme().is_some() || self.model.effective(id).0 != Role::MouthClosed {
             return;
         }
-        let extra = Preset::Smile.warp(Side::Both, size, c.smile * 0.8);
+        let extra = Preset::Smile.warp(Side::Both, size, c.smile * self.model.tune.smile);
         warp.resize(extra.len(), v2(0.0, 0.0));
         for (w, e) in warp.iter_mut().zip(extra) {
             *w = *w + e;
@@ -733,7 +739,7 @@ impl App {
     pub(crate) fn boned_world(&self, id: u32) -> Xf {
         let mut world = self.world(id);
         if let Some(c) = self.live_face {
-            world.t.y += c.nod * 0.6 * self.model.turn_shift(id, self.face_width());
+            world.t.y += c.nod * self.model.tune.nod * self.model.turn_shift(id, self.face_width());
         }
         if !self.bones_active() {
             return world;
@@ -741,8 +747,7 @@ impl App {
         for (n, weight) in self.model.bone_stack(id) {
             let (Some(bone), Some(&value)) = (self.model.bones.get(n), self.bone_values.get(n)) else { continue };
             let limit = match bone.kind {
-                BoneKind::Head => 0.26,
-                BoneKind::Free => 0.8,
+                BoneKind::Head | BoneKind::Free => bone.limit(),
                 _ => continue,
             };
             if value != 0.0 && weight > 0.0 {

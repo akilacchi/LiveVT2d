@@ -69,6 +69,34 @@ To test, move the sliders; \"Reset\" sets them back to zero.",
 • \"Ignore bones\" keeps the layer out of every bone.",
     ),
     (
+        "tab:parallax",
+        "Paralaje",
+        "Parallax",
+        "Al girar o cabecear, ojos, cejas, nariz y boca se deslizan sobre la cara para dar volumen.\n\
+• Profundidad de las partes: 0 las deja rígidas, 1 las desliza por completo.\n\
+• Anclar los costados: el centro de cada parte se mueve al cabecear y sus bordes se quedan en la cara, así la comisura del ojo no sube y baja.\n\
+Pruébalo en el modo de prueba (F5).",
+        "When turning or nodding, eyes, brows, nose and mouth slide over the face to give volume.\n\
+• Depth of the parts: 0 keeps them rigid, 1 slides them fully.\n\
+• Anchor the sides: the center of each part moves when nodding and its edges stay on the face, so the eye corner doesn't go up and down.\n\
+Try it in test mode (F5).",
+    ),
+    (
+        "tab:tracking",
+        "Rastreo",
+        "Tracking",
+        "Ajustes finos de cómo el modelo sigue a tu cara; antes estaban fijos.\n\
+• Ángulo máximo de la cabeza: cuánto inclina la cara cuando inclinas la cabeza al máximo.\n\
+• Cuello y torso: cuánto siguen a la cabeza.\n\
+• Fuerza del cabeceo: cuánto suben y bajan las partes de la cara al asentir.\n\
+En «Avanzado» están los accesorios. Se guardan con el modelo.",
+        "Fine settings for how the model follows your face; they used to be fixed.\n\
+• Head max angle: how far the face tilts when you tilt your head to the limit.\n\
+• Neck and torso: how much they follow the head.\n\
+• Nod strength: how much the face parts rise and fall when you nod.\n\
+Accessories are under \"Advanced\". They are saved with the model.",
+    ),
+    (
         "tab:variations",
         "Variaciones",
         "Variations",
@@ -161,7 +189,7 @@ mod tests {
                 assert!(!t.is_empty() && b.len() > 20);
             }
         }
-        assert_eq!(seen.len(), 12);
+        assert_eq!(seen.len(), 14);
         assert!(entry("nada", true).is_none());
     }
 }
