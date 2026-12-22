@@ -194,6 +194,13 @@ pub struct App {
     pub(crate) canvas_min: f32,
     /// Ancho del panel lateral (se ajusta arrastrando su borde; no depende del contenido).
     pub(crate) panel_w: f32,
+    /// Ancho de la lista de capas en la fase 3 y fracción de alto en la fase 1.
+    pub(crate) layers_side_w: f32,
+    pub(crate) layers_top_frac: f32,
+    /// Ancho del panel antes de pasar a la fase 3 (para volver a él).
+    panel_w_before: Option<f32>,
+    ui_saved: String,
+    ui_saved_at: std::time::Instant,
     close_confirmed: bool,
     pub(crate) restart_asked: Option<String>,
     /// Elemento y variación elegidos en la pestaña Variaciones.
@@ -487,6 +494,7 @@ fn read_image(path: &str) -> Result<Source, String> {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        let ui0 = load_ui_state();
         // Más aire entre controles y botones menos apretados.
         cc.egui_ctx.style_mut(|style| {
             style.spacing.item_spacing = Vec2::new(9.0, 7.0);
@@ -520,7 +528,7 @@ impl App {
             parts: HashMap::new(),
             layer_part: HashMap::new(),
             tool: Tool::Select,
-            tab: Tab::Props,
+            tab: tab_from_index(ui0.tab),
             view: 0,
             turn: 0.0,
             mirrored: false,
@@ -538,9 +546,9 @@ impl App {
             gizmo: Gizmo::default(),
             pixel: PixelArt::load(),
             tracker: Tracker::load(),
-            show_tracking: false,
+            show_tracking: ui0.tracking,
             open_calibration: false,
-            show_console: false,
+            show_console: ui0.console,
             updater: crate::updater::Updater::new(),
             update_started: false,
             update_notified: false,
@@ -558,17 +566,22 @@ impl App {
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
             files_open: true,
-            show_files: true,
+            show_files: ui0.files,
             file_thumbs: HashMap::new(),
             layers_max: false,
-            layers_place: LayersPlace::Top,
+            layers_place: [LayersPlace::Top, LayersPlace::Collapsed, LayersPlace::Side][ui0.place as usize],
             canvas_min: load_canvas_min(),
-            panel_w: 350.0,
+            panel_w: ui0.panel_w,
+            layers_side_w: ui0.side_w,
+            layers_top_frac: ui0.top_frac,
+            panel_w_before: None,
+            ui_saved: String::new(),
+            ui_saved_at: std::time::Instant::now(),
             close_confirmed: false,
             restart_asked: None,
             var_root: None,
             var_edit: None,
-            show_perf: false,
+            show_perf: ui0.perf,
             show_frame: true,
             frame_size: load_canvas(),
             perf: Default::default(),
@@ -1848,6 +1861,7 @@ impl App {
         let rows = self.model.rows();
         let list_height = (ui.available_height() - 6.0).max(40.0);
         egui::ScrollArea::vertical().id_salt("capas").max_height(list_height).auto_shrink([false, false]).show(ui, |ui| {
+            let eye_right = ui.max_rect().right().min(ui.clip_rect().right());
             let mut previous: Option<u32> = None;
             let mut rects: Vec<(u32, Rect)> = Vec::new();
             let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
@@ -1867,7 +1881,7 @@ impl App {
                         ui.add_space(FOLD_WIDTH + ui.spacing().item_spacing.x);
                     }
                     // El ojo va pegado al borde derecho de la fila.
-                    let eye_at = Pos2::new(ui.max_rect().right() - 12.0, ui.min_rect().center().y);
+                    let eye_at = Pos2::new(eye_right - 12.0, ui.min_rect().center().y);
                     if eye_button(ui, id, visible, eye_at).on_hover_text(tr("Ocultar o mostrar (H)")).clicked() {
                         self.toggle_visibility(id);
                         visible = self.model.get(id).map_or(visible, |l| l.visible);
@@ -4063,6 +4077,35 @@ pub(crate) fn save_canvas(size: [f32; 2]) {
     }
 }
 
+fn tab_index(t: Tab) -> u8 {
+    match t {
+        Tab::Layers | Tab::Props => 0,
+        Tab::Variations => 1,
+        Tab::Expressions => 2,
+        Tab::Bones => 3,
+        Tab::Parallax => 4,
+        Tab::Tracking => 5,
+    }
+}
+
+fn tab_from_index(n: u8) -> Tab {
+    match n {
+        1 => Tab::Variations,
+        2 => Tab::Expressions,
+        3 => Tab::Bones,
+        4 => Tab::Parallax,
+        5 => Tab::Tracking,
+        _ => Tab::Props,
+    }
+}
+
+pub(crate) fn load_ui_state() -> livevt2d::uistate::UiState {
+    settings_file("interfaz.txt")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| livevt2d::uistate::UiState::from_text(&t))
+        .unwrap_or_default()
+}
+
 pub(crate) fn load_canvas_min() -> f32 {
     settings_file("mesa_min.txt")
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -4365,12 +4408,30 @@ impl eframe::App for App {
         });
         egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
         self.floating_windows(ctx);
+        self.persist_ui();
     }
 
 }
 
 impl App {
     /// Contenido del panel de la derecha: pestañas y su contenido.
+    /// Cambia la fase de las capas; al pasar a la 3 el panel se ensancha (y vuelve al salir).
+    pub(crate) fn set_place(&mut self, place: LayersPlace) {
+        if place == self.layers_place {
+            return;
+        }
+        if place == LayersPlace::Side {
+            self.panel_w_before = Some(self.panel_w);
+            self.panel_w = self.panel_w * 2.0;
+        } else if self.layers_place == LayersPlace::Side {
+            if let Some(w) = self.panel_w_before.take() {
+                self.panel_w = w;
+            }
+        }
+        self.layers_place = place;
+        self.layers_max = false;
+    }
+
     fn side_panel(&mut self, ui: &mut egui::Ui) {
         match self.layers_place {
             LayersPlace::Top if self.layers_max => {
@@ -4378,14 +4439,31 @@ impl App {
                 self.layers_tab(ui);
             }
             LayersPlace::Top => {
-                let height = (ui.available_height() * 0.42).max(180.0);
-                egui::TopBottomPanel::top("capas_fijas").exact_height(height).show_inside(ui, |ui| {
-                    self.layers_header(ui, true);
-                    self.layers_tab(ui);
+                let total = ui.available_height();
+                let width = ui.available_width();
+                let height = (total * self.layers_top_frac).clamp(120.0, (total - 160.0).max(120.0));
+                ui.allocate_ui(egui::vec2(width, height), |ui| {
+                    ui.set_height(height);
+                    ui.set_max_width(width);
+                    ui.vertical(|ui| {
+                        self.layers_header(ui, true);
+                        self.layers_tab(ui);
+                    });
                 });
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add_space(6.0);
+                // Separador "=" para repartir el alto.
+                let (r, grip) = ui.allocate_exact_size(egui::vec2(width, 14.0), Sense::drag());
+                if grip.hovered() || grip.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                }
+                if grip.dragged() {
+                    self.layers_top_frac = ((height + grip.drag_delta().y) / total.max(1.0)).clamp(0.15, 0.8);
+                }
+                let color = if grip.hovered() || grip.dragged() { Color32::from_gray(200) } else { Color32::from_gray(120) };
+                ui.painter().line_segment([Pos2::new(r.left(), r.center().y), Pos2::new(r.right(), r.center().y)], Stroke::new(1.0, Color32::from_gray(60)));
+                for dy in [-2.5f32, 2.5] {
+                    let y = r.center().y + dy;
+                    ui.painter().line_segment([Pos2::new(r.center().x - 18.0, y), Pos2::new(r.center().x + 18.0, y)], Stroke::new(2.2, color));
+                }
                 self.tabs_area(ui);
             }
             place => {
@@ -4393,28 +4471,22 @@ impl App {
                 let total = ui.available_width();
                 let height = ui.available_height();
                 let strip = 30.0;
-                let layers_w = if place == LayersPlace::Side { livevt2d::math::layers_width(total - strip) } else { 0.0 };
-                let tabs_w = (total - strip - layers_w - 2.0 * ui.spacing().item_spacing.x).max(100.0);
+                let gap = ui.spacing().item_spacing.x;
+                let grip_w = 12.0;
+                let layers_w = if place == LayersPlace::Side {
+                    self.layers_side_w.clamp(140.0, (total - strip - grip_w - 3.0 * gap - 160.0).max(140.0))
+                } else {
+                    0.0
+                };
+                let tabs_w = if place == LayersPlace::Side {
+                    (total - strip - layers_w - grip_w - 3.0 * gap).max(100.0)
+                } else {
+                    (total - strip - gap).max(100.0)
+                };
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui(egui::vec2(strip, height), |ui| {
                         ui.set_width(strip);
-                        ui.vertical_centered(|ui| {
-                            if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Restaurar las capas encima de las pestañas")).clicked() {
-                                self.layers_place = LayersPlace::Top;
-                            }
-                            let (dx, tip, next) = if place == LayersPlace::Collapsed {
-                                (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
-                            } else {
-                                (1.0, "Plegar las capas", LayersPlace::Collapsed)
-                            };
-                            if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
-                                self.layers_place = next;
-                            }
-                            ui.add_space(6.0);
-                            for ch in tr("Capas").chars() {
-                                ui.label(ch.to_string());
-                            }
-                        });
+                        self.layers_button(ui, place);
                     });
                     if place == LayersPlace::Side {
                         ui.allocate_ui(egui::vec2(layers_w, height), |ui| {
@@ -4425,6 +4497,20 @@ impl App {
                                 self.layers_tab(ui);
                             });
                         });
+                        // Separador "||" para repartir el ancho.
+                        let (r, grip) = ui.allocate_exact_size(egui::vec2(grip_w, height), Sense::drag());
+                        if grip.hovered() || grip.dragged() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                        }
+                        if grip.dragged() {
+                            self.layers_side_w = (layers_w + grip.drag_delta().x).max(140.0);
+                        }
+                        let color = if grip.hovered() || grip.dragged() { Color32::from_gray(200) } else { Color32::from_gray(120) };
+                        ui.painter().line_segment([Pos2::new(r.center().x, r.top()), Pos2::new(r.center().x, r.bottom())], Stroke::new(1.0, Color32::from_gray(60)));
+                        for dx in [-2.5f32, 2.5] {
+                            let x = r.center().x + dx;
+                            ui.painter().line_segment([Pos2::new(x, r.center().y - 14.0), Pos2::new(x, r.center().y + 14.0)], Stroke::new(2.2, color));
+                        }
                     }
                     ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
                         ui.set_width(tabs_w);
@@ -4433,6 +4519,63 @@ impl App {
                     });
                 });
             }
+        }
+    }
+
+    /// El botón pequeño de las fases 2 y 3: dos flechas y el título girado.
+    fn layers_button(&mut self, ui: &mut egui::Ui, place: LayersPlace) {
+        egui::Frame::none().fill(Color32::from_gray(36)).rounding(6.0).inner_margin(3.0).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Restaurar las capas encima de las pestañas")).clicked() {
+                self.set_place(LayersPlace::Top);
+            }
+            let (dx, tip, next) = if place == LayersPlace::Collapsed {
+                (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
+            } else {
+                (1.0, "Plegar las capas", LayersPlace::Collapsed)
+            };
+            if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
+                self.set_place(next);
+            }
+            // Título girado 90° en sentido antihorario.
+            let galley = ui.painter().layout_no_wrap(tr("Capas"), egui::FontId::proportional(13.0), Color32::LIGHT_GRAY);
+            let (gw, gh) = (galley.size().x, galley.size().y);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, gw + 8.0), Sense::hover());
+            let pos = Pos2::new(r.center().x - gh / 2.0, r.bottom() - 4.0);
+            ui.painter().add(Shape::from(egui::epaint::TextShape::new(pos, galley, Color32::LIGHT_GRAY).with_angle(-std::f32::consts::FRAC_PI_2)));
+        });
+    }
+
+    /// Guarda la interfaz cuando cambia (como mucho dos veces por segundo).
+    pub(crate) fn persist_ui(&mut self) {
+        if self.ui_saved_at.elapsed().as_millis() < 500 {
+            return;
+        }
+        let text = livevt2d::uistate::UiState {
+            place: match self.layers_place {
+                LayersPlace::Top => 0,
+                LayersPlace::Collapsed => 1,
+                LayersPlace::Side => 2,
+            },
+            tab: tab_index(self.tab),
+            panel_w: self.panel_w,
+            side_w: self.layers_side_w,
+            top_frac: self.layers_top_frac,
+            files: self.show_files,
+            console: self.show_console,
+            perf: self.show_perf,
+            tracking: self.show_tracking,
+        }
+        .to_text();
+        self.ui_saved_at = std::time::Instant::now();
+        if text != self.ui_saved {
+            if let Some(path) = settings_file("interfaz.txt") {
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = std::fs::write(path, &text);
+            }
+            self.ui_saved = text;
         }
     }
 
@@ -4483,7 +4626,7 @@ impl App {
                         self.layers_max = !self.layers_max;
                     }
                     if arrow_button(ui, -1.0, 0.0).on_hover_text(tr("Plegar las capas a un lado")).clicked() {
-                        self.layers_place = LayersPlace::Collapsed;
+                        self.set_place(LayersPlace::Collapsed);
                         self.layers_max = false;
                     }
                     ui.add_space(4.0);

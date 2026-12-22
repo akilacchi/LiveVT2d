@@ -14,5 +14,6 @@ pub mod recent;
 pub mod thumb;
 pub mod sim;
 pub mod tracking;
+pub mod uistate;
 pub mod update;
 pub mod zone;

@@ -498,3 +498,10 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 - Capas con tres fases como en el diseño: 1) arriba, con + y tuerca junto al título, "|" y los botones << y ^ (maximizar); 2) plegadas como un botón vertical junto a las pestañas (v = fase 1, << = fase 3); 3) lista vertical al lado de las pestañas (v = fase 1, >> = fase 2).
 - Duplicar y Exportar como PNG pasan al menú del clic derecho de una capa.
 - El ancho del panel lateral ya no depende del contenido: se cambia arrastrando su borde izquierdo (respeta el ancho mínimo de la mesa de trabajo).
+
+## 0.27.0
+- Fase 2/3: el botón de capas es pequeño (no ocupa todo el alto) y el título "Capas" va girado 90° antihorario.
+- Fase 3: el panel se ensancha al doble (y vuelve a su ancho al salir); separador "||" arrastrable entre capas y pestañas.
+- Fase 1: separador "=" arrastrable entre capas y pestañas.
+- Los ojos de visibilidad se alinean siempre al borde derecho de la lista de capas.
+- La interfaz se recuerda al cerrar (interfaz.txt): fase de capas, pestaña, anchos, alto de capas y ventanas de Ver (Archivos, Consola, Rendimiento, Rastreo). El ancho mínimo de la mesa y el tamaño de la interfaz ya se guardaban.

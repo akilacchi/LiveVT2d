@@ -1558,3 +1558,16 @@ fn limites_del_panel_lateral() {
     assert!(layers_width(300.0) >= 140.0 && layers_width(300.0) <= 300.0);
     assert!(layers_width(1000.0) <= 840.0);
 }
+
+#[test]
+fn el_estado_de_la_interfaz_se_guarda_y_se_lee() {
+    use livevt2d::uistate::UiState;
+    let s = UiState { place: 2, tab: 4, panel_w: 700.0, side_w: 320.0, top_frac: 0.5, files: false, console: true, perf: true, tracking: false };
+    assert_eq!(UiState::from_text(&s.to_text()), s);
+    // Texto roto o valores absurdos no rompen nada.
+    let r = UiState::from_text("place=9\npanel_w=abc\ntop_frac=7\nbasura\n");
+    assert_eq!(r.place, 0);
+    assert_eq!(r.panel_w, 350.0);
+    assert!(r.top_frac <= 0.8);
+    assert_eq!(UiState::from_text(""), UiState::default());
+}
