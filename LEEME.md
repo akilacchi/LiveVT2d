@@ -508,3 +508,6 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 
 ## 0.27.1
 - Arreglado: en las fases 2 y 3 el botón de capas ponía las flechas una al lado de la otra (ocupaba ~90 px en vez de 30) y empujaba las pestañas fuera del panel, por eso el título de las pestañas no saltaba de línea. Ahora las flechas van una sobre otra y el título girado debajo, como en el diseño.
+
+## 0.27.2
+- La solapa de capas (fases 2 y 3) imita la de un divisor de carpeta: pestaña con borde redondeado pegada al costado de su página (en la fase 2 la página son las pestañas; en la 3, la lista de capas), con las flechas apiladas y "Capas" girado. El separador "||" queda entre la página de capas y las pestañas.

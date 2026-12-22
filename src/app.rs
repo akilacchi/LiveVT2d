@@ -4468,33 +4468,41 @@ impl App {
             }
             place => {
                 // Disposición manual (sin paneles anidados, que hacían crecer el lateral sin fin).
+                // La "solapa" de las capas es como la de un divisor de carpeta pegada a una página.
                 let total = ui.available_width();
                 let height = ui.available_height();
                 let strip = 30.0;
                 let gap = ui.spacing().item_spacing.x;
                 let grip_w = 12.0;
-                let layers_w = if place == LayersPlace::Side {
-                    self.layers_side_w.clamp(140.0, (total - strip - grip_w - 3.0 * gap - 160.0).max(140.0))
+                let pad = 6.0 + 2.0; // margen interior y borde de cada página, a cada lado
+                let side = place == LayersPlace::Side;
+                let layers_w = if side {
+                    self.layers_side_w.clamp(140.0, (total - strip - grip_w - gap - 160.0).max(140.0))
                 } else {
                     0.0
                 };
-                let tabs_w = if place == LayersPlace::Side {
-                    (total - strip - layers_w - grip_w - 3.0 * gap).max(100.0)
-                } else {
-                    (total - strip - gap).max(100.0)
-                };
+                let tabs_w = if side { (total - strip - layers_w - grip_w - gap).max(100.0) } else { (total - strip).max(100.0) };
+                let page_fill = Color32::from_gray(31);
+                let page_edge = Stroke::new(1.0, Color32::from_gray(85));
+                let mut tab_rect: Option<Rect> = None;
                 ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
                     ui.allocate_ui(egui::vec2(strip, height), |ui| {
                         ui.set_width(strip);
-                        self.layers_button(ui, place);
+                        ui.add_space(10.0);
+                        tab_rect = Some(self.layers_button(ui, place, page_fill, page_edge));
                     });
-                    if place == LayersPlace::Side {
+                    if side {
                         ui.allocate_ui(egui::vec2(layers_w, height), |ui| {
-                            ui.set_width(layers_w);
-                            ui.set_max_width(layers_w);
-                            ui.vertical(|ui| {
-                                self.layers_header(ui, false);
-                                self.layers_tab(ui);
+                            ui.spacing_mut().item_spacing.x = gap;
+                            egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
+                                ui.set_width(layers_w - pad);
+                                ui.set_max_width(layers_w - pad);
+                                ui.set_height((height - pad).max(60.0));
+                                ui.vertical(|ui| {
+                                    self.layers_header(ui, false);
+                                    self.layers_tab(ui);
+                                });
                             });
                         });
                         // Separador "||" para repartir el ancho.
@@ -4506,47 +4514,71 @@ impl App {
                             self.layers_side_w = (layers_w + grip.drag_delta().x).max(140.0);
                         }
                         let color = if grip.hovered() || grip.dragged() { Color32::from_gray(200) } else { Color32::from_gray(120) };
-                        ui.painter().line_segment([Pos2::new(r.center().x, r.top()), Pos2::new(r.center().x, r.bottom())], Stroke::new(1.0, Color32::from_gray(60)));
                         for dx in [-2.5f32, 2.5] {
                             let x = r.center().x + dx;
                             ui.painter().line_segment([Pos2::new(x, r.center().y - 14.0), Pos2::new(x, r.center().y + 14.0)], Stroke::new(2.2, color));
                         }
+                        ui.add_space(gap);
+                        ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            ui.set_width(tabs_w);
+                            ui.set_max_width(tabs_w);
+                            ui.vertical(|ui| self.tabs_area(ui));
+                        });
+                    } else {
+                        ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
+                                ui.set_width(tabs_w - pad);
+                                ui.set_max_width(tabs_w - pad);
+                                ui.set_height((height - pad).max(60.0));
+                                ui.vertical(|ui| self.tabs_area(ui));
+                            });
+                        });
                     }
-                    ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
-                        ui.set_width(tabs_w);
-                        ui.set_max_width(tabs_w);
-                        ui.vertical(|ui| self.tabs_area(ui));
-                    });
                 });
+                // Une la solapa con su página: se borra el borde que las separa.
+                if let Some(t) = tab_rect {
+                    ui.painter().line_segment(
+                        [Pos2::new(t.right(), t.top() + 1.5), Pos2::new(t.right(), t.bottom() - 1.5)],
+                        Stroke::new(2.0, page_fill),
+                    );
+                }
             }
         }
     }
 
-    /// El botón pequeño de las fases 2 y 3: dos flechas y el título girado.
-    fn layers_button(&mut self, ui: &mut egui::Ui, place: LayersPlace) {
-        egui::Frame::none().fill(Color32::from_gray(36)).rounding(6.0).inner_margin(3.0).show(ui, |ui| {
-            // En vertical (la fila donde va es horizontal y las pondría una al lado de otra).
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Restaurar las capas encima de las pestañas")).clicked() {
-                    self.set_place(LayersPlace::Top);
-                }
-                let (dx, tip, next) = if place == LayersPlace::Collapsed {
-                    (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
-                } else {
-                    (1.0, "Plegar las capas", LayersPlace::Collapsed)
-                };
-                if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
-                    self.set_place(next);
-                }
-                // Título girado 90° en sentido antihorario.
-                let galley = ui.painter().layout_no_wrap(tr("Capas"), egui::FontId::proportional(13.0), Color32::LIGHT_GRAY);
-                let (gw, gh) = (galley.size().x, galley.size().y);
-                let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, gw + 8.0), Sense::hover());
-                let pos = Pos2::new(r.center().x - gh / 2.0, r.bottom() - 4.0);
-                ui.painter().add(Shape::from(egui::epaint::TextShape::new(pos, galley, Color32::LIGHT_GRAY).with_angle(-std::f32::consts::FRAC_PI_2)));
+    /// La solapa de las fases 2 y 3: dos flechas y el título girado. Devuelve su rectángulo.
+    fn layers_button(&mut self, ui: &mut egui::Ui, place: LayersPlace, fill: Color32, edge: Stroke) -> Rect {
+        let tab = egui::Frame::none()
+            .fill(fill)
+            .stroke(edge)
+            .rounding(egui::Rounding { nw: 8.0, sw: 8.0, ne: 0.0, se: 0.0 })
+            .inner_margin(3.0)
+            .show(ui, |ui| {
+                // En vertical (la fila donde va es horizontal y las pondría una al lado de otra).
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Restaurar las capas encima de las pestañas")).clicked() {
+                        self.set_place(LayersPlace::Top);
+                    }
+                    let (dx, tip, next) = if place == LayersPlace::Collapsed {
+                        (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
+                    } else {
+                        (1.0, "Plegar las capas", LayersPlace::Collapsed)
+                    };
+                    if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
+                        self.set_place(next);
+                    }
+                    // Título girado 90° en sentido antihorario.
+                    let galley = ui.painter().layout_no_wrap(tr("Capas"), egui::FontId::proportional(13.0), Color32::LIGHT_GRAY);
+                    let (gw, gh) = (galley.size().x, galley.size().y);
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, gw + 8.0), Sense::hover());
+                    let pos = Pos2::new(r.center().x - gh / 2.0, r.bottom() - 4.0);
+                    ui.painter().add(Shape::from(egui::epaint::TextShape::new(pos, galley, Color32::LIGHT_GRAY).with_angle(-std::f32::consts::FRAC_PI_2)));
+                });
             });
-        });
+        tab.response.rect
     }
 
     /// Guarda la interfaz cuando cambia (como mucho dos veces por segundo).
