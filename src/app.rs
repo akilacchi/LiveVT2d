@@ -4525,24 +4525,27 @@ impl App {
     /// El botón pequeño de las fases 2 y 3: dos flechas y el título girado.
     fn layers_button(&mut self, ui: &mut egui::Ui, place: LayersPlace) {
         egui::Frame::none().fill(Color32::from_gray(36)).rounding(6.0).inner_margin(3.0).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Restaurar las capas encima de las pestañas")).clicked() {
-                self.set_place(LayersPlace::Top);
-            }
-            let (dx, tip, next) = if place == LayersPlace::Collapsed {
-                (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
-            } else {
-                (1.0, "Plegar las capas", LayersPlace::Collapsed)
-            };
-            if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
-                self.set_place(next);
-            }
-            // Título girado 90° en sentido antihorario.
-            let galley = ui.painter().layout_no_wrap(tr("Capas"), egui::FontId::proportional(13.0), Color32::LIGHT_GRAY);
-            let (gw, gh) = (galley.size().x, galley.size().y);
-            let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, gw + 8.0), Sense::hover());
-            let pos = Pos2::new(r.center().x - gh / 2.0, r.bottom() - 4.0);
-            ui.painter().add(Shape::from(egui::epaint::TextShape::new(pos, galley, Color32::LIGHT_GRAY).with_angle(-std::f32::consts::FRAC_PI_2)));
+            // En vertical (la fila donde va es horizontal y las pondría una al lado de otra).
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                if arrow_button(ui, 0.0, 1.0).on_hover_text(tr("Restaurar las capas encima de las pestañas")).clicked() {
+                    self.set_place(LayersPlace::Top);
+                }
+                let (dx, tip, next) = if place == LayersPlace::Collapsed {
+                    (-1.0, "Mostrar las capas junto a las pestañas", LayersPlace::Side)
+                } else {
+                    (1.0, "Plegar las capas", LayersPlace::Collapsed)
+                };
+                if arrow_button(ui, dx, 0.0).on_hover_text(tr(tip)).clicked() {
+                    self.set_place(next);
+                }
+                // Título girado 90° en sentido antihorario.
+                let galley = ui.painter().layout_no_wrap(tr("Capas"), egui::FontId::proportional(13.0), Color32::LIGHT_GRAY);
+                let (gw, gh) = (galley.size().x, galley.size().y);
+                let (r, _) = ui.allocate_exact_size(egui::vec2(22.0, gw + 8.0), Sense::hover());
+                let pos = Pos2::new(r.center().x - gh / 2.0, r.bottom() - 4.0);
+                ui.painter().add(Shape::from(egui::epaint::TextShape::new(pos, galley, Color32::LIGHT_GRAY).with_angle(-std::f32::consts::FRAC_PI_2)));
+            });
         });
     }
 

@@ -505,3 +505,6 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 - Fase 1: separador "=" arrastrable entre capas y pestañas.
 - Los ojos de visibilidad se alinean siempre al borde derecho de la lista de capas.
 - La interfaz se recuerda al cerrar (interfaz.txt): fase de capas, pestaña, anchos, alto de capas y ventanas de Ver (Archivos, Consola, Rendimiento, Rastreo). El ancho mínimo de la mesa y el tamaño de la interfaz ya se guardaban.
+
+## 0.27.1
+- Arreglado: en las fases 2 y 3 el botón de capas ponía las flechas una al lado de la otra (ocupaba ~90 px en vez de 30) y empujaba las pestañas fuera del panel, por eso el título de las pestañas no saltaba de línea. Ahora las flechas van una sobre otra y el título girado debajo, como en el diseño.
