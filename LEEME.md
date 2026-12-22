@@ -511,3 +511,6 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 
 ## 0.27.2
 - La solapa de capas (fases 2 y 3) imita la de un divisor de carpeta: pestaña con borde redondeado pegada al costado de su página (en la fase 2 la página son las pestañas; en la 3, la lista de capas), con las flechas apiladas y "Capas" girado. El separador "||" queda entre la página de capas y las pestañas.
+
+## 0.27.3
+- La solapa de capas (fases 2 y 3) se dibuja en primer plano, sobresaliendo por encima de la mesa de trabajo; se eliminó la columna de fondo que la contenía y la página ocupa todo el ancho del panel.

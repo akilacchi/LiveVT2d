@@ -4468,34 +4468,29 @@ impl App {
             }
             place => {
                 // Disposición manual (sin paneles anidados, que hacían crecer el lateral sin fin).
-                // La "solapa" de las capas es como la de un divisor de carpeta pegada a una página.
+                // La "solapa" de las capas es como la de un divisor de carpeta: va pegada al borde
+                // izquierdo de su página y sobresale por encima de la mesa de trabajo.
                 let total = ui.available_width();
                 let height = ui.available_height();
-                let strip = 30.0;
                 let gap = ui.spacing().item_spacing.x;
                 let grip_w = 12.0;
                 let pad = 6.0 + 2.0; // margen interior y borde de cada página, a cada lado
                 let side = place == LayersPlace::Side;
                 let layers_w = if side {
-                    self.layers_side_w.clamp(140.0, (total - strip - grip_w - gap - 160.0).max(140.0))
+                    self.layers_side_w.clamp(140.0, (total - grip_w - gap - 160.0).max(140.0))
                 } else {
                     0.0
                 };
-                let tabs_w = if side { (total - strip - layers_w - grip_w - gap).max(100.0) } else { (total - strip).max(100.0) };
+                let tabs_w = if side { (total - layers_w - grip_w - gap).max(100.0) } else { total.max(100.0) };
                 let page_fill = Color32::from_gray(31);
                 let page_edge = Stroke::new(1.0, Color32::from_gray(85));
-                let mut tab_rect: Option<Rect> = None;
+                let mut page_rect: Option<Rect> = None;
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.allocate_ui(egui::vec2(strip, height), |ui| {
-                        ui.set_width(strip);
-                        ui.add_space(10.0);
-                        tab_rect = Some(self.layers_button(ui, place, page_fill, page_edge));
-                    });
                     if side {
                         ui.allocate_ui(egui::vec2(layers_w, height), |ui| {
                             ui.spacing_mut().item_spacing.x = gap;
-                            egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
+                            let shown = egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
                                 ui.set_width(layers_w - pad);
                                 ui.set_max_width(layers_w - pad);
                                 ui.set_height((height - pad).max(60.0));
@@ -4504,6 +4499,7 @@ impl App {
                                     self.layers_tab(ui);
                                 });
                             });
+                            page_rect = Some(shown.response.rect);
                         });
                         // Separador "||" para repartir el ancho.
                         let (r, grip) = ui.allocate_exact_size(egui::vec2(grip_w, height), Sense::drag());
@@ -4528,24 +4524,36 @@ impl App {
                     } else {
                         ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
                             ui.spacing_mut().item_spacing.x = gap;
-                            egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
+                            let shown = egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
                                 ui.set_width(tabs_w - pad);
                                 ui.set_max_width(tabs_w - pad);
                                 ui.set_height((height - pad).max(60.0));
                                 ui.vertical(|ui| self.tabs_area(ui));
                             });
+                            page_rect = Some(shown.response.rect);
                         });
                     }
                 });
-                // Une la solapa con su página: se borra el borde que las separa.
-                if let Some(t) = tab_rect {
-                    ui.painter().line_segment(
-                        [Pos2::new(t.right(), t.top() + 1.5), Pos2::new(t.right(), t.bottom() - 1.5)],
-                        Stroke::new(2.0, page_fill),
-                    );
+                if let Some(page) = page_rect {
+                    self.layers_tab_flap(ui.ctx(), page, place, page_fill, page_edge);
                 }
             }
         }
+    }
+
+    /// Dibuja la solapa en primer plano, pegada al borde izquierdo de `page` (sobre la mesa de trabajo).
+    fn layers_tab_flap(&mut self, ctx: &egui::Context, page: Rect, place: LayersPlace, fill: Color32, edge: Stroke) {
+        // Ancho de la solapa: 22 de la flecha + margen 3+3 + borde 1+1.
+        let width = 30.0;
+        let pos = Pos2::new(page.left() - width, page.top() + 10.0);
+        egui::Area::new(egui::Id::new("solapa_capas")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+            let tab = self.layers_button(ui, place, fill, edge);
+            // Une la solapa con su página: se borra el borde que las separa.
+            ui.painter().line_segment(
+                [Pos2::new(tab.right(), tab.top() + 1.5), Pos2::new(tab.right(), tab.bottom() - 1.5)],
+                Stroke::new(2.0, fill),
+            );
+        });
     }
 
     /// La solapa de las fases 2 y 3: dos flechas y el título girado. Devuelve su rectángulo.
