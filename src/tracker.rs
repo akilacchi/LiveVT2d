@@ -694,7 +694,7 @@ impl App {
         let mut moved = q;
         if let (Some(ph), Some(live)) = (&h.physics, self.live.get(&host)) {
             if live.len() == ph.points.len() {
-                moved = sim::hang(moved, &ph.ropes(), live);
+                moved = ph.hang(moved, &ph.ropes(), live);
             }
         }
         if let Some(live) = self.chain_live.get(&host) {

@@ -40,6 +40,18 @@ pub fn skin_limited(p: V2, rest: &[V2], pose: &[V2], limit: f32) -> V2 {
     sum * (1.0 / total)
 }
 
+/// Cuánto le afectan las físicas a un punto (0 = nada, 1 = todo) según las zonas
+/// inmunes: dentro del radio no se mueve y el borde se desvanece hasta 1,35 veces el radio.
+pub fn immunity(p: V2, zones: &[(V2, f32)]) -> f32 {
+    let mut k: f32 = 1.0;
+    for &(c, r) in zones {
+        let d = (p - c).len();
+        let t = ((d - r) / (r * 0.35).max(1e-3)).clamp(0.0, 1.0);
+        k = k.min(t * t * (3.0 - 2.0 * t));
+    }
+    k
+}
+
 /// Cuánto sigue un punto a una cuerda: nada en el anclaje y por detrás de él,
 /// del todo a partir del primer tercio.
 fn follow(p: V2, rope: &[V2; 3]) -> f32 {

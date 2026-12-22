@@ -1571,3 +1571,39 @@ fn el_estado_de_la_interfaz_se_guarda_y_se_lee() {
     assert!(r.top_frac <= 0.8);
     assert_eq!(UiState::from_text(""), UiState::default());
 }
+
+#[test]
+fn las_zonas_inmunes_no_se_mueven_con_las_fisicas() {
+    use livevt2d::model::Physics;
+    use livevt2d::math::v2;
+    let rest = [[v2(0.0, 0.0), v2(0.0, 50.0), v2(0.0, 100.0)]];
+    let live = [[v2(0.0, 0.0), v2(40.0, 50.0), v2(80.0, 90.0)]];
+    let mut ph = Physics::default();
+    let p = v2(0.0, 90.0);
+    let free = ph.hang(p, &rest, &live);
+    assert!((free - p).len() > 1.0, "sin zona se mueve");
+    ph.frozen.push((v2(0.0, 90.0), 20.0));
+    assert_eq!(ph.hang(p, &rest, &live), p, "dentro de la zona no se mueve");
+    // Lejos de la zona sigue moviéndose igual.
+    let far = v2(0.0, 60.0);
+    let moved = ph.hang(far, &rest, &live);
+    ph.frozen.clear();
+    assert_eq!(moved, ph.hang(far, &rest, &live));
+}
+
+#[test]
+fn las_zonas_inmunes_se_guardan_en_el_proyecto() {
+    use livevt2d::model::Physics;
+    use livevt2d::math::v2;
+    let mut m = livevt2d::model::Model::default();
+    let id = m.add("pelo", false);
+    let mut ph = Physics::default();
+    ph.points.push((v2(1.0, 2.0), v2(3.0, 4.0)));
+    ph.frozen.push((v2(5.0, 6.0), 7.0));
+    m.get_mut(id).unwrap().physics = Some(ph);
+    let text = livevt2d::project::save(&m, &[]);
+    let (back, _) = livevt2d::project::load(&text).unwrap();
+    let got = back.get(id).unwrap().physics.clone().unwrap();
+    assert_eq!(got.frozen, vec![(v2(5.0, 6.0), 7.0)]);
+    assert_eq!(got.points.len(), 1);
+}

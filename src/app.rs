@@ -61,6 +61,9 @@ pub(crate) enum Drag {
     Point(usize),
     PhysAnchor(usize),
     PhysTip(usize),
+    /// Zona inmune nueva (se ajusta el radio) o que se mueve (con el desvío del clic).
+    FreezeSize(usize),
+    FreezeMove(usize, V2),
     Handle(usize),
     Warp(usize),
     /// Recuadro de selección de puntos; la esquina donde empezó.
@@ -186,6 +189,7 @@ pub struct App {
     /// Ventana flotante de archivos y sus miniaturas.
     pub(crate) show_files: bool,
     file_thumbs: HashMap<usize, egui::TextureHandle>,
+    tool_icons: Vec<Option<egui::TextureHandle>>,
     /// La lista de capas ocupa todo el panel de la derecha.
     pub(crate) layers_max: bool,
     /// Dónde están las capas respecto a las pestañas.
@@ -568,6 +572,7 @@ impl App {
             files_open: true,
             show_files: ui0.files,
             file_thumbs: HashMap::new(),
+            tool_icons: Vec::new(),
             layers_max: false,
             layers_place: [LayersPlace::Top, LayersPlace::Collapsed, LayersPlace::Side][ui0.place as usize],
             canvas_min: load_canvas_min(),
@@ -2670,7 +2675,7 @@ impl App {
         if let (Some(ph), Some(live), false) = (&l.physics, self.live.get(&id), flat || editing) {
             let rest = ph.ropes();
             for v in &mut verts {
-                *v = sim::hang(*v, &rest, live);
+                *v = ph.hang(*v, &rest, live);
             }
         }
         if !editing {
@@ -3068,6 +3073,30 @@ impl App {
             });
         }
 
+        // El lienzo del visor va debajo de las capas y de las herramientas.
+        if self.show_frame && !self.testing {
+            let half = Vec2::new(self.frame_size[0], self.frame_size[1]) * 0.5;
+            let frame = Rect::from_min_max(to_screen(v2(-half.x, -half.y)), to_screen(v2(half.x, half.y)));
+            let line = egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 255, 255, 170));
+            let corners = [frame.min, Pos2::new(frame.max.x, frame.min.y), frame.max, Pos2::new(frame.min.x, frame.max.y)];
+            for n in 0..4 {
+                // Línea discontinua para distinguirla de los bordes de las capas.
+                let (a, b) = (corners[n], corners[(n + 1) % 4]);
+                let length = (b - a).length();
+                let steps = (length / 12.0).max(1.0) as usize;
+                for k in (0..steps).step_by(2) {
+                    let (t0, t1) = (k as f32 / steps as f32, ((k + 1) as f32 / steps as f32).min(1.0));
+                    painter.line_segment([a + (b - a) * t0, a + (b - a) * t1], line);
+                }
+            }
+            painter.text(
+                frame.min + Vec2::new(6.0, 4.0),
+                egui::Align2::LEFT_TOP,
+                trf!("Lienzo del visor · {} × {}", self.frame_size[0] as i32, self.frame_size[1] as i32),
+                egui::FontId::proportional(12.0),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 128),
+            );
+        }
         self.prepare_recolor(ui.ctx());
         let mut triangle_sets: HashMap<sim::Dim, Vec<[usize; 3]>> = HashMap::new();
         let order = self.model.tree();
@@ -3122,29 +3151,6 @@ impl App {
             }
             self.toolbar(ui, rect);
         }
-        if self.show_frame && !self.testing {
-            let half = Vec2::new(self.frame_size[0], self.frame_size[1]) * 0.5;
-            let frame = Rect::from_min_max(to_screen(v2(-half.x, -half.y)), to_screen(v2(half.x, half.y)));
-            let line = egui::Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 255, 255, 170));
-            let corners = [frame.min, Pos2::new(frame.max.x, frame.min.y), frame.max, Pos2::new(frame.min.x, frame.max.y)];
-            for n in 0..4 {
-                // Línea discontinua para distinguirla de los bordes de las capas.
-                let (a, b) = (corners[n], corners[(n + 1) % 4]);
-                let length = (b - a).length();
-                let steps = (length / 12.0).max(1.0) as usize;
-                for k in (0..steps).step_by(2) {
-                    let (t0, t1) = (k as f32 / steps as f32, ((k + 1) as f32 / steps as f32).min(1.0));
-                    painter.line_segment([a + (b - a) * t0, a + (b - a) * t1], line);
-                }
-            }
-            painter.text(
-                frame.min + Vec2::new(6.0, 4.0),
-                egui::Align2::LEFT_TOP,
-                trf!("Lienzo del visor · {} × {}", self.frame_size[0] as i32, self.frame_size[1] as i32),
-                egui::FontId::proportional(12.0),
-                Color32::from_rgba_unmultiplied(255, 255, 255, 190),
-            );
-        }
         self.notices(ui, rect);
     }
 
@@ -3184,7 +3190,7 @@ impl App {
             Tool::Anchor => ("Haz clic donde debe girar la capa.", false),
             Tool::Deform => ("Arrastra los puntos para curvar. Ctrl+clic elige varios; Alt+arrastrar, con un recuadro.", false),
             Tool::Chain => ("Clic añade un eslabón · arrastra para deformar · clic derecho borra", false),
-            Tool::Physics => ("Clic añade un punto del que colgar · arrastra el rombo o la punta · clic derecho quita", false),
+            Tool::Physics => ("Clic añade un punto del que colgar · arrastra el rombo o la punta · clic derecho quita · Mayús+arrastrar: zona inmune", false),
             Tool::Pen if self.pen_poly.is_some() => ("Falta un paso: haz clic donde va el punto de anclaje (Enter = centro, Esc = cancelar)", true),
             Tool::Pen if self.pen.len() >= 3 => ("Cierra la zona con un clic en el primer nodo (o Enter) · Retroceso borra el último", false),
             Tool::Magic => ("Clic selecciona por color y contraste · Mayús suma · Alt resta · el menú de la herramienta quita el fondo", false),
@@ -3393,6 +3399,15 @@ impl App {
 
         // Físicas: rombo amarillo (anclaje fijo) y punta libre.
         if let Some(ph) = &l.physics {
+            if self.tool == Tool::Physics {
+                // Zonas inmunes: círculo lleno (nada se mueve) y un aro más suave alrededor.
+                let ice = Color32::from_rgb(90, 200, 255);
+                for &(c, r) in &ph.frozen {
+                    let (centre, radius) = (at(c), (at(c + v2(r, 0.0)) - at(c)).length());
+                    painter.circle(centre, radius * 1.35, Color32::TRANSPARENT, Stroke::new(1.0, Color32::from_rgba_unmultiplied(90, 200, 255, 110)));
+                    painter.circle(centre, radius, Color32::from_rgba_unmultiplied(90, 200, 255, 60), Stroke::new(1.5, ice));
+                }
+            }
             let yellow = TOOLS[3].1;
             let ropes = match self.live.get(&id) {
                 Some(live) if self.tool != Tool::Physics && live.len() == ph.points.len() => live.clone(),
@@ -3526,6 +3541,17 @@ impl App {
         }
         if response.secondary_clicked() && self.tool == Tool::Physics {
             if let (Some(screen), Some(id)) = (response.interact_pointer_pos(), self.selected()) {
+                if ui.input(|i| i.modifiers.shift) {
+                    // Mayús + clic derecho: quita la zona inmune bajo el puntero.
+                    let local = self.world(id).inverse(to_model(screen));
+                    if let Some(ph) = self.model.get_mut(id).and_then(|l| l.physics.as_mut()) {
+                        if let Some(n) = ph.frozen.iter().position(|&(c, r)| (c - local).len() <= r) {
+                            ph.frozen.remove(n);
+                        }
+                    }
+                    self.ropes.remove(&id);
+                    return;
+                }
                 if let Some((n, _)) = self.near_hang(id, screen, to_screen) {
                     if let Some(l) = self.model.get_mut(id) {
                         if let Some(ph) = &mut l.physics {
@@ -3681,6 +3707,18 @@ impl App {
                     Tool::Anchor => {
                         if let Some(l) = self.model.get_mut(id) {
                             l.set_pivot(local);
+                        }
+                    }
+                    Tool::Physics if shift => {
+                        // Mayús: zonas inmunes a las físicas.
+                        let Some(l) = self.model.get_mut(id) else { return };
+                        let ph = l.physics.get_or_insert_with(Physics::default);
+                        match ph.frozen.iter().position(|&(c, r)| (c - local).len() <= r) {
+                            Some(n) => self.drag = Drag::FreezeMove(n, ph.frozen[n].0 - local),
+                            None => {
+                                ph.frozen.push((local, 6.0));
+                                self.drag = Drag::FreezeSize(ph.frozen.len() - 1);
+                            }
                         }
                     }
                     Tool::Physics => {
@@ -3982,6 +4020,18 @@ impl App {
                             point.1 = world.inverse(p);
                         }
                     }
+                    Drag::FreezeSize(n) => {
+                        let at = world.inverse(p);
+                        if let Some(z) = l.physics.as_mut().and_then(|ph| ph.frozen.get_mut(n)) {
+                            z.1 = (at - z.0).len().max(4.0);
+                        }
+                    }
+                    Drag::FreezeMove(n, off) => {
+                        let at = world.inverse(p);
+                        if let Some(z) = l.physics.as_mut().and_then(|ph| ph.frozen.get_mut(n)) {
+                            z.0 = at + off;
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -3991,6 +4041,9 @@ impl App {
     /// Barra de herramientas tipo dock: crece la que está bajo el ratón (y un poco sus
     /// vecinas), la elegida se queda más grande y se muestra el nombre.
     fn toolbar(&mut self, ui: &mut egui::Ui, canvas: Rect) {
+        if self.tool_icons.is_empty() {
+            self.tool_icons = TOOLS.iter().map(|(tool, _, _)| load_tool_icon(ui.ctx(), *tool)).collect();
+        }
         let mouse = ui.input(|i| i.pointer.hover_pos());
         let zone = toolbar_rect(canvas).expand2(Vec2::new(24.0, 0.0));
         let near = mouse.filter(|p| zone.contains(*p));
@@ -4015,7 +4068,10 @@ impl App {
             if self.tool == tool {
                 painter.rect_stroke(r, 5.0 + size * 0.06, Stroke::new(3.0, Color32::WHITE));
             }
-            icon(painter, tool, r.center(), color, size / 38.0);
+            if let Some(tex) = self.tool_icons.get(n).and_then(|t| t.as_ref()) {
+                let glyph = Rect::from_center_size(r.center(), Vec2::splat(size * 0.86));
+                painter.image(tex.id(), glyph, Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)), Color32::WHITE);
+            }
             if response.hovered() || (near.is_none() && self.tool == tool) {
                 label = Some((r, tip.split(" (").next().unwrap_or(tip)));
             }
@@ -4276,49 +4332,24 @@ fn reticle(painter: &egui::Painter, c: Pos2, fill: Color32) {
     painter.circle_filled(c, 3.0, Color32::WHITE);
 }
 
-fn icon(painter: &egui::Painter, tool: Tool, c: Pos2, background: Color32, s: f32) {
-    let at = |x: f32, y: f32| c + Vec2::new(x, y) * s;
-    let white = Stroke::new(2.5, Color32::WHITE);
+/// Dibujo de cada herramienta (PNG con borde negro, hechos en Inkscape).
+fn tool_icon_bytes(tool: Tool) -> &'static [u8] {
     match tool {
-        Tool::Select => {
-            painter.add(Shape::convex_polygon(vec![at(-7.0, -11.0), at(9.0, 3.0), at(-7.0, 7.0)], Color32::WHITE, Stroke::NONE));
-            painter.line_segment([at(-1.0, 3.0), at(5.0, 12.0)], Stroke::new(3.5, Color32::WHITE));
-        }
-        Tool::Anchor => reticle(painter, c, background),
-        Tool::Chain => {
-            for (x, y) in [(-6.0, -6.0), (0.0, 0.0), (6.0, 6.0)] {
-                painter.circle_stroke(at(x, y), 5.0 * s, white);
-            }
-        }
-        Tool::Physics => {
-            painter.line_segment([at(-10.0, -11.0), at(2.0, -11.0)], white);
-            painter.line_segment([at(-4.0, -11.0), at(5.0, 5.0)], white);
-            painter.circle_filled(at(6.0, 7.0), 6.0 * s, Color32::WHITE);
-        }
-        Tool::Deform => {
-            for k in [-9.0, 0.0, 9.0] {
-                painter.line_segment([at(-10.0, k), at(0.0, k - 4.0)], Stroke::new(1.5, Color32::WHITE));
-                painter.line_segment([at(0.0, k - 4.0), at(10.0, k)], Stroke::new(1.5, Color32::WHITE));
-                for (x, y) in [(-10.0, k), (0.0, k - 4.0), (10.0, k)] {
-                    painter.circle_filled(at(x, y), 2.5 * s, Color32::WHITE);
-                }
-            }
-        }
-        Tool::Magic => {
-            painter.line_segment([at(-9.0, 11.0), at(3.0, -1.0)], Stroke::new(3.5, Color32::WHITE));
-            for (x, y) in [(6.0, -6.0), (0.0, -9.0), (10.0, 0.0)] {
-                painter.circle_filled(at(x, y), 2.5 * s, Color32::WHITE);
-            }
-            painter.line_segment([at(6.0, -11.0), at(6.0, -1.0)], Stroke::new(1.5, Color32::WHITE));
-            painter.line_segment([at(1.0, -6.0), at(11.0, -6.0)], Stroke::new(1.5, Color32::WHITE));
-        }
-        Tool::Pen => {
-            let nib = vec![at(-9.0, 11.0), at(-6.0, -2.0), at(3.0, -8.0), at(9.0, -2.0), at(3.0, 7.0)];
-            painter.add(Shape::convex_polygon(nib, Color32::WHITE, Stroke::NONE));
-            painter.circle_filled(at(0.0, 2.0), 2.0 * s, background);
-            painter.line_segment([at(-9.0, 11.0), at(0.0, 2.0)], Stroke::new(1.5, background));
-        }
+        Tool::Select => include_bytes!("../assets/iconos/select.png"),
+        Tool::Anchor => include_bytes!("../assets/iconos/anchor.png"),
+        Tool::Chain => include_bytes!("../assets/iconos/chain.png"),
+        Tool::Physics => include_bytes!("../assets/iconos/physics.png"),
+        Tool::Pen => include_bytes!("../assets/iconos/pen.png"),
+        Tool::Deform => include_bytes!("../assets/iconos/deform.png"),
+        Tool::Magic => include_bytes!("../assets/iconos/magic.png"),
     }
+}
+
+fn load_tool_icon(ctx: &egui::Context, tool: Tool) -> Option<egui::TextureHandle> {
+    let rgba = image::load_from_memory(tool_icon_bytes(tool)).ok()?.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    let color = egui::ColorImage::from_rgba_unmultiplied(size, &rgba.into_raw());
+    Some(ctx.load_texture(format!("herramienta{}", tool as usize), color, egui::TextureOptions::LINEAR))
 }
 
 impl eframe::App for App {

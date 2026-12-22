@@ -59,6 +59,9 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
             for (a, t) in &p.points {
                 s += &format!("|{},{},{},{}", a.x, a.y, t.x, t.y);
             }
+            for (c, r) in &p.frozen {
+                s += &format!("|F:{},{},{}", c.x, c.y, r);
+            }
             s
         });
         let f = [
@@ -199,6 +202,14 @@ fn parse_physics(text: &str, version: u8, rest: &mut Vec<V2>, pose: &mut Vec<V2>
             p.inertia = v[4];
             p.wind = v.get(5).copied().unwrap_or(0.0);
             for g in groups {
+                if let Some(z) = g.strip_prefix("F:") {
+                    let q: Vec<f32> = z.split(',').map(num).collect::<Result<_, _>>()?;
+                    if q.len() != 3 {
+                        return Err("zona inmune inválida".into());
+                    }
+                    p.frozen.push((v2(q[0], q[1]), q[2]));
+                    continue;
+                }
                 let q: Vec<f32> = g.split(',').map(num).collect::<Result<_, _>>()?;
                 if q.len() != 4 {
                     return Err("punto de físicas inválido".into());

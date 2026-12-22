@@ -283,11 +283,13 @@ pub struct Physics {
     pub inertia: f32,
     /// Puntos de los que cuelga: (anclaje fijo, extremo libre), en coordenadas de la imagen.
     pub points: Vec<(V2, V2)>,
+    /// Zonas inmunes a las físicas: (centro, radio) en coordenadas de la imagen.
+    pub frozen: Vec<(V2, f32)>,
 }
 
 impl Default for Physics {
     fn default() -> Self {
-        Physics { stiffness: 0.0, damping: 0.1, gravity: 2500.0, speed: 1.0, wind: 0.0, inertia: 0.0, points: Vec::new() }
+        Physics { stiffness: 0.0, damping: 0.1, gravity: 2500.0, speed: 1.0, wind: 0.0, inertia: 0.0, points: Vec::new(), frozen: Vec::new() }
     }
 }
 
@@ -355,6 +357,16 @@ pub struct Layer {
 }
 
 impl Physics {
+    /// Deforma `shaped` con las cuerdas, salvo dentro de las zonas inmunes.
+    pub fn hang(&self, shaped: V2, rest: &[[V2; 3]], live: &[[V2; 3]]) -> V2 {
+        let moved = crate::sim::hang(shaped, rest, live);
+        if self.frozen.is_empty() {
+            return moved;
+        }
+        let k = crate::sim::immunity(shaped, &self.frozen);
+        shaped + (moved - shaped) * k
+    }
+
     /// Una cuerda en reposo por cada punto, separadas de la cadena de deformación.
     pub fn ropes(&self) -> Vec<[V2; 3]> {
         self.points.iter().map(|&(a, t)| [a, (a + t) * 0.5, t]).collect()

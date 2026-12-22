@@ -286,6 +286,14 @@ impl App {
                     }
                 }
                 Tool::Physics => {
+                    if self.model.get(id).and_then(|l| l.physics.as_ref()).is_some_and(|ph| !ph.frozen.is_empty())
+                        && ui.button(crate::dec::dec("Quitar las zonas inmunes")).clicked()
+                    {
+                        ui.close_menu();
+                        if let Some(ph) = self.model.get_mut(id).and_then(|l| l.physics.as_mut()) {
+                            ph.frozen.clear();
+                        }
+                    }
                     if ui.button(crate::dec::dec("Quitar las físicas")).clicked() {
                         ui.close_menu();
                         if let Some(l) = self.model.get_mut(id) {
@@ -298,6 +306,11 @@ impl App {
                             ui.close_menu();
                             let mut physics = self.model.get(other).and_then(|l| l.physics.clone());
                             if let Some(ph) = &mut physics {
+                                for zone in &mut ph.frozen {
+                                    if let Some(c) = self.transfer(other, id, zone.0, true) {
+                                        zone.0 = c;
+                                    }
+                                }
                                 for point in &mut ph.points {
                                     let a = self.transfer(other, id, point.0, true);
                                     let b = self.transfer(other, id, point.1, true);
