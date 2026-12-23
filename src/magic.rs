@@ -476,3 +476,117 @@ mod tests {
         assert!(o[0].len() >= 4);
     }
 }
+
+/// Reparte la imagen en regiones de color parecido, como si se usara la varita
+/// una y otra vez. `skip` marca los píxeles que no cuentan (fondo, fuera de la capa).
+/// Las regiones de menos de `min_area` píxeles se unen a la vecina con la que
+/// más borde comparten, y si hay más de `max_regions` se unen las más pequeñas.
+/// Devuelve la etiqueta de cada píxel (0 = no cuenta, 1.. = región) y cuántas hay.
+pub fn segment(rgba: &[u8], w: usize, h: usize, p: &Params, min_area: usize, max_regions: usize, skip: &[bool]) -> (Vec<u32>, usize) {
+    use std::collections::HashMap;
+    let n = w * h;
+    if n == 0 || rgba.len() != n * 4 || skip.len() != n {
+        return (vec![0; n], 0);
+    }
+    // 1. Regiones por crecimiento desde cada píxel libre, en orden de lectura.
+    let mut label = vec![0u32; n];
+    let mut areas: Vec<usize> = vec![0];
+    for start in 0..n {
+        if skip[start] || label[start] != 0 {
+            continue;
+        }
+        let id = areas.len() as u32;
+        let color = [rgba[start * 4], rgba[start * 4 + 1], rgba[start * 4 + 2], rgba[start * 4 + 3]];
+        label[start] = id;
+        let mut stack = vec![start];
+        let mut area = 0;
+        while let Some(i) = stack.pop() {
+            area += 1;
+            let (x, y) = (i % w, i / w);
+            let near = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < h).then(|| i + w)];
+            for j in near.into_iter().flatten() {
+                if skip[j] || label[j] != 0 || dist(px(rgba, j), &color) > p.tolerance {
+                    continue;
+                }
+                if p.edge <= 255 && dist(px(rgba, j), px(rgba, i)) > p.edge {
+                    continue;
+                }
+                label[j] = id;
+                stack.push(j);
+            }
+        }
+        areas.push(area);
+    }
+    // 2. Quién toca a quién y cuánto borde comparten.
+    let count = areas.len();
+    let mut adj: Vec<HashMap<u32, usize>> = vec![HashMap::new(); count];
+    for i in 0..n {
+        let a = label[i];
+        if a == 0 {
+            continue;
+        }
+        let (x, y) = (i % w, i / w);
+        for j in [(x + 1 < w).then(|| i + 1), (y + 1 < h).then(|| i + w)].into_iter().flatten() {
+            let b = label[j];
+            if b != 0 && b != a {
+                *adj[a as usize].entry(b).or_insert(0) += 1;
+                *adj[b as usize].entry(a).or_insert(0) += 1;
+            }
+        }
+    }
+    // 3. Unir las pequeñas a su vecina principal (union-find sencillo).
+    let mut into: Vec<u32> = (0..count as u32).collect();
+    let mut alive = count - 1;
+    let mut order: Vec<u32> = (1..count as u32).collect();
+    loop {
+        order.retain(|&r| into[r as usize] == r);
+        order.sort_by_key(|&r| areas[r as usize]);
+        let Some(&small) = order.first() else { break };
+        if areas[small as usize] >= min_area && alive <= max_regions {
+            break;
+        }
+        let best = adj[small as usize].iter().max_by_key(|(&k, &v)| (v, std::cmp::Reverse(k))).map(|(&k, _)| k);
+        match best {
+            Some(target) => {
+                let moved = std::mem::take(&mut adj[small as usize]);
+                for (c, k) in moved {
+                    if c == target {
+                        continue;
+                    }
+                    adj[c as usize].remove(&small);
+                    *adj[c as usize].entry(target).or_insert(0) += k;
+                    *adj[target as usize].entry(c).or_insert(0) += k;
+                }
+                adj[target as usize].remove(&small);
+                areas[target as usize] += areas[small as usize];
+                into[small as usize] = target;
+                alive -= 1;
+            }
+            None => {
+                // Pieza pequeña aislada: se descarta; si es grande y hay demasiadas, se queda.
+                if areas[small as usize] < min_area {
+                    into[small as usize] = 0;
+                    alive -= 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    // 4. Etiquetas finales numeradas de la mayor a la menor.
+    let root = |mut r: u32| {
+        while into[r as usize] != r && into[r as usize] != 0 {
+            r = into[r as usize];
+        }
+        if into[r as usize] == 0 { 0 } else { r }
+    };
+    let mut roots: Vec<u32> = (1..count as u32).filter(|&r| into[r as usize] == r).collect();
+    roots.sort_by_key(|&r| std::cmp::Reverse(areas[r as usize]));
+    let number: HashMap<u32, u32> = roots.iter().enumerate().map(|(k, &r)| (r, k as u32 + 1)).collect();
+    for l in label.iter_mut() {
+        if *l != 0 {
+            *l = number.get(&root(*l)).copied().unwrap_or(0);
+        }
+    }
+    (label, roots.len())
+}

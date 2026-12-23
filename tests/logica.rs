@@ -1562,7 +1562,7 @@ fn limites_del_panel_lateral() {
 #[test]
 fn el_estado_de_la_interfaz_se_guarda_y_se_lee() {
     use livevt2d::uistate::UiState;
-    let s = UiState { place: 2, tab: 4, panel_w: 700.0, side_w: 320.0, top_frac: 0.5, files: false, console: true, perf: true, tracking: false };
+    let s = UiState { place: 2, tab: 4, panel_w: 700.0, side_w: 320.0, top_frac: 0.5, files: false, files_start: true, console: true, perf: true, tracking: false };
     assert_eq!(UiState::from_text(&s.to_text()), s);
     // Texto roto o valores absurdos no rompen nada.
     let r = UiState::from_text("place=9\npanel_w=abc\ntop_frac=7\nbasura\n");
@@ -1606,4 +1606,69 @@ fn las_zonas_inmunes_se_guardan_en_el_proyecto() {
     let got = back.get(id).unwrap().physics.clone().unwrap();
     assert_eq!(got.frozen, vec![(v2(5.0, 6.0), 7.0)]);
     assert_eq!(got.points.len(), 1);
+}
+
+#[test]
+fn la_segmentacion_separa_por_color_y_respeta_el_fondo() {
+    use livevt2d::magic::{self, Params};
+    // 30x10: fondo blanco, un rectángulo rojo y uno azul.
+    let (w, h) = (30usize, 10usize);
+    let mut img = vec![255u8; w * h * 4];
+    for y in 2..8 {
+        for x in 3..12 {
+            img[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&[220, 20, 20, 255]);
+        }
+        for x in 16..27 {
+            img[(y * w + x) * 4..(y * w + x) * 4 + 4].copy_from_slice(&[20, 20, 220, 255]);
+        }
+    }
+    let p = Params { tolerance: 40, edge: 300, contiguous: true };
+    let bg = magic::background(&img, w, h, &p);
+    let (labels, n) = magic::segment(&img, w, h, &p, 4, 24, &bg);
+    assert_eq!(n, 2, "dos piezas sin fondo");
+    assert!(labels.iter().zip(&bg).all(|(&l, &b)| (l == 0) == b));
+    let (_, all) = magic::segment(&img, w, h, &p, 4, 24, &vec![false; w * h]);
+    assert_eq!(all, 3, "con el fondo son tres");
+    // El límite de regiones une las más pequeñas.
+    let (_, capped) = magic::segment(&img, w, h, &p, 1, 2, &bg);
+    assert_eq!(capped, 2);
+    let (_, one) = magic::segment(&img, w, h, &p, 1, 1, &bg);
+    assert_eq!(one, 2, "sin vecinas que tocar no se pueden unir");
+}
+
+#[test]
+fn las_zonas_inmunes_dibujadas_a_mano_funcionan_y_se_guardan() {
+    use livevt2d::math::v2;
+    use livevt2d::model::{Model, Physics};
+    let poly = vec![v2(0.0, 0.0), v2(40.0, 0.0), v2(40.0, 40.0), v2(0.0, 40.0)];
+    assert_eq!(livevt2d::sim::immunity_poly(v2(20.0, 20.0), &[poly.clone()]), 0.0);
+    assert_eq!(livevt2d::sim::immunity_poly(v2(500.0, 500.0), &[poly.clone()]), 1.0);
+    let edge = livevt2d::sim::immunity_poly(v2(45.0, 20.0), &[poly.clone()]);
+    assert!(edge > 0.0 && edge < 1.0);
+    let mut m = Model::default();
+    let id = m.add("pelo", false);
+    let mut ph = Physics::default();
+    ph.points.push((v2(1.0, 2.0), v2(3.0, 4.0)));
+    ph.frozen_poly.push(poly.clone());
+    m.get_mut(id).unwrap().physics = Some(ph);
+    let (back, _) = livevt2d::project::load(&livevt2d::project::save(&m, &[])).unwrap();
+    assert_eq!(back.get(id).unwrap().physics.clone().unwrap().frozen_poly, vec![poly]);
+}
+
+#[test]
+fn la_cadena_facial_se_guarda_en_el_proyecto() {
+    use livevt2d::math::v2;
+    let mut m = livevt2d::model::Model::default();
+    let id = m.add("ojo", false);
+    {
+        let l = m.get_mut(id).unwrap();
+        l.rest = vec![v2(0.0, 0.0), v2(10.0, 0.0), v2(20.0, 0.0)];
+        l.pose = l.rest.clone();
+        l.chain_face = true;
+        l.chain_drive = vec![(0, v2(0.0, 0.0)), (3, v2(10.0, 8.0)), (0, v2(0.0, 0.0))];
+    }
+    let (back, _) = livevt2d::project::load(&livevt2d::project::save(&m, &[])).unwrap();
+    let l = back.get(id).unwrap();
+    assert!(l.chain_face);
+    assert_eq!(l.chain_drive, vec![(0, v2(0.0, 0.0)), (3, v2(10.0, 8.0)), (0, v2(0.0, 0.0))]);
 }

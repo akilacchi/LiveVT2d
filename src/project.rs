@@ -49,7 +49,7 @@ fn parse_shapes(s: &str) -> Result<Vec<MouthShape>, String> {
 }
 
 pub fn save(model: &Model, sources: &[SourceRef]) -> String {
-    let mut s = String::from("livevt2d\t17\n");
+    let mut s = String::from("livevt2d\t18\n");
     for src in sources {
         s += &format!("img\t{}\t{}\n", opt(src.psd_layer), clean(&src.path));
     }
@@ -61,6 +61,10 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
             }
             for (c, r) in &p.frozen {
                 s += &format!("|F:{},{},{}", c.x, c.y, r);
+            }
+            for poly in &p.frozen_poly {
+                let pts: Vec<String> = poly.iter().map(|q| format!("{},{}", q.x, q.y)).collect();
+                s += &format!("|P:{}", pts.join(";"));
             }
             s
         });
@@ -84,6 +88,8 @@ pub fn save(model: &Model, sources: &[SourceRef]) -> String {
             l.grid[0].to_string(), l.grid[1].to_string(),
             l.tint[0].to_string(), l.tint[1].to_string(), l.tint[2].to_string(),
             l.colorize.to_string(), l.color[0].to_string(), l.color[1].to_string(), l.color[2].to_string(),
+            (l.chain_face as u8).to_string(),
+            l.chain_drive.iter().map(|(c, t)| format!("{c},{},{}", t.x, t.y)).collect::<Vec<_>>().join(";"),
         ];
         s += &f.join("\t");
         s.push('\n');
@@ -202,6 +208,18 @@ fn parse_physics(text: &str, version: u8, rest: &mut Vec<V2>, pose: &mut Vec<V2>
             p.inertia = v[4];
             p.wind = v.get(5).copied().unwrap_or(0.0);
             for g in groups {
+                if let Some(z) = g.strip_prefix("P:") {
+                    let mut poly = Vec::new();
+                    for pair in z.split(';') {
+                        let q: Vec<f32> = pair.split(',').map(num).collect::<Result<_, _>>()?;
+                        if q.len() != 2 {
+                            return Err("zona inmune inválida".into());
+                        }
+                        poly.push(v2(q[0], q[1]));
+                    }
+                    p.frozen_poly.push(poly);
+                    continue;
+                }
                 if let Some(z) = g.strip_prefix("F:") {
                     let q: Vec<f32> = z.split(',').map(num).collect::<Result<_, _>>()?;
                     if q.len() != 3 {
@@ -241,6 +259,7 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
         Some("livevt2d\t15") => 15,
         Some("livevt2d\t16") => 16,
         Some("livevt2d\t17") => 17,
+        Some("livevt2d\t18") => 18,
         _ => return Err("no es un proyecto de LiveVT2d".into()),
     };
     let mut model = Model::default();
@@ -261,7 +280,8 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                     8 => 15,
                     9 | 10 => 17,
                     11 => 20,
-                    _ => 29,
+                    12..=17 => 29,
+                    _ => 31,
                 } =>
             {
                 let mut rest = parse_points(rest)?;
@@ -337,6 +357,21 @@ pub fn load(text: &str) -> Result<(Model, Vec<SourceRef>), String> {
                         None => Vec::new(),
                     },
                     chain_phys: extra.get(17) == Some(&"1"),
+                    chain_face: extra.get(29) == Some(&"1"),
+                    chain_drive: match extra.get(30) {
+                        Some(t) if !t.is_empty() => {
+                            let mut out = Vec::new();
+                            for item in t.split(';') {
+                                let q: Vec<&str> = item.split(',').collect();
+                                if q.len() != 3 {
+                                    return Err("cadena facial inválida".into());
+                                }
+                                out.push((byte(q.first()), v2(num(q[1])?, num(q[2])?)));
+                            }
+                            out
+                        }
+                        _ => Vec::new(),
+                    },
                     chain_reach: match extra.get(18) {
                         Some(r) => num(r)?,
                         None => 0.0,

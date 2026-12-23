@@ -285,11 +285,13 @@ pub struct Physics {
     pub points: Vec<(V2, V2)>,
     /// Zonas inmunes a las físicas: (centro, radio) en coordenadas de la imagen.
     pub frozen: Vec<(V2, f32)>,
+    /// Zonas inmunes dibujadas a mano (polígonos en coordenadas de la imagen).
+    pub frozen_poly: Vec<Vec<V2>>,
 }
 
 impl Default for Physics {
     fn default() -> Self {
-        Physics { stiffness: 0.0, damping: 0.1, gravity: 2500.0, speed: 1.0, wind: 0.0, inertia: 0.0, points: Vec::new(), frozen: Vec::new() }
+        Physics { stiffness: 0.0, damping: 0.1, gravity: 2500.0, speed: 1.0, wind: 0.0, inertia: 0.0, points: Vec::new(), frozen: Vec::new(), frozen_poly: Vec::new() }
     }
 }
 
@@ -341,6 +343,10 @@ pub struct Layer {
     pub shapes: Vec<MouthShape>,
     /// La cadena cae con gravedad (muñeco de trapo) en lugar de quedarse rígida.
     pub chain_phys: bool,
+    /// La cadena se usa como huesos faciales: cada punto es fijo o se mueve con el rastreo.
+    pub chain_face: bool,
+    /// Por punto de la cadena: qué medida del rastreo lo mueve (0 = fijo, 1.. = canal) y hasta dónde llega.
+    pub chain_drive: Vec<(u8, V2)>,
     /// Hasta dónde llega la influencia de la cadena, en píxeles de la imagen; 0 = toda la capa.
     pub chain_reach: f32,
     /// Aparece en la lista de máscaras para aplicarla a otras capas.
@@ -360,10 +366,10 @@ impl Physics {
     /// Deforma `shaped` con las cuerdas, salvo dentro de las zonas inmunes.
     pub fn hang(&self, shaped: V2, rest: &[[V2; 3]], live: &[[V2; 3]]) -> V2 {
         let moved = crate::sim::hang(shaped, rest, live);
-        if self.frozen.is_empty() {
+        if self.frozen.is_empty() && self.frozen_poly.is_empty() {
             return moved;
         }
-        let k = crate::sim::immunity(shaped, &self.frozen);
+        let k = crate::sim::immunity(shaped, &self.frozen).min(crate::sim::immunity_poly(shaped, &self.frozen_poly));
         shaped + (moved - shaped) * k
     }
 
@@ -778,6 +784,8 @@ impl Model {
             mask_invert: false,
             shapes: Vec::new(),
             chain_phys: false,
+            chain_face: false,
+            chain_drive: Vec::new(),
             chain_reach: 0.0,
             is_mask: false,
             erased: None,
@@ -1259,6 +1267,8 @@ impl Model {
         zone.pivot = anchor;
         zone.rest.clear();
         zone.pose.clear();
+        zone.chain_drive.clear();
+        zone.chain_face = false;
         zone.physics = None;
         zone.visible = true;
         zone.clip = clip;

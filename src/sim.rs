@@ -4,7 +4,7 @@ use crate::model::Physics;
 
 pub const GRID: usize = 24;
 
-fn seg_dist(p: V2, a: V2, b: V2) -> f32 {
+pub fn seg_dist(p: V2, a: V2, b: V2) -> f32 {
     let ab = b - a;
     let l2 = ab.x * ab.x + ab.y * ab.y;
     let t = if l2 > 0.0 { (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2).clamp(0.0, 1.0) } else { 0.0 };
@@ -47,6 +47,33 @@ pub fn immunity(p: V2, zones: &[(V2, f32)]) -> f32 {
     for &(c, r) in zones {
         let d = (p - c).len();
         let t = ((d - r) / (r * 0.35).max(1e-3)).clamp(0.0, 1.0);
+        k = k.min(t * t * (3.0 - 2.0 * t));
+    }
+    k
+}
+
+/// Como `immunity`, para zonas dibujadas a mano: dentro no se mueve nada y fuera el
+/// efecto vuelve poco a poco en una franja proporcional al tamaño de la zona.
+pub fn immunity_poly(p: V2, polys: &[Vec<V2>]) -> f32 {
+    let mut k: f32 = 1.0;
+    for poly in polys {
+        if poly.len() < 3 {
+            continue;
+        }
+        if crate::zone::inside(poly, p) {
+            return 0.0;
+        }
+        let mut d = f32::MAX;
+        for i in 0..poly.len() {
+            d = d.min(seg_dist(p, poly[i], poly[(i + 1) % poly.len()]));
+        }
+        let (mut lo, mut hi) = (v2(f32::MAX, f32::MAX), v2(f32::MIN, f32::MIN));
+        for q in poly {
+            lo = v2(lo.x.min(q.x), lo.y.min(q.y));
+            hi = v2(hi.x.max(q.x), hi.y.max(q.y));
+        }
+        let feather = (((hi.x - lo.x) * (hi.y - lo.y)).max(1.0).sqrt() * 0.25).max(6.0);
+        let t = (d / feather).clamp(0.0, 1.0);
         k = k.min(t * t * (3.0 - 2.0 * t));
     }
     k

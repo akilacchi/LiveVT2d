@@ -524,3 +524,10 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 - Fases de las capas con rectángulos exactos: el reparto con el separador "||" se aplica entero (página, pestañas, ojos y menús) y nada se sale de su sección (las pestañas ya hacen salto de línea). Las páginas tienen las cuatro esquinas redondeadas.
 - Huesos: los nuevos llevan el nombre de la capa o grupo elegido; deslizador "Probar" dentro del detalle del hueso; "Lo mueve" pasa a "Se activa cuando" con frases claras; "Deformar solo cerca…" pasa a "Mover solo la zona cercana" con "Alcance" y un círculo en el lienzo que muestra hasta dónde llega.
 - Herramienta Físicas: por defecto selecciona y mueve los puntos (rombo = anclaje, flecha = dirección); doble clic añade un punto con el anclaje donde hiciste clic (con la capa ya elegida); un clic en una zona inmune la elige y muestra tiradores de centro y radio (como la zona segura de las pupilas); Mayús+arrastrar crea una zona; clic derecho sobre una zona la quita.
+
+## 0.30.0 (formato de proyecto 18)
+- Separar por color automáticamente (menú de dividir de la herramienta Seleccionar/Pluma): reparte la capa en piezas de color parecido, con tolerancia, corte en bordes, tamaño mínimo y tres modos de fondo (mantener / eliminar / separar en otra capa).
+- Zonas inmunes dibujadas a mano: en el menú de la herramienta Físicas, casilla «Dibujar zona inmune a mano»; arrastra para trazar el contorno. Un clic dentro la elige (tiradores en cada vértice, arrastrar dentro la mueve entera); clic derecho la quita. También en ese menú: «Un clic añade un punto».
+- Cadena como huesos faciales: en el menú de la herramienta Cadena, casilla por capa. Cada punto queda fijo (ancla) o se mueve con un canal del rastreo (boca, sonrisa, ojo izquierdo/derecho) hacia un destino (rombo naranja) que se arrastra en el lienzo; deslizadores «Probar» para ver el efecto sin cámara.
+- Opciones: casilla «Abrir la ventana de Archivos al iniciar» (apagada por defecto).
+- La solapa de capas ya no se dibuja por encima de las ventanas flotantes.

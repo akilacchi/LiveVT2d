@@ -64,6 +64,14 @@ pub(crate) enum Drag {
     /// Zona inmune nueva (se ajusta el radio) o que se mueve (con el desvío del clic).
     FreezeSize(usize),
     FreezeMove(usize, V2),
+    /// Trazo a mano de una zona inmune nueva.
+    Freehand,
+    /// Destino del punto `i` de la cadena facial.
+    ChainTarget(usize),
+    /// Vértice `i` de la zona inmune dibujada `n`.
+    PolyVertex(usize, usize),
+    /// Zona inmune dibujada `n` que se mueve entera; último punto del arrastre.
+    PolyMove(usize, V2),
     Handle(usize),
     Warp(usize),
     /// Recuadro de selección de puntos; la esquina donde empezó.
@@ -192,12 +200,25 @@ pub struct App {
     tool_icons: Vec<Option<egui::TextureHandle>>,
     /// Zona inmune elegida con la herramienta Físicas: (capa, número).
     pub(crate) frozen_sel: Option<(u32, usize)>,
+    /// Zona dibujada elegida: (capa, número).
+    pub(crate) poly_sel: Option<(u32, usize)>,
+    /// Punto de la cadena elegido (capa, número) y valores de prueba de los 4 canales del rastreo.
+    pub(crate) chain_sel: Option<(u32, usize)>,
+    pub(crate) chain_test: [f32; 4],
+    /// Trazo en curso de una zona inmune dibujada a mano (coordenadas de la capa).
+    pub(crate) freehand: Vec<V2>,
+    /// Comportamientos temporales de la herramienta Físicas (menú de herramienta).
+    pub(crate) phys_freehand: bool,
+    pub(crate) phys_click_adds: bool,
     /// La lista de capas ocupa todo el panel de la derecha.
     pub(crate) layers_max: bool,
     /// Dónde están las capas respecto a las pestañas.
     pub(crate) layers_place: LayersPlace,
     /// Ancho mínimo de la mesa de trabajo (el panel lateral no puede quitarle más).
     pub(crate) canvas_min: f32,
+    pub(crate) auto_split: Option<crate::split::AutoSplit>,
+    /// Abrir la ventana de Archivos al iniciar el programa.
+    pub(crate) files_start: bool,
     /// Ancho del panel lateral (se ajusta arrastrando su borde; no depende del contenido).
     pub(crate) panel_w: f32,
     /// Ancho de la lista de capas en la fase 3 y fracción de alto en la fase 1.
@@ -572,13 +593,21 @@ impl App {
             chain_ropes: HashMap::new(),
             chain_live: HashMap::new(),
             files_open: true,
-            show_files: ui0.files,
+            show_files: ui0.files_start,
+            files_start: ui0.files_start,
             file_thumbs: HashMap::new(),
             tool_icons: Vec::new(),
             frozen_sel: None,
+            poly_sel: None,
+            chain_sel: None,
+            chain_test: [0.0; 4],
+            freehand: Vec::new(),
+            phys_freehand: false,
+            phys_click_adds: false,
             layers_max: false,
             layers_place: [LayersPlace::Top, LayersPlace::Collapsed, LayersPlace::Side][ui0.place as usize],
             canvas_min: load_canvas_min(),
+            auto_split: None,
             panel_w: ui0.panel_w,
             layers_side_w: ui0.side_w,
             layers_top_frac: ui0.top_frac,
@@ -1445,6 +1474,7 @@ impl App {
                     }
                 }
                 ui.separator();
+                ui.checkbox(&mut self.files_start, tr("Abrir la ventana de Archivos al iniciar"));
                 ui.label(tr("Ancho mínimo de la mesa de trabajo"));
                 if ui.add(egui::Slider::new(&mut self.canvas_min, 200.0..=1200.0).suffix(" px")).changed() {
                     save_canvas_min(self.canvas_min);
@@ -2365,6 +2395,7 @@ impl App {
                     if ui.button(crate::dec::dec("Quitar")).clicked() {
                         l.rest.clear();
                         l.pose.clear();
+                        l.chain_drive.clear();
                         l.chain_phys = false;
                         l.chain_reach = 0.0;
                     }
@@ -2669,6 +2700,21 @@ impl App {
             Some(live) if !flat && !editing_chain && live.len() == l.rest.len() => live,
             _ if flat => &l.rest,
             _ => &l.pose,
+        };
+        // Cadena como huesos faciales: los puntos móviles van hacia su destino según el rastreo.
+        let driven;
+        let pose = if l.chain_face && !flat && l.chain_drive.iter().any(|d| d.0 > 0) && (!editing_chain || self.chain_test.iter().any(|&v| v > 0.0)) {
+            driven = pose
+                .iter()
+                .enumerate()
+                .map(|(i, &q)| match l.chain_drive.get(i) {
+                    Some(&(c, target)) if c > 0 => q + (target - q) * self.chain_value(c as usize - 1),
+                    _ => q,
+                })
+                .collect::<Vec<V2>>();
+            &driven
+        } else {
+            pose
         };
         let mut warp = self.model.warp_with(id, &self.blend, self.face.viseme());
         self.add_smile(id, size, &mut warp);
@@ -3399,6 +3445,23 @@ impl App {
         for p in &chain {
             painter.circle(*p, 5.0, green, Stroke::new(1.0, Color32::BLACK));
         }
+        if l.chain_face {
+            // Puntos móviles: línea al destino (rombo) y color según el canal.
+            let orange = Color32::from_rgb(235, 130, 35);
+            for (i, &(c, target)) in l.chain_drive.iter().enumerate() {
+                if c == 0 || i >= l.pose.len() {
+                    continue;
+                }
+                painter.line_segment([at(l.pose[i]), at(target)], Stroke::new(1.5, orange));
+                diamond(painter, at(target), orange);
+                painter.circle(at(l.pose[i]), 7.5, Color32::TRANSPARENT, Stroke::new(2.0, orange));
+            }
+            if let Some((sid, i)) = self.chain_sel {
+                if sid == id && i < l.pose.len() {
+                    painter.circle(at(l.pose[i]), 9.5, Color32::TRANSPARENT, Stroke::new(2.0, Color32::WHITE));
+                }
+            }
+        }
 
         // Físicas: rombo amarillo (anclaje fijo) y punta libre.
         if let Some(ph) = &l.physics {
@@ -3417,6 +3480,27 @@ impl App {
                             painter.rect_filled(square, 1.0, Color32::WHITE);
                             painter.rect_stroke(square, 1.0, Stroke::new(1.5, Color32::BLACK));
                         }
+                    }
+                }
+            }
+            if self.tool == Tool::Physics {
+                let ice = Color32::from_rgb(60, 210, 220);
+                for (n, poly) in ph.frozen_poly.iter().enumerate() {
+                    let chosen = self.poly_sel == Some((id, n));
+                    let pts: Vec<Pos2> = poly.iter().map(|&q| at(q)).collect();
+                    painter.add(Shape::convex_polygon(pts.clone(), Color32::from_rgba_unmultiplied(60, 210, 220, if chosen { 60 } else { 30 }), Stroke::new(if chosen { 2.0 } else { 1.2 }, ice)));
+                    if chosen {
+                        for &q in &pts {
+                            let square = Rect::from_center_size(q, Vec2::splat(8.0));
+                            painter.rect_filled(square, 1.0, Color32::WHITE);
+                            painter.rect_stroke(square, 1.0, Stroke::new(1.5, Color32::BLACK));
+                        }
+                    }
+                }
+                if self.freehand.len() > 1 {
+                    let pts: Vec<Pos2> = self.freehand.iter().map(|&q| at(q)).collect();
+                    for pair in pts.windows(2) {
+                        painter.line_segment([pair[0], pair[1]], Stroke::new(2.0, ice));
                     }
                 }
             }
@@ -3578,6 +3662,9 @@ impl App {
                         if let Some(n) = ph.frozen.iter().position(|&(c, r)| (c - local).len() <= r) {
                             ph.frozen.remove(n);
                             self.frozen_sel = None;
+                        } else if let Some(n) = ph.frozen_poly.iter().position(|poly| zone::inside(poly, local)) {
+                            ph.frozen_poly.remove(n);
+                            self.poly_sel = None;
                         }
                     }
                     self.ropes.remove(&id);
@@ -3602,6 +3689,9 @@ impl App {
                     if let Some(l) = self.model.get_mut(id) {
                         l.rest.remove(n);
                         l.pose.remove(n);
+                        if n < l.chain_drive.len() {
+                            l.chain_drive.remove(n);
+                        }
                     }
                 }
             }
@@ -3616,9 +3706,50 @@ impl App {
                 }
             }
         }
+        if (released || (!down && !response.dragged_by(Primary))) && matches!(self.drag, Drag::Freehand) {
+            self.finish_freehand();
+        }
         if released || (!down && !response.dragged_by(Primary)) {
             self.drag = Drag::None;
         }
+    }
+
+    /// Valor (0..1) de un canal del rastreo: mayor entre la cámara y el deslizador de prueba.
+    pub(crate) fn chain_value(&self, k: usize) -> f32 {
+        let live = self
+            .live_face
+            .map(|c| match k {
+                0 => c.mouth,
+                1 => c.smile,
+                2 => c.eyes[0],
+                _ => c.eyes[1],
+            })
+            .unwrap_or(0.0);
+        live.max(self.chain_test[k % 4]).clamp(0.0, 1.0)
+    }
+
+    /// Cierra el trazo a mano y lo guarda como zona inmune de la capa elegida.
+    fn finish_freehand(&mut self) {
+        let stroke = std::mem::take(&mut self.freehand);
+        let Some(id) = self.selected() else { return };
+        // Se simplifica: un punto de cada varios para no guardar cientos.
+        let mut poly: Vec<V2> = Vec::new();
+        for q in stroke {
+            if poly.last().map_or(true, |&l| (l - q).len() >= 6.0) {
+                poly.push(q);
+            }
+        }
+        if poly.len() < 3 {
+            self.status = "El trazo es muy corto: dibuja un contorno cerrado alrededor de la zona.".into();
+            return;
+        }
+        if let Some(l) = self.model.get_mut(id) {
+            let ph = l.physics.get_or_insert_with(Physics::default);
+            ph.frozen_poly.push(poly);
+            self.poly_sel = Some((id, ph.frozen_poly.len() - 1));
+        }
+        self.frozen_sel = None;
+        self.ropes.remove(&id);
     }
 
     /// Puntos de la rejilla de deformación, en coordenadas de la imagen.
@@ -3728,7 +3859,15 @@ impl App {
                 let world = self.world(id);
                 match tool {
                     Tool::Chain => {
-                        if let Some(n) = self.near_point(id, screen, to_screen) {
+                        let target_hit = self.model.get(id).filter(|l| l.chain_face).and_then(|l| {
+                            let world = self.world(id);
+                            l.chain_drive.iter().position(|&(c, t)| c > 0 && to_screen(world.apply(t)).distance(screen) < 9.0)
+                        });
+                        if let Some(n) = target_hit {
+                            self.chain_sel = Some((id, n));
+                            self.drag = Drag::ChainTarget(n);
+                        } else if let Some(n) = self.near_point(id, screen, to_screen) {
+                            self.chain_sel = Some((id, n));
                             self.drag = Drag::Point(n);
                         } else if let Some(l) = self.model.get_mut(id) {
                             l.rest.push(local);
@@ -3741,6 +3880,32 @@ impl App {
                         }
                     }
                     Tool::Physics => {
+                        // Modo «dibujar a mano»: el arrastre traza una zona inmune nueva.
+                        if self.phys_freehand {
+                            self.freehand = vec![local];
+                            self.drag = Drag::Freehand;
+                            return;
+                        }
+                        // Tiradores de la zona dibujada que está elegida.
+                        if let Some((sid, n)) = self.poly_sel {
+                            let poly = self.model.get(id).and_then(|l| l.physics.as_ref()).and_then(|ph| ph.frozen_poly.get(n)).cloned();
+                            if let (true, Some(poly)) = (sid == id, poly) {
+                                if let Some(i) = poly.iter().position(|&q| to_screen(world.apply(q)).distance(screen) < 8.0) {
+                                    self.drag = Drag::PolyVertex(n, i);
+                                    return;
+                                }
+                            }
+                        }
+                        // Un clic dentro de una zona dibujada la elige (y se puede arrastrar entera).
+                        let polys: Vec<Vec<V2>> = self.model.get(id).and_then(|l| l.physics.as_ref()).map(|ph| ph.frozen_poly.clone()).unwrap_or_default();
+                        if self.near_hang(id, screen, to_screen).is_none() {
+                            if let Some(n) = polys.iter().position(|poly| zone::inside(poly, local)) {
+                                self.poly_sel = Some((id, n));
+                                self.frozen_sel = None;
+                                self.drag = Drag::PolyMove(n, local);
+                                return;
+                            }
+                        }
                         let zones: Vec<(V2, f32)> = self.model.get(id).and_then(|l| l.physics.as_ref()).map(|ph| ph.frozen.clone()).unwrap_or_default();
                         let hit = |p: V2| to_screen(world.apply(p)).distance(screen) < 8.0;
                         // 1. Tiradores de la zona inmune elegida: centro y radio.
@@ -3775,9 +3940,23 @@ impl App {
                                 match zones.iter().position(|&(c, r)| (c - local).len() <= r) {
                                     Some(n) => {
                                         self.frozen_sel = Some((id, n));
+                                        self.poly_sel = None;
                                         self.drag = Drag::FreezeMove(n, zones[n].0 - local);
                                     }
-                                    None => self.frozen_sel = None,
+                                    None if self.phys_click_adds => {
+                                        // Comportamiento temporal: un clic añade un punto.
+                                        if let (Some((min, size)), Some(l)) = (bounds, self.model.get_mut(id)) {
+                                            let ph = l.physics.get_or_insert_with(Physics::default);
+                                            ph.add_point(local, min, min + size);
+                                            self.drag = Drag::PhysAnchor(ph.points.len() - 1);
+                                        }
+                                        self.frozen_sel = None;
+                                        self.poly_sel = None;
+                                    }
+                                    None => {
+                                        self.frozen_sel = None;
+                                        self.poly_sel = None;
+                                    }
                                 }
                             }
                         }
@@ -4065,6 +4244,35 @@ impl App {
                     Drag::PhysTip(n) => {
                         if let Some(point) = l.physics.as_mut().and_then(|ph| ph.points.get_mut(n)) {
                             point.1 = world.inverse(p);
+                        }
+                    }
+                    Drag::ChainTarget(n) => {
+                        let at = world.inverse(p);
+                        if let Some(d) = l.chain_drive.get_mut(n) {
+                            d.1 = at;
+                        }
+                    }
+                    Drag::PolyVertex(n, i) => {
+                        let at = world.inverse(p);
+                        if let Some(q) = l.physics.as_mut().and_then(|ph| ph.frozen_poly.get_mut(n)).and_then(|poly| poly.get_mut(i)) {
+                            *q = at;
+                        }
+                    }
+                    Drag::PolyMove(n, last) => {
+                        let at = world.inverse(p);
+                        let delta = at - last;
+                        if let Some(poly) = l.physics.as_mut().and_then(|ph| ph.frozen_poly.get_mut(n)) {
+                            for q in poly.iter_mut() {
+                                *q = *q + delta;
+                            }
+                        }
+                        self.drag = Drag::PolyMove(n, at);
+                    }
+                    Drag::Freehand => {
+                        let at = world.inverse(p);
+                        let step = 4.0 / self.zoom.max(0.05);
+                        if self.freehand.last().map_or(true, |&q| (q - at).len() >= step) {
+                            self.freehand.push(at);
                         }
                     }
                     Drag::FreezeSize(n) => {
@@ -4610,7 +4818,7 @@ impl App {
         // Ancho de la solapa: 22 de la flecha + margen 3+3 + borde 1+1.
         let width = 30.0;
         let pos = Pos2::new(page.left() - width, page.top() + 10.0);
-        egui::Area::new(egui::Id::new("solapa_capas")).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+        egui::Area::new(egui::Id::new("solapa_capas")).order(egui::Order::Background).fixed_pos(pos).show(ctx, |ui| {
             let tab = self.layers_button(ui, place, fill, edge);
             // Une la solapa con su página: se borra el borde que las separa.
             ui.painter().line_segment(
@@ -4669,6 +4877,7 @@ impl App {
             side_w: self.layers_side_w,
             top_frac: self.layers_top_frac,
             files: self.show_files,
+            files_start: self.files_start,
             console: self.show_console,
             perf: self.show_perf,
             tracking: self.show_tracking,
@@ -4747,6 +4956,7 @@ impl App {
 
     fn floating_windows(&mut self, ctx: &egui::Context) {
         self.files_window(ctx);
+        self.auto_split_window(ctx);
         if self.show_tracking {
             let mut open = true;
             egui::Window::new(tr("Rastreo facial")).open(&mut open).show(ctx, |ui| self.tracking_window(ui));

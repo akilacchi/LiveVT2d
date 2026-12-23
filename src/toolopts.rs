@@ -44,6 +44,54 @@ impl Picked {
     }
 }
 
+impl App {
+    /// Casilla y ajustes de la cadena como huesos faciales.
+    fn chain_face_menu(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = self.selected().filter(|&id| self.model.get(id).is_some_and(|l| !l.is_group)) else { return };
+        let chosen = self.chain_sel.filter(|&(sid, _)| sid == id).map(|(_, i)| i);
+        let mut test = self.chain_test;
+        if let Some(l) = self.model.get_mut(id) {
+            ui.checkbox(&mut l.chain_face, tr("Usar la cadena como huesos faciales"))
+                .on_hover_text(tr("Cada punto de la cadena queda fijo o se mueve con el rastreo facial hacia un destino que tú marcas."));
+            if l.chain_face {
+                l.chain_drive.resize(l.rest.len(), (0, v2(0.0, 0.0)));
+                match chosen.filter(|&i| i < l.rest.len()) {
+                    None => {
+                        ui.weak(tr("Elige un punto de la cadena en el lienzo."));
+                    }
+                    Some(i) => {
+                        let (mut channel, mut target) = l.chain_drive[i];
+                        ui.label(trf!("Punto {}", i + 1));
+                        egui::ComboBox::from_id_salt("canal_punto_cadena")
+                            .selected_text(if channel == 0 { tr("Fijo (ancla)") } else { tr(livevt2d::rig::TRACK_CHANNELS[(channel as usize - 1) % 4]) })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut channel, 0, tr("Fijo (ancla)"));
+                                for (k, name) in livevt2d::rig::TRACK_CHANNELS.iter().enumerate() {
+                                    ui.selectable_value(&mut channel, k as u8 + 1, tr(name));
+                                }
+                            });
+                        if channel > 0 && l.chain_drive[i].0 == 0 {
+                            // Al hacerlo móvil, el destino empieza un poco más abajo.
+                            target = l.pose[i] + v2(0.0, 30.0);
+                        }
+                        l.chain_drive[i] = (channel, target);
+                        if channel > 0 {
+                            ui.weak(tr("Arrastra el rombo naranja a donde debe llegar el punto con el valor máximo."));
+                        }
+                    }
+                }
+                ui.separator();
+                ui.label(tr("Probar"));
+                for (k, name) in livevt2d::rig::TRACK_CHANNELS.iter().enumerate() {
+                    ui.add(egui::Slider::new(&mut test[k], 0.0..=1.0).text(tr(name)));
+                }
+            }
+        }
+        self.chain_test = test;
+        ui.separator();
+    }
+}
+
 fn tool_name(tool: Tool) -> &'static str {
     match tool {
         Tool::Select => "Seleccionar",
@@ -200,6 +248,19 @@ impl App {
     /// Contenido del menú de la herramienta; `at` es el punto de «aquí».
     pub(crate) fn tool_items(&mut self, ui: &mut egui::Ui, at: V2) {
         {
+            // Cambios temporales en el comportamiento de la herramienta.
+            match self.tool {
+                Tool::Physics => {
+                    ui.checkbox(&mut self.phys_freehand, tr("Dibujar zona inmune a mano"))
+                        .on_hover_text(tr("Arrastra sobre la capa para trazar el contorno de una zona donde las físicas no actúan."));
+                    ui.checkbox(&mut self.phys_click_adds, tr("Un clic añade un punto (en vez de doble clic)"));
+                    ui.separator();
+                }
+                Tool::Chain => {
+                    self.chain_face_menu(ui);
+                }
+                _ => {}
+            }
             if self.tool == Tool::Select {
                 self.clipboard_items(ui, at);
                 ui.separator();
@@ -271,6 +332,7 @@ impl App {
                         if let Some(l) = self.model.get_mut(id) {
                             l.rest.clear();
                             l.pose.clear();
+                            l.chain_drive.clear();
                         }
                     }
                     if let Some((other, label)) = from {
