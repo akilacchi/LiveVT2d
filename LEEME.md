@@ -519,3 +519,8 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 - Iconos de las herramientas nuevos (los dibujados en Inkscape; Físicas es ahora una manzana). Están como PNG en `assets/iconos/`.
 - El texto "Lienzo del visor · ancho × alto" se dibuja al 50 % de opacidad y por debajo de las capas y de la barra de herramientas.
 - Zonas inmunes a las físicas: con la herramienta Físicas, Mayús+arrastrar dibuja un círculo en la capa (el centro es el clic, el radio lo da el arrastre). Dentro no se mueve nada y el borde se desvanece hasta 1,35 veces el radio. Mayús+clic dentro de una zona la mueve; Mayús+clic derecho la quita; el menú de la herramienta tiene "Quitar las zonas inmunes". Se guardan en el proyecto.
+
+## 0.29.0
+- Fases de las capas con rectángulos exactos: el reparto con el separador "||" se aplica entero (página, pestañas, ojos y menús) y nada se sale de su sección (las pestañas ya hacen salto de línea). Las páginas tienen las cuatro esquinas redondeadas.
+- Huesos: los nuevos llevan el nombre de la capa o grupo elegido; deslizador "Probar" dentro del detalle del hueso; "Lo mueve" pasa a "Se activa cuando" con frases claras; "Deformar solo cerca…" pasa a "Mover solo la zona cercana" con "Alcance" y un círculo en el lienzo que muestra hasta dónde llega.
+- Herramienta Físicas: por defecto selecciona y mueve los puntos (rombo = anclaje, flecha = dirección); doble clic añade un punto con el anclaje donde hiciste clic (con la capa ya elegida); un clic en una zona inmune la elige y muestra tiradores de centro y radio (como la zona segura de las pupilas); Mayús+arrastrar crea una zona; clic derecho sobre una zona la quita.

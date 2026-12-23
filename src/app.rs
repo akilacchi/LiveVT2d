@@ -190,6 +190,8 @@ pub struct App {
     pub(crate) show_files: bool,
     file_thumbs: HashMap<usize, egui::TextureHandle>,
     tool_icons: Vec<Option<egui::TextureHandle>>,
+    /// Zona inmune elegida con la herramienta Físicas: (capa, número).
+    pub(crate) frozen_sel: Option<(u32, usize)>,
     /// La lista de capas ocupa todo el panel de la derecha.
     pub(crate) layers_max: bool,
     /// Dónde están las capas respecto a las pestañas.
@@ -454,7 +456,7 @@ const TOOLS: [(Tool, Color32, &str); 7] = [
     (Tool::Select, Color32::from_rgb(50, 90, 230), "Seleccionar (V): mover, escalar y rotar"),
     (Tool::Anchor, Color32::from_rgb(220, 50, 50), "Punto de anclaje (A): clic donde gira la capa"),
     (Tool::Chain, Color32::from_rgb(40, 170, 70), "Cadena (C): clic añade un eslabón, arrastrar deforma, clic derecho borra"),
-    (Tool::Physics, Color32::from_rgb(220, 180, 20), "Físicas (F): clic añade un punto del que cuelga la capa; clic derecho lo quita"),
+    (Tool::Physics, Color32::from_rgb(220, 180, 20), "Físicas (F): mueve los puntos; doble clic añade uno; Mayús+arrastrar crea una zona inmune"),
     (Tool::Pen, Color32::from_rgb(150, 70, 200), "Pluma (P): recorta zonas; clic pone nodos, arrastrar curva, clic en el primero cierra"),
     (Tool::Deform, Color32::from_rgb(235, 130, 35), "Deformar (D): arrastra los puntos de la rejilla para curvar la imagen"),
     (Tool::Magic, Color32::from_rgb(30, 160, 190), "Varita inteligente (W): selecciona por color y contraste, quita fondos y saca capas"),
@@ -573,6 +575,7 @@ impl App {
             show_files: ui0.files,
             file_thumbs: HashMap::new(),
             tool_icons: Vec::new(),
+            frozen_sel: None,
             layers_max: false,
             layers_place: [LayersPlace::Top, LayersPlace::Collapsed, LayersPlace::Side][ui0.place as usize],
             canvas_min: load_canvas_min(),
@@ -3190,7 +3193,7 @@ impl App {
             Tool::Anchor => ("Haz clic donde debe girar la capa.", false),
             Tool::Deform => ("Arrastra los puntos para curvar. Ctrl+clic elige varios; Alt+arrastrar, con un recuadro.", false),
             Tool::Chain => ("Clic añade un eslabón · arrastra para deformar · clic derecho borra", false),
-            Tool::Physics => ("Clic añade un punto del que colgar · arrastra el rombo o la punta · clic derecho quita · Mayús+arrastrar: zona inmune", false),
+            Tool::Physics => ("Arrastra el rombo (anclaje) o la flecha (dirección) · doble clic añade un punto · clic derecho quita · clic en una zona azul la elige · Mayús+arrastrar crea una zona inmune", false),
             Tool::Pen if self.pen_poly.is_some() => ("Falta un paso: haz clic donde va el punto de anclaje (Enter = centro, Esc = cancelar)", true),
             Tool::Pen if self.pen.len() >= 3 => ("Cierra la zona con un clic en el primer nodo (o Enter) · Retroceso borra el último", false),
             Tool::Magic => ("Clic selecciona por color y contraste · Mayús suma · Alt resta · el menú de la herramienta quita el fondo", false),
@@ -3400,12 +3403,21 @@ impl App {
         // Físicas: rombo amarillo (anclaje fijo) y punta libre.
         if let Some(ph) = &l.physics {
             if self.tool == Tool::Physics {
-                // Zonas inmunes: círculo lleno (nada se mueve) y un aro más suave alrededor.
-                let ice = Color32::from_rgb(90, 200, 255);
-                for &(c, r) in &ph.frozen {
+                // Zonas inmunes: círculo (nada se mueve) y un aro más suave alrededor.
+                // La elegida muestra sus tiradores: centro y radio, como la zona segura de las pupilas.
+                let ice = Color32::from_rgb(60, 210, 220);
+                for (n, &(c, r)) in ph.frozen.iter().enumerate() {
+                    let chosen = self.frozen_sel == Some((id, n));
                     let (centre, radius) = (at(c), (at(c + v2(r, 0.0)) - at(c)).length());
-                    painter.circle(centre, radius * 1.35, Color32::TRANSPARENT, Stroke::new(1.0, Color32::from_rgba_unmultiplied(90, 200, 255, 110)));
-                    painter.circle(centre, radius, Color32::from_rgba_unmultiplied(90, 200, 255, 60), Stroke::new(1.5, ice));
+                    painter.circle(centre, radius * 1.35, Color32::TRANSPARENT, Stroke::new(1.0, Color32::from_rgba_unmultiplied(60, 210, 220, if chosen { 140 } else { 70 })));
+                    painter.circle(centre, radius, Color32::from_rgba_unmultiplied(60, 210, 220, if chosen { 70 } else { 35 }), Stroke::new(if chosen { 2.0 } else { 1.2 }, ice));
+                    if chosen {
+                        for h in [centre, at(c + v2(r, 0.0))] {
+                            let square = Rect::from_center_size(h, Vec2::splat(9.0));
+                            painter.rect_filled(square, 1.0, Color32::WHITE);
+                            painter.rect_stroke(square, 1.0, Stroke::new(1.5, Color32::BLACK));
+                        }
+                    }
                 }
             }
             let yellow = TOOLS[3].1;
@@ -3418,7 +3430,12 @@ impl App {
                 painter.line_segment([at(points[0]), at(points[1])], line);
                 painter.line_segment([at(points[1]), at(points[2])], line);
                 diamond(painter, at(points[0]), yellow);
-                painter.circle(at(points[2]), 6.0, Color32::BLACK, line);
+                // La punta es una flecha: indica hacia dónde cuelga (el rombo es el anclaje).
+                let tip = at(points[2]);
+                let dir = (tip - at(points[1])).normalized();
+                let dir = if dir.x.is_finite() && dir.y.is_finite() { dir } else { Vec2::new(0.0, 1.0) };
+                let side = Vec2::new(-dir.y, dir.x);
+                painter.add(Shape::convex_polygon(vec![tip + dir * 4.0, tip - dir * 12.0 + side * 8.0, tip - dir * 12.0 - side * 8.0], Color32::BLACK, line));
             }
         }
 
@@ -3539,14 +3556,28 @@ impl App {
                 }
             }
         }
+        if response.double_clicked() && self.tool == Tool::Physics {
+            // Doble clic: nuevo punto de físicas con el anclaje donde se hizo clic.
+            if let (Some(screen), Some(id)) = (response.interact_pointer_pos(), self.selected()) {
+                let local = self.world(id).inverse(to_model(screen));
+                if let Some((min, size)) = self.image_rect(id) {
+                    if let Some(l) = self.model.get_mut(id) {
+                        let ph = l.physics.get_or_insert_with(Physics::default);
+                        ph.add_point(local, min, min + size);
+                    }
+                    self.ropes.remove(&id);
+                }
+            }
+        }
         if response.secondary_clicked() && self.tool == Tool::Physics {
             if let (Some(screen), Some(id)) = (response.interact_pointer_pos(), self.selected()) {
-                if ui.input(|i| i.modifiers.shift) {
-                    // Mayús + clic derecho: quita la zona inmune bajo el puntero.
+                if ui.input(|i| i.modifiers.shift) || self.near_hang(id, screen, to_screen).is_none() {
+                    // Clic derecho sobre una zona inmune (no sobre un punto): la quita.
                     let local = self.world(id).inverse(to_model(screen));
                     if let Some(ph) = self.model.get_mut(id).and_then(|l| l.physics.as_mut()) {
                         if let Some(n) = ph.frozen.iter().position(|&(c, r)| (c - local).len() <= r) {
                             ph.frozen.remove(n);
+                            self.frozen_sel = None;
                         }
                     }
                     self.ropes.remove(&id);
@@ -3709,29 +3740,45 @@ impl App {
                             l.set_pivot(local);
                         }
                     }
-                    Tool::Physics if shift => {
-                        // Mayús: zonas inmunes a las físicas.
-                        let Some(l) = self.model.get_mut(id) else { return };
-                        let ph = l.physics.get_or_insert_with(Physics::default);
-                        match ph.frozen.iter().position(|&(c, r)| (c - local).len() <= r) {
-                            Some(n) => self.drag = Drag::FreezeMove(n, ph.frozen[n].0 - local),
-                            None => {
-                                ph.frozen.push((local, 6.0));
-                                self.drag = Drag::FreezeSize(ph.frozen.len() - 1);
+                    Tool::Physics => {
+                        let zones: Vec<(V2, f32)> = self.model.get(id).and_then(|l| l.physics.as_ref()).map(|ph| ph.frozen.clone()).unwrap_or_default();
+                        let hit = |p: V2| to_screen(world.apply(p)).distance(screen) < 8.0;
+                        // 1. Tiradores de la zona inmune elegida: centro y radio.
+                        if let Some((sid, n)) = self.frozen_sel {
+                            if let (true, Some(&(c, r))) = (sid == id, zones.get(n)) {
+                                if hit(c + v2(r, 0.0)) {
+                                    self.drag = Drag::FreezeSize(n);
+                                    return;
+                                }
+                                if hit(c) {
+                                    self.drag = Drag::FreezeMove(n, v2(0.0, 0.0));
+                                    return;
+                                }
                             }
                         }
-                    }
-                    Tool::Physics => {
-                        let Some((min, size)) = bounds else { return };
-                        let near = self.near_hang(id, screen, to_screen);
-                        let Some(l) = self.model.get_mut(id) else { return };
-                        match near {
+                        // 2. Mayús + arrastrar: zona inmune nueva.
+                        if shift {
+                            let Some(l) = self.model.get_mut(id) else { return };
+                            let ph = l.physics.get_or_insert_with(Physics::default);
+                            ph.frozen.push((local, 6.0));
+                            let n = ph.frozen.len() - 1;
+                            self.frozen_sel = Some((id, n));
+                            self.drag = Drag::FreezeSize(n);
+                            return;
+                        }
+                        // 3. Puntos de cuelgue: anclaje (rombo) y dirección (flecha).
+                        match self.near_hang(id, screen, to_screen) {
                             Some((n, true)) => self.drag = Drag::PhysTip(n),
                             Some((n, false)) => self.drag = Drag::PhysAnchor(n),
                             None => {
-                                let ph = l.physics.get_or_insert_with(Physics::default);
-                                ph.add_point(local, min, min + size);
-                                self.drag = Drag::PhysAnchor(ph.points.len() - 1);
+                                // 4. Dentro de una zona inmune: se elige (y se puede arrastrar).
+                                match zones.iter().position(|&(c, r)| (c - local).len() <= r) {
+                                    Some(n) => {
+                                        self.frozen_sel = Some((id, n));
+                                        self.drag = Drag::FreezeMove(n, zones[n].0 - local);
+                                    }
+                                    None => self.frozen_sel = None,
+                                }
                             }
                         }
                         self.ropes.remove(&id);
@@ -4498,76 +4545,62 @@ impl App {
                 self.tabs_area(ui);
             }
             place => {
-                // Disposición manual (sin paneles anidados, que hacían crecer el lateral sin fin).
+                // Disposición con rectángulos exactos: lo que se pinta y lo que se mide son lo mismo,
+                // así nada se sale de su sección ni depende del tamaño de su contenido.
                 // La "solapa" de las capas es como la de un divisor de carpeta: va pegada al borde
                 // izquierdo de su página y sobresale por encima de la mesa de trabajo.
-                let total = ui.available_width();
-                let height = ui.available_height();
+                let full = ui.available_rect_before_wrap();
+                let (total, height) = (full.width(), full.height());
                 let gap = ui.spacing().item_spacing.x;
                 let grip_w = 12.0;
-                let pad = 6.0 + 2.0; // margen interior y borde de cada página, a cada lado
                 let side = place == LayersPlace::Side;
                 let layers_w = if side {
                     self.layers_side_w.clamp(140.0, (total - grip_w - gap - 160.0).max(140.0))
                 } else {
                     0.0
                 };
-                let tabs_w = if side { (total - layers_w - grip_w - gap).max(100.0) } else { total.max(100.0) };
+                let tabs_x = if side { full.left() + layers_w + grip_w + gap } else { full.left() };
+                let tabs_rect = Rect::from_min_max(Pos2::new(tabs_x, full.top()), full.right_bottom());
+                let layers_rect = Rect::from_min_size(full.min, egui::vec2(layers_w, height));
+                ui.allocate_rect(full, Sense::hover());
                 let page_fill = Color32::from_gray(31);
                 let page_edge = Stroke::new(1.0, Color32::from_gray(85));
-                let mut page_rect: Option<Rect> = None;
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    if side {
-                        ui.allocate_ui(egui::vec2(layers_w, height), |ui| {
-                            ui.spacing_mut().item_spacing.x = gap;
-                            let shown = egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
-                                ui.set_width(layers_w - pad);
-                                ui.set_max_width(layers_w - pad);
-                                ui.set_height((height - pad).max(60.0));
-                                ui.vertical(|ui| {
-                                    self.layers_header(ui, false);
-                                    self.layers_tab(ui);
-                                });
-                            });
-                            page_rect = Some(shown.response.rect);
-                        });
-                        // Separador "||" para repartir el ancho.
-                        let (r, grip) = ui.allocate_exact_size(egui::vec2(grip_w, height), Sense::drag());
-                        if grip.hovered() || grip.dragged() {
-                            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-                        }
-                        if grip.dragged() {
-                            self.layers_side_w = (layers_w + grip.drag_delta().x).max(140.0);
-                        }
-                        let color = if grip.hovered() || grip.dragged() { Color32::from_gray(200) } else { Color32::from_gray(120) };
-                        for dx in [-2.5f32, 2.5] {
-                            let x = r.center().x + dx;
-                            ui.painter().line_segment([Pos2::new(x, r.center().y - 14.0), Pos2::new(x, r.center().y + 14.0)], Stroke::new(2.2, color));
-                        }
-                        ui.add_space(gap);
-                        ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
-                            ui.spacing_mut().item_spacing.x = gap;
-                            ui.set_width(tabs_w);
-                            ui.set_max_width(tabs_w);
-                            ui.vertical(|ui| self.tabs_area(ui));
-                        });
-                    } else {
-                        ui.allocate_ui(egui::vec2(tabs_w, height), |ui| {
-                            ui.spacing_mut().item_spacing.x = gap;
-                            let shown = egui::Frame::none().fill(page_fill).stroke(page_edge).rounding(egui::Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 }).inner_margin(6.0).show(ui, |ui| {
-                                ui.set_width(tabs_w - pad);
-                                ui.set_max_width(tabs_w - pad);
-                                ui.set_height((height - pad).max(60.0));
-                                ui.vertical(|ui| self.tabs_area(ui));
-                            });
-                            page_rect = Some(shown.response.rect);
-                        });
+                let page_rounding = egui::Rounding::same(6.0);
+                let page = if side { layers_rect } else { tabs_rect };
+                ui.painter().rect(page, page_rounding, page_fill, page_edge);
+                let inner = page.shrink(7.0);
+                if side {
+                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner), |ui| {
+                        ui.set_clip_rect(inner.intersect(ui.clip_rect()));
+                        self.layers_header(ui, false);
+                        self.layers_tab(ui);
+                    });
+                    // Separador "||" para repartir el ancho.
+                    let grip_rect = Rect::from_min_size(Pos2::new(full.left() + layers_w, full.top()), egui::vec2(grip_w, height));
+                    let grip = ui.interact(grip_rect, egui::Id::new("capas_separador"), Sense::drag());
+                    if grip.hovered() || grip.dragged() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     }
-                });
-                if let Some(page) = page_rect {
-                    self.layers_tab_flap(ui.ctx(), page, place, page_fill, page_edge);
+                    if grip.dragged() {
+                        self.layers_side_w = (layers_w + grip.drag_delta().x).max(140.0);
+                    }
+                    let color = if grip.hovered() || grip.dragged() { Color32::from_gray(200) } else { Color32::from_gray(120) };
+                    let r = grip_rect;
+                    for dx in [-2.5f32, 2.5] {
+                        let x = r.center().x + dx;
+                        ui.painter().line_segment([Pos2::new(x, r.center().y - 14.0), Pos2::new(x, r.center().y + 14.0)], Stroke::new(2.2, color));
+                    }
+                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(tabs_rect), |ui| {
+                        ui.set_clip_rect(tabs_rect.intersect(ui.clip_rect()));
+                        self.tabs_area(ui);
+                    });
+                } else {
+                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner), |ui| {
+                        ui.set_clip_rect(inner.intersect(ui.clip_rect()));
+                        self.tabs_area(ui);
+                    });
                 }
+                self.layers_tab_flap(ui.ctx(), page, place, page_fill, page_edge);
             }
         }
     }

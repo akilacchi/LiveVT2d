@@ -239,13 +239,21 @@ impl App {
         Ok((points, marks, apart, local))
     }
 
+    /// Nombre por defecto de un hueso nuevo: el de la capa o grupo elegido (si es una sola).
+    fn default_bone_name(&self, layers: &[u32], fallback: String) -> String {
+        match layers {
+            [id] => self.model.get(*id).map(|l| l.name.clone()).filter(|n| !n.is_empty()).unwrap_or(fallback),
+            _ => fallback,
+        }
+    }
+
     fn add_contour(&mut self, zone: u8) {
         match self.contour_points(zone) {
             Ok((points, marks, scale, local)) => {
                 self.marks_rest = Some(local);
                 let layers = self.selection.clone();
                 self.model.bones.push(Bone {
-                    name: tr(CONTOUR_ZONES[zone as usize]),
+                    name: self.default_bone_name(&layers, tr(CONTOUR_ZONES[zone as usize])),
                     kind: BoneKind::Contour,
                     layers,
                     parent: self.head_bone(),
@@ -299,6 +307,11 @@ impl App {
                     painter.circle(*p, if chosen { 5.0 } else { 3.5 }, color, Stroke::new(1.0, Color32::BLACK));
                 }
                 continue;
+            }
+            if chosen && bone.kind == BoneKind::Track && bone.reach > 0.0 {
+                // Alcance: hasta aquí se mueve la imagen (se desvanece hacia el borde).
+                let radius = (to_screen(bone.joint + v2(bone.reach, 0.0)) - to_screen(bone.joint)).length();
+                painter.circle(joint, radius, Color32::TRANSPARENT, Stroke::new(1.2, Color32::from_rgba_unmultiplied(255, 210, 80, 150)));
             }
             painter.line_segment([joint, tip], Stroke::new(if chosen { 4.0 } else { 2.0 }, color));
             painter.circle(joint, 6.0, color, Stroke::new(1.0, Color32::BLACK));
@@ -366,7 +379,7 @@ impl App {
                     .find(|r| layers.contains(&r.0))
                     .map_or(v2(0.0, 0.0), |r| (r.1 + r.2) * 0.5);
                 self.model.bones.push(Bone {
-                    name: trf!("Hueso {}", self.model.bones.len() + 1),
+                    name: self.default_bone_name(&layers, trf!("Hueso {}", self.model.bones.len() + 1)),
                     kind: BoneKind::Free,
                     joint: center,
                     tip: center - v2(0.0, 100.0),
@@ -387,7 +400,7 @@ impl App {
                     .find(|r| layers.contains(&r.0))
                     .map_or(v2(0.0, 0.0), |r| (r.1 + r.2) * 0.5);
                 self.model.bones.push(Bone {
-                    name: trf!("Rastreo {}", self.model.bones.len() + 1),
+                    name: self.default_bone_name(&layers, trf!("Rastreo {}", self.model.bones.len() + 1)),
                     kind: BoneKind::Track,
                     joint: center,
                     tip: center + v2(0.0, 30.0),
@@ -484,24 +497,40 @@ impl App {
                 }
             });
         });
+        // Deslizador de prueba: mueve el hueso para ver en vivo qué cambia cada ajuste.
+        if self.model.bones[n].kind != BoneKind::Contour {
+            let b = &self.model.bones[n];
+            let low = if b.kind == BoneKind::Jaw || (b.kind == BoneKind::Track && matches!(b.channel, 0 | 2 | 3)) { 0.0 } else { -1.0 };
+            ui.horizontal(|ui| {
+                ui.label(crate::dec::dec("Probar"));
+                ui.add(egui::Slider::new(&mut self.bone_values[n], low..=1.0))
+                    .on_hover_text(tr("Mueve el hueso como lo haría el rastreo, para ver el efecto de los ajustes mientras los cambias."));
+            });
+        }
         if self.model.bones[n].kind == BoneKind::Track {
             let bone = &mut self.model.bones[n];
             ui.horizontal(|ui| {
-                ui.label(tr("Lo mueve"));
+                ui.label(tr("Se activa cuando"));
                 egui::ComboBox::from_id_salt("canal_de_hueso")
-                    .selected_text(tr(TRACK_CHANNELS[bone.channel as usize % 4]))
+                    .selected_text(tr(channel_label(bone.channel)))
                     .show_ui(ui, |ui| {
-                        for (i, name) in TRACK_CHANNELS.iter().enumerate() {
-                            ui.selectable_value(&mut bone.channel, i as u8, tr(name));
+                        for (i, _) in TRACK_CHANNELS.iter().enumerate() {
+                            ui.selectable_value(&mut bone.channel, i as u8, tr(channel_label(i as u8)));
                         }
                     });
             });
             let mut soft = bone.reach > 0.0;
-            if ui.checkbox(&mut soft, tr("Deformar solo cerca de la articulación")).changed() {
+            if ui
+                .checkbox(&mut soft, tr("Mover solo la zona cercana"))
+                .on_hover_text(tr("Apagado: se mueve la capa entera. Encendido: solo se mueve lo que está cerca de la articulación y el efecto se desvanece hacia fuera."))
+                .changed()
+            {
                 bone.reach = if soft { (bone.tip - bone.joint).len() * 2.0 + 20.0 } else { 0.0 };
             }
             if soft {
-                ui.add(egui::Slider::new(&mut bone.reach, 10.0..=600.0).text(tr("Radio")));
+                ui.add(egui::Slider::new(&mut bone.reach, 10.0..=600.0).text(tr("Alcance")))
+                    .on_hover_text(tr("Hasta qué distancia de la articulación se mueve la imagen. Prueba con el deslizador de arriba."));
+                ui.weak(tr("El círculo del lienzo muestra el alcance."));
             }
             ui.label(tr("Arrastra la punta a donde debe llegar la parte con el valor máximo."));
         }
@@ -526,11 +555,15 @@ impl App {
             });
             let bone = &mut self.model.bones[n];
             let mut soft = bone.reach > 0.0;
-            if ui.checkbox(&mut soft, tr("Deformar solo cerca de los puntos")).changed() {
+            if ui
+                .checkbox(&mut soft, tr("Mover solo la zona cercana"))
+                .on_hover_text(tr("Apagado: se mueve la capa entera. Encendido: solo se mueve lo que está cerca de los puntos y el efecto se desvanece hacia fuera."))
+                .changed()
+            {
                 bone.reach = if soft { bone.scale * 0.6 } else { 0.0 };
             }
             if soft {
-                ui.add(egui::Slider::new(&mut bone.reach, 5.0..=600.0).text(tr("Radio")));
+                ui.add(egui::Slider::new(&mut bone.reach, 5.0..=600.0).text(tr("Alcance")));
             }
         }
         {
@@ -606,4 +639,9 @@ impl App {
             self.selected_bone = None;
         }
     }
+}
+
+/// Frase que explica qué mide cada canal del rastreo.
+fn channel_label(channel: u8) -> &'static str {
+    ["Cuando abres la boca", "Cuando sonríes", "Cuando cierras el ojo izquierdo", "Cuando cierras el ojo derecho"][channel as usize % 4]
 }
