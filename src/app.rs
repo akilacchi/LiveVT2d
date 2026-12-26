@@ -93,7 +93,7 @@ pub(crate) struct Part {
 }
 
 pub(crate) struct Source {
-    reference: SourceRef,
+    pub(crate) reference: SourceRef,
     pub(crate) name: String,
     w: f32,
     h: f32,
@@ -196,7 +196,7 @@ pub struct App {
     pub(crate) files_open: bool,
     /// Ventana flotante de archivos y sus miniaturas.
     pub(crate) show_files: bool,
-    file_thumbs: HashMap<usize, egui::TextureHandle>,
+    pub(crate) file_thumbs: HashMap<usize, egui::TextureHandle>,
     tool_icons: Vec<Option<egui::TextureHandle>>,
     /// Zona inmune elegida con la herramienta Físicas: (capa, número).
     pub(crate) frozen_sel: Option<(u32, usize)>,
@@ -217,6 +217,7 @@ pub struct App {
     /// Ancho mínimo de la mesa de trabajo (el panel lateral no puede quitarle más).
     pub(crate) canvas_min: f32,
     pub(crate) auto_split: Option<crate::split::AutoSplit>,
+    pub(crate) lineart: Option<crate::lineart_ui::LineartEditor>,
     /// Abrir la ventana de Archivos al iniciar el programa.
     pub(crate) files_start: bool,
     /// Ancho del panel lateral (se ajusta arrastrando su borde; no depende del contenido).
@@ -491,6 +492,37 @@ fn is_psd(path: &str) -> bool {
     path.to_lowercase().ends_with(".psd")
 }
 
+fn is_svg(path: &str) -> bool {
+    path.to_lowercase().ends_with(".svg")
+}
+
+/// Lado mayor al que se dibuja un SVG.
+const SVG_MAX_SIDE: usize = 2048;
+
+fn read_svg_doc(path: &str) -> Result<livevt2d::svg::Document, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    livevt2d::svg::parse(&text).ok_or_else(|| "No es un SVG válido.".to_string())
+}
+
+/// Dibuja un SVG como imagen: todo junto (`layer` = None) o una de sus capas.
+fn render_svg(doc: &livevt2d::svg::Document, path: &str, layer: Option<usize>) -> Source {
+    let (w, h) = livevt2d::svg::output_size(doc, SVG_MAX_SIDE);
+    let only = layer.map(|n| if n < doc.layer_names.len() { n } else { usize::MAX });
+    let rgba = livevt2d::svg::render(doc, w, h, only);
+    let name = match layer {
+        Some(n) if n < doc.layer_names.len() => doc.layer_names[n].clone(),
+        _ => file_name(path),
+    };
+    source(path, layer, name, w, h, rgba)
+}
+
+fn read_svg(path: &str, layer: Option<usize>, doc: Option<&livevt2d::svg::Document>) -> Result<Source, String> {
+    match doc {
+        Some(d) => Ok(render_svg(d, path, layer)),
+        None => Ok(render_svg(&read_svg_doc(path)?, path, layer)),
+    }
+}
+
 fn read_psd(path: &str) -> Result<psd::Psd, String> {
     let data = std::fs::read(path).map_err(|e| e.to_string())?;
     psd::parse(&data)
@@ -512,7 +544,10 @@ fn source(path: &str, psd_layer: Option<usize>, name: String, w: usize, h: usize
     }
 }
 
-fn read_image(path: &str) -> Result<Source, String> {
+pub(crate) fn read_image(path: &str) -> Result<Source, String> {
+    if is_svg(path) {
+        return read_svg(path, None, None);
+    }
     let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
     let (w, h) = img.dimensions();
     Ok(source(path, None, file_name(path), w as usize, h as usize, img.into_raw()))
@@ -608,6 +643,7 @@ impl App {
             layers_place: [LayersPlace::Top, LayersPlace::Collapsed, LayersPlace::Side][ui0.place as usize],
             canvas_min: load_canvas_min(),
             auto_split: None,
+            lineart: None,
             panel_w: ui0.panel_w,
             layers_side_w: ui0.side_w,
             layers_top_frac: ui0.top_frac,
@@ -669,7 +705,7 @@ impl App {
 
     // ---------- archivos ----------
 
-    fn add_source(&mut self, s: Source) -> usize {
+    pub(crate) fn add_source(&mut self, s: Source) -> usize {
         if let Some(i) = self.sources.iter().position(|x| x.reference == s.reference) {
             self.sources[i] = s;
             self.parts.clear();
@@ -680,7 +716,7 @@ impl App {
         }
     }
 
-    fn layer_from_source(&mut self, i: usize, offset: Option<V2>) -> u32 {
+    pub(crate) fn layer_from_source(&mut self, i: usize, offset: Option<V2>) -> u32 {
         let (name, w, h) = {
             let s = &self.sources[i];
             (s.name.clone(), s.w, s.h)
@@ -699,7 +735,13 @@ impl App {
         let mut count = 0;
         for p in paths {
             let path = p.to_string_lossy().into_owned();
-            let result = if is_psd(&path) { self.import_psd(&path) } else { self.import_image(&path) };
+            let result = if is_psd(&path) {
+                self.import_psd(&path)
+            } else if is_svg(&path) {
+                self.import_svg(&path)
+            } else {
+                self.import_image(&path)
+            };
             match result {
                 Ok(n) => count += n,
                 Err(e) => errors.push(format!("{}: {e}", file_name(&path))),
@@ -718,6 +760,34 @@ impl App {
         let id = self.layer_from_source(i, None);
         self.select(Some(id));
         Ok(1)
+    }
+
+    /// Un SVG con varias capas (grupos) entra como una capa por grupo; si no, como una sola imagen.
+    fn import_svg(&mut self, path: &str) -> Result<usize, String> {
+        let doc = read_svg_doc(path)?;
+        let n = livevt2d::svg::layer_count(&doc);
+        if n <= 1 {
+            let i = self.add_source(render_svg(&doc, path, None));
+            let id = self.layer_from_source(i, None);
+            self.select(Some(id));
+            return Ok(1);
+        }
+        let mut last = None;
+        let mut count = 0;
+        for k in 0..n {
+            let s = render_svg(&doc, path, Some(k));
+            if s.rgba.chunks_exact(4).all(|p| p[3] == 0) {
+                continue;
+            }
+            let i = self.add_source(s);
+            last = Some(self.layer_from_source(i, None));
+            count += 1;
+        }
+        if count == 0 {
+            return Err("El SVG no tiene formas que dibujar.".into());
+        }
+        self.select(last);
+        Ok(count)
     }
 
     fn import_psd(&mut self, path: &str) -> Result<usize, String> {
@@ -765,7 +835,7 @@ impl App {
     }
 
     fn import_dialog(&mut self) {
-        if let Some(paths) = rfd::FileDialog::new().add_filter("Imágenes", &["png", "jpg", "jpeg", "psd"]).pick_files() {
+        if let Some(paths) = rfd::FileDialog::new().add_filter("Imágenes", &["png", "jpg", "jpeg", "psd", "svg"]).pick_files() {
             self.import(&paths);
         }
     }
@@ -1037,9 +1107,18 @@ impl App {
         };
         let mut missing = 0;
         let mut cache: HashMap<String, psd::Psd> = HashMap::new();
+        let mut svg_cache: HashMap<String, livevt2d::svg::Document> = HashMap::new();
         let mut sources = Vec::new();
         for r in refs {
             let found = match r.psd_layer {
+                Some(n) if is_svg(&r.path) => {
+                    if !svg_cache.contains_key(&r.path) {
+                        if let Ok(doc) = read_svg_doc(&r.path) {
+                            svg_cache.insert(r.path.clone(), doc);
+                        }
+                    }
+                    svg_cache.get(&r.path).map(|d| render_svg(d, &r.path, Some(n)))
+                }
                 None => read_image(&r.path).ok().or_else(|| {
                     // Rutas relativas: se buscan junto al archivo del proyecto.
                     let near = path.parent()?.join(&r.path);
@@ -1575,6 +1654,7 @@ impl App {
         if ui.button(crate::dec::dec("Duplicar  (Ctrl+D)")).clicked() { ui.close_menu(); self.duplicate(false); }
         if ui.button(crate::dec::dec("Duplicar en espejo")).clicked() { ui.close_menu(); self.duplicate(true); }
         if ui.button(crate::dec::dec("Exportar como PNG…")).clicked() { ui.close_menu(); self.export_png(); }
+        if ui.button(crate::dec::dec("Exportar trazado a SVG…")).clicked() { ui.close_menu(); self.export_layer_svg(); }
         if ui.button(crate::dec::dec("Eliminar  (Supr)")).clicked() { ui.close_menu(); self.delete(); }
     }
 
@@ -2452,10 +2532,11 @@ impl App {
         }
         let mut open = true;
         let (mut add, mut remove) = (None, None);
+        let (mut lineart, mut trace) = (None, None);
         egui::Window::new(tr("Archivos")).open(&mut open).default_size([440.0, 320.0]).show(ctx, |ui| {
             let listed: Vec<usize> = (0..self.sources.len()).filter(|&i| !self.sources[i].removed || self.model.uses_image(i) > 0).collect();
             if listed.is_empty() {
-                ui.label(tr("Arrastra aquí tus PNG, JPG o PSD."));
+                ui.label(tr("Arrastra aquí tus PNG, JPG, PSD o SVG."));
                 return;
             }
             ui.weak(tr("Doble clic: añadir como capa. Clic derecho: más opciones."));
@@ -2498,6 +2579,14 @@ impl App {
                                 ui.close_menu();
                                 add = Some(i);
                             }
+                            if !missing && ui.button(crate::dec::dec("Crear lineart limpio…")).clicked() {
+                                ui.close_menu();
+                                lineart = Some(i);
+                            }
+                            if !missing && ui.button(crate::dec::dec("Exportar trazado a SVG…")).clicked() {
+                                ui.close_menu();
+                                trace = Some(i);
+                            }
                             if ui.button(crate::dec::dec("Quitar de la lista")).clicked() {
                                 ui.close_menu();
                                 remove = Some(i);
@@ -2512,6 +2601,12 @@ impl App {
             self.sources[i].removed = false;
             let id = self.layer_from_source(i, None);
             self.select(Some(id));
+        }
+        if let Some(i) = lineart {
+            self.open_lineart(i);
+        }
+        if let Some(i) = trace {
+            self.export_source_svg(i);
         }
         if let Some(i) = remove {
             self.file_thumbs.remove(&i);
@@ -2538,6 +2633,45 @@ impl App {
     }
 
     /// Exporta como PNG las capas elegidas (con lo que tengan debajo si son grupos) o todas.
+    /// Guarda un SVG con el contorno de la imagen (por transparencia, o por contraste si es opaca).
+    fn save_trace_svg(&mut self, name: &str, w: usize, h: usize, rgba: &[u8]) {
+        let transparent = rgba.chunks_exact(4).any(|p| p[3] < 250);
+        let mask: Vec<bool> = if transparent {
+            rgba.chunks_exact(4).map(|p| p[3] > 127).collect()
+        } else {
+            let gray = livevt2d::lineart::gray(rgba, &livevt2d::lineart::Adjust::default());
+            livevt2d::lineart::auto_mask(&gray, w, h, &livevt2d::lineart::Detect::default())
+        };
+        let svg = livevt2d::lineart::to_svg(&mask, w, h, [0, 0, 0], 0.6);
+        let Some(path) = rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name(format!("{name}.svg")).save_file() else { return };
+        self.status = match std::fs::write(&path, svg) {
+            Ok(_) => "Trazado exportado a SVG.".into(),
+            Err(e) => trf!("No se pudo guardar: {}", e),
+        };
+    }
+
+    fn export_source_svg(&mut self, i: usize) {
+        let Some(s) = self.sources.get(i) else { return };
+        let (name, [w, h], rgba) = (s.name.clone(), s.px, s.rgba.clone());
+        if rgba.len() != w * h * 4 {
+            return;
+        }
+        self.save_trace_svg(&name, w, h, &rgba);
+    }
+
+    fn export_layer_svg(&mut self) {
+        let Some(id) = self.selected() else {
+            self.status = "Elige una capa con imagen.".into();
+            return;
+        };
+        let Some((w, h, px)) = self.layer_png(id) else {
+            self.status = "Elige una capa con imagen.".into();
+            return;
+        };
+        let name = self.model.get(id).map(|l| l.name.clone()).unwrap_or_else(|| "capa".into());
+        self.save_trace_svg(&name, w, h, &px);
+    }
+
     pub(crate) fn export_png(&mut self) {
         let chosen = self.selection.clone();
         let total = self.model.layers.len();
@@ -4957,6 +5091,7 @@ impl App {
     fn floating_windows(&mut self, ctx: &egui::Context) {
         self.files_window(ctx);
         self.auto_split_window(ctx);
+        self.lineart_window(ctx);
         if self.show_tracking {
             let mut open = true;
             egui::Window::new(tr("Rastreo facial")).open(&mut open).show(ctx, |ui| self.tracking_window(ui));

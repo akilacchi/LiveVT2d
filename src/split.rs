@@ -7,7 +7,7 @@ use livevt2d::math::{v2, V2};
 use livevt2d::zone;
 
 /// Más piezas que esto suele ser ruido de una foto.
-const MOST: usize = 24;
+pub(crate) const MOST: usize = 24;
 
 /// Opciones de la separación automática por color.
 #[derive(Clone, Debug)]
@@ -49,7 +49,7 @@ impl App {
     }
 
     /// Contornos de las piezas del dibujo de una capa, en píxeles de su imagen.
-    fn pieces(&self, id: u32, halves: bool) -> Option<Vec<Vec<V2>>> {
+    pub(crate) fn pieces(&self, id: u32, halves: bool) -> Option<Vec<Vec<V2>>> {
         let (min, size) = self.base_rect(id)?;
         if halves {
             let (x0, x1, y0, y1) = (min.x, min.x + size.x, min.y, min.y + size.y);

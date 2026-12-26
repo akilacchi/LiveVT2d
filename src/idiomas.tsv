@@ -726,3 +726,34 @@ Elige un punto de la cadena en el lienzo.|Pick a chain point on the canvas.|キ�
 Punto {}|Point {}|点 {}|点 {}|점 {}|Ponto {}|Point {}
 Fijo (ancla)|Fixed (anchor)|固定（アンカー）|固定（锚点）|고정(앵커)|Fixo (âncora)|Fixe (ancre)
 Arrastra el rombo naranja a donde debe llegar el punto con el valor máximo.|Drag the orange diamond to where the point should reach at the maximum value.|オレンジのひし形を、最大値で点が到達する位置までドラッグします。|将橙色菱形拖到该点在最大值时应到达的位置。|주황색 마름모를 최대값에서 점이 도달할 위치로 끌어 놓으세요.|Arraste o losango laranja até onde o ponto deve chegar com o valor máximo.|Faites glisser le losange orange où le point doit arriver à la valeur maximale.
+Lineart limpio: {}|Clean lineart: {}|クリーンな線画：{}|干净线稿：{}|깨끗한 선화: {}|Lineart limpo: {}|Lineart propre : {}
+Ajustes de imagen|Image adjustments|画像の調整|图像调整|이미지 조정|Ajustes da imagem|Réglages de l'image
+Contraste|Contrast|コントラスト|对比度|대비|Contraste|Contraste
+Gamma|Gamma|ガンマ|伽马|감마|Gama|Gamma
+Saturación|Saturation|彩度|饱和度|채도|Saturação|Saturation
+Detección automática|Automatic detection|自動検出|自动检测|자동 감지|Detecção automática|Détection automatique
+Sensibilidad|Sensitivity|感度|灵敏度|민감도|Sensibilidade|Sensibilité
+Radio de comparación|Comparison radius|比較半径|比较半径|비교 반경|Raio de comparação|Rayon de comparaison
+Límite de blanco|White limit|白の上限|白色上限|흰색 한계|Limite de branco|Limite du blanc
+Quitar manchas menores|Remove smaller specks|小さな汚れを除去|去除较小污点|작은 얼룩 제거|Remover manchas menores|Supprimer les petites taches
+Grosor de línea|Line thickness|線の太さ|线条粗细|선 두께|Espessura da linha|Épaisseur du trait
+Pincel: añadir línea|Brush: add line|ブラシ：線を追加|画笔：添加线条|브러시: 선 추가|Pincel: adicionar linha|Pinceau : ajouter un trait
+Pincel: borrar|Brush: erase|ブラシ：消去|画笔：擦除|브러시: 지우기|Pincel: apagar|Pinceau : effacer
+Varita: añadir zona|Wand: add area|魔法の杖：領域を追加|魔棒：添加区域|마법봉: 영역 추가|Varinha: adicionar área|Baguette : ajouter une zone
+Varita: quitar zona|Wand: remove area|魔法の杖：領域を除去|魔棒：移除区域|마법봉: 영역 제거|Varinha: remover área|Baguette : retirer une zone
+Tamaño del pincel|Brush size|ブラシサイズ|画笔大小|브러시 크기|Tamanho do pincel|Taille du pinceau
+Tolerancia|Tolerance|許容値|容差|허용치|Tolerância|Tolérance
+Vista previa del resultado|Preview of the result|結果のプレビュー|结果预览|결과 미리보기|Pré-visualização do resultado|Aperçu du résultat
+Sin vista previa: rojo = detectado, verde = añadido a mano, azul = borrado a mano.|Without preview: red = detected, green = added by hand, blue = erased by hand.|プレビューなし：赤＝検出、緑＝手で追加、青＝手で消去。|无预览：红=检测到，绿=手动添加，蓝=手动擦除。|미리보기 없음: 빨강=감지, 초록=수동 추가, 파랑=수동 삭제.|Sem pré-visualização: vermelho = detectado, verde = adicionado à mão, azul = apagado à mão.|Sans aperçu : rouge = détecté, vert = ajouté à la main, bleu = effacé à la main.
+Quitar correcciones a mano|Clear manual corrections|手動修正を消去|清除手动修正|수동 수정 지우기|Limpar correções manuais|Effacer les corrections manuelles
+Crear capa|Create layer|レイヤーを作成|创建图层|레이어 만들기|Criar camada|Créer le calque
+Crear y dividir en capas|Create and split into layers|作成して複数レイヤーに分割|创建并拆分为多个图层|만들고 여러 레이어로 나누기|Criar e dividir em camadas|Créer et diviser en calques
+Exportar a SVG…|Export to SVG…|SVGに書き出し…|导出为 SVG…|SVG로 내보내기…|Exportar para SVG…|Exporter en SVG…
+Cancelar edición|Cancel editing|編集をキャンセル|取消编辑|편집 취소|Cancelar edição|Annuler la modification
+Ajustar|Fit|合わせる|适应|맞추기|Ajustar|Ajuster
+Zoom|Zoom|ズーム|缩放|확대/축소|Zoom|Zoom
+Lineart guardado en {}|Lineart saved to {}|線画を保存しました：{}|线稿已保存到 {}|선화를 저장함: {}|Lineart salvo em {}|Lineart enregistré dans {}
+Lineart dividido en {} capas.|Lineart split into {} layers.|線画を {} レイヤーに分割しました。|线稿已拆分为 {} 个图层。|선화를 {}개 레이어로 나눴습니다.|Lineart dividido em {} camadas.|Lineart divisé en {} calques.
+Crear lineart limpio…|Create clean lineart…|クリーンな線画を作成…|创建干净线稿…|깨끗한 선화 만들기…|Criar lineart limpo…|Créer un lineart propre…
+Exportar trazado a SVG…|Export outline to SVG…|輪郭をSVGに書き出し…|将轮廓导出为 SVG…|윤곽을 SVG로 내보내기…|Exportar contorno para SVG…|Exporter le contour en SVG…
+Arrastra aquí tus PNG, JPG, PSD o SVG.|Drop your PNG, JPG, PSD or SVG files here.|PNG、JPG、PSD、SVGをここにドロップ。|将 PNG、JPG、PSD 或 SVG 拖到这里。|PNG, JPG, PSD, SVG를 여기에 끌어다 놓으세요.|Arraste aqui seus PNG, JPG, PSD ou SVG.|Déposez ici vos PNG, JPG, PSD ou SVG.

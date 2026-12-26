@@ -1672,3 +1672,76 @@ fn la_cadena_facial_se_guarda_en_el_proyecto() {
     assert!(l.chain_face);
     assert_eq!(l.chain_drive, vec![(0, v2(0.0, 0.0)), (3, v2(10.0, 8.0)), (0, v2(0.0, 0.0))]);
 }
+
+#[test]
+fn el_lineart_detecta_lineas_y_las_traza_a_svg() {
+    use livevt2d::lineart::{self, Adjust, Detect};
+    // Hoja blanca 40x20 con una línea gris oscura horizontal de 2 px y un punto suelto.
+    let (w, h) = (40usize, 20usize);
+    let mut rgba = vec![255u8; w * h * 4];
+    for x in 5..35 {
+        for y in 9..11 {
+            rgba[(y * w + x) * 4..(y * w + x) * 4 + 3].copy_from_slice(&[40, 40, 40]);
+        }
+    }
+    rgba[(2 * w + 2) * 4..(2 * w + 2) * 4 + 3].copy_from_slice(&[40, 40, 40]);
+    let gray = lineart::gray(&rgba, &Adjust::default());
+    let d = Detect { min_area: 4, ..Detect::default() };
+    let mask = lineart::auto_mask(&gray, w, h, &d);
+    assert!(mask[9 * w + 20] && mask[10 * w + 20], "la línea se detecta");
+    assert!(!mask[2 * w + 2], "el punto suelto se descarta");
+    assert!(!mask[0], "el papel no es línea");
+    // Correcciones a mano.
+    let none = vec![false; w * h];
+    let mut sub = none.clone();
+    sub[9 * w + 20] = true;
+    let mut add = none.clone();
+    add[0] = true;
+    let fin = lineart::combine(&mask, &add, &sub);
+    assert!(!fin[9 * w + 20] && fin[0]);
+    // Más grosor.
+    let fat = lineart::grow(&mask, w, h, 1);
+    assert!(fat[8 * w + 20] && !mask[8 * w + 20]);
+    // Trazado: un anillo da dos bucles (fuera y hueco).
+    let mut ring = vec![false; 25];
+    for y in 0..5 {
+        for x in 0..5 {
+            ring[y * 5 + x] = !(x == 2 && y == 2);
+        }
+    }
+    assert_eq!(lineart::trace(&ring, 5, 5, 0.0).len(), 2);
+    let svg = lineart::to_svg(&mask, w, h, [0, 0, 0], 0.5);
+    assert!(svg.contains("evenodd") && svg.contains("M"));
+    // Imagen final con fondo transparente.
+    let img = lineart::render(&mask, w, h, [0, 0, 0]);
+    assert_eq!(img[(9 * w + 20) * 4 + 3], 255);
+    assert_eq!(img[3], 0);
+}
+
+#[test]
+fn el_lector_de_svg_dibuja_formas_y_capas() {
+    use livevt2d::svg;
+    let src = r##"<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="100" height="50" viewBox="0 0 100 50">
+ <defs><linearGradient id="g"/></defs>
+ <g inkscape:label="Fondo"><rect x="0" y="0" width="50" height="50" fill="#ff0000"/></g>
+ <g inkscape:label="Linea" transform="translate(50,0)"><path d="M 0 0 H 50 V 50 H 0 Z" style="fill:none;stroke:#0000ff;stroke-width:4"/>
+ <circle cx="25" cy="25" r="10" fill="lime"/></g>
+</svg>"##;
+    let doc = svg::parse(src).expect("svg válido");
+    assert_eq!((doc.w, doc.h), (100.0, 50.0));
+    assert_eq!(doc.layer_names, vec!["Fondo".to_string(), "Linea".to_string()]);
+    assert_eq!(svg::layer_count(&doc), 2);
+    let img = svg::render(&doc, 100, 50, None);
+    let px = |x: usize, y: usize| &img[(y * 100 + x) * 4..(y * 100 + x) * 4 + 4];
+    assert_eq!(px(10, 25), &[255, 0, 0, 255], "rect rojo");
+    assert_eq!(px(75, 25), &[0, 255, 0, 255], "círculo verde");
+    assert_eq!(px(51, 25)[2], 255, "borde azul");
+    assert_eq!(px(70, 5)[3], 0, "interior vacío (fill none)");
+    let solo = svg::render(&doc, 100, 50, Some(0));
+    assert_eq!(solo[(25 * 100 + 75) * 4 + 3], 0, "la capa 0 no incluye el círculo");
+    // Arcos y curvas dan puntos.
+    let arc = svg::path_points("M10 10 a5 5 0 0 1 10 0 q5 5 10 0 c1 1 2 2 3 3");
+    assert!(arc[0].0.len() > 10);
+    assert!(svg::parse("<html/>").is_none());
+}

@@ -11,6 +11,7 @@ mod toolopts;
 mod gizmo;
 mod pixel;
 mod split;
+mod lineart_ui;
 mod smart;
 mod tracker;
 mod expressions;

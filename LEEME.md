@@ -531,3 +531,9 @@ recarga solo. El editor también avisa si el visor tiene abierto el modelo.
 - Cadena como huesos faciales: en el menú de la herramienta Cadena, casilla por capa. Cada punto queda fijo (ancla) o se mueve con un canal del rastreo (boca, sonrisa, ojo izquierdo/derecho) hacia un destino (rombo naranja) que se arrastra en el lienzo; deslizadores «Probar» para ver el efecto sin cámara.
 - Opciones: casilla «Abrir la ventana de Archivos al iniciar» (apagada por defecto).
 - La solapa de capas ya no se dibuja por encima de las ventanas flotantes.
+
+## 0.31.0 — Lineart limpio y SVG
+
+- **Lineart limpio** (Archivos > clic derecho en una imagen > "Crear lineart limpio…"): ventana con ajustes de contraste, gamma y saturación, detección automática por contraste local (sensibilidad, radio, límite de blanco, manchas mínimas, grosor), correcciones a mano (pincel añadir/borrar y varita añadir/quitar) y vista previa conmutable. Sin vista previa se ve el dibujo atenuado con lo detectado en rojo, lo añadido a mano en verde y lo borrado a mano en azul. Botones: "Crear capa", "Crear y dividir en capas", "Exportar a SVG…" y "Cancelar edición". El PNG se guarda junto a la imagen original como `<nombre>_lineart.png` (o en la carpeta de ajustes si no se puede).
+- **SVG**: se pueden abrir y arrastrar archivos `.svg`. Si tienen varios grupos (capas de Inkscape), entra una capa por grupo; si no, una sola imagen. Se dibujan formas, trazados (curvas, arcos), transformaciones, relleno y contorno de color plano. No se admiten degradados, recortes, máscaras ni texto (conviértelo a trazado en Inkscape).
+- **Exportar a SVG**: desde el editor de lineart, o con clic derecho en una imagen de Archivos o en una capa ("Exportar trazado a SVG…"): traza el contorno por transparencia (o por contraste si la imagen es opaca) como un único trazado relleno.

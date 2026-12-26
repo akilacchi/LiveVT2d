@@ -2,6 +2,8 @@ pub mod ayuda;
 pub mod i18n;
 pub mod icons;
 pub mod keys;
+pub mod lineart;
+pub mod svg;
 pub mod magic;
 pub mod math;
 pub mod model;
